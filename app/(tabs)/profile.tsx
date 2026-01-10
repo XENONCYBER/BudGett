@@ -3,8 +3,6 @@ import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Card } from "@/components/ui/GlassCard";
 import { Colors, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
-import { useFriendsStore } from "@/store/friends-store";
-import { useSettingsStore } from "@/store/settings-store";
 import { useUserStore } from "@/store/user-store";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -23,8 +21,6 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { signOut } = useAuthStore();
   const { profile } = useUserStore();
-  const { friends } = useFriendsStore();
-  const { formatCurrency } = useSettingsStore();
   const [showSignOutDialog, setShowSignOutDialog] = useState(false);
 
   const handleSignOut = async () => {
@@ -32,15 +28,6 @@ export default function SettingsScreen() {
     await signOut();
     router.replace("/(auth)/welcome");
   };
-
-  const totalOwed = friends.reduce(
-    (sum, f) => (f.balance > 0 ? sum + f.balance : sum),
-    0
-  );
-  const totalOwe = friends.reduce(
-    (sum, f) => (f.balance < 0 ? sum + Math.abs(f.balance) : sum),
-    0
-  );
 
   const displayName = profile?.displayName || "User";
   const username = profile?.username || "user";
@@ -71,35 +58,10 @@ export default function SettingsScreen() {
               name={displayName}
               size="xl"
               imageUrl={profile?.avatarUrl}
+              color={profile?.avatarColor}
             />
             <Text style={styles.displayName}>{displayName}</Text>
             <Text style={styles.username}>@{username}</Text>
-
-            {/* Stats */}
-            <View style={styles.statsRow}>
-              <View style={styles.statItem}>
-                <Text style={[styles.statValue, { color: Colors.income }]}>
-                  {formatCurrency(totalOwed)}
-                </Text>
-                <Text style={styles.statLabel}>Owed to you</Text>
-              </View>
-              <View style={styles.statDivider} />
-              <View style={styles.statItem}>
-                <Text style={[styles.statValue, { color: Colors.expense }]}>
-                  {formatCurrency(totalOwe)}
-                </Text>
-                <Text style={styles.statLabel}>You owe</Text>
-              </View>
-              <View style={styles.statDivider} />
-              <View style={styles.statItem}>
-                <Text
-                  style={[styles.statValue, { color: Colors.primary.main }]}
-                >
-                  {friends.length}
-                </Text>
-                <Text style={styles.statLabel}>Friends</Text>
-              </View>
-            </View>
           </Card>
         </Animated.View>
 
@@ -165,11 +127,6 @@ export default function SettingsScreen() {
             </Card>
           </TouchableOpacity>
         </Animated.View>
-
-        {/* Version */}
-        <View style={styles.version}>
-          <Text style={styles.versionText}>Budgett v1.0.0</Text>
-        </View>
       </ScrollView>
     </View>
   );

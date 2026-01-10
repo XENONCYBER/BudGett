@@ -2,23 +2,26 @@ import { Avatar } from "@/components/ui/Avatar";
 import { GradientButton } from "@/components/ui/Button";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
+import { useAuthStore } from "@/store/auth-store";
 import { useFriendsStore } from "@/store/friends-store";
+import { useNotificationStore } from "@/store/notification-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { Settlement, useTransactionStore } from "@/store/transaction-store";
+import { useUserStore } from "@/store/user-store";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
 import {
-    Alert,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -39,9 +42,14 @@ export default function SettleUpScreen() {
   const { addSettlement } = useTransactionStore();
   const { getCurrencySymbol, defaultAccountId } = useSettingsStore();
   const { accounts, updateBalance: updateAccountBalance } = useAccountStore();
-  
+  const { user } = useAuthStore();
+  const { profile } = useUserStore();
+  const { addNotification } = useNotificationStore();
+
   // Default account from settings or first account
-  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(defaultAccountId || accounts[0]?.id || null);
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(
+    defaultAccountId || accounts[0]?.id || null
+  );
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId);
 
   const symbol = getCurrencySymbol();
@@ -55,18 +63,72 @@ export default function SettleUpScreen() {
   const theyOwe = balance > 0;
   const isSettled = balance === 0;
 
-  // Auto-fill amount if empty and owes exist
+  // Current user info
+  const myUid = user?.uid || "unknown";
+  const myName = profile?.displayName || "You";
+
+  // Auto-fill amount if empty and I owe them
   React.useEffect(() => {
-    if (selectedFriend && !amount && balance !== 0) {
+    if (selectedFriend && !amount && youOwe && balance !== 0) {
       setAmount(Math.abs(balance).toString());
     }
-  }, [selectedFriend]);
+  }, [selectedFriend, youOwe]);
 
   const handleSettle = async () => {
     if (!selectedFriendId || !selectedFriend) {
       Alert.alert("Error", "Please select a friend");
       return;
     }
+
+    // If they owe me, I'm just sending a request (no amount needed from me)
+    if (theyOwe) {
+      setLoading(true);
+      try {
+        // Create a settlement request notification for the friend
+        const newSettlement: Settlement = {
+          id: "settle-" + Date.now(),
+          payerId: selectedFriendId, // They will pay
+          payerName: selectedFriend.displayName,
+          receiverId: myUid, // I will receive
+          receiverName: myName,
+          amount: balance, // Request the full owed amount
+          status: "requested", // This is just a request
+          note: `Settlement request for ${symbol}${balance.toFixed(2)}`,
+          timestamp: new Date(),
+        };
+
+        await addSettlement(newSettlement);
+
+        // Send notification to friend about the settlement request
+        addNotification({
+          type: "settlement",
+          title: "Settlement Request",
+          message: `${myName} is requesting you to settle ${symbol}${balance.toFixed(
+            2
+          )}`,
+          data: {
+            friendId: myUid,
+            amount: balance,
+          },
+          fromUid: myUid,
+        });
+
+        setLoading(false);
+
+        Alert.alert(
+          "Request Sent",
+          `Settlement request sent to ${selectedFriend.displayName}. They will enter the amount and confirm.`,
+          [{ text: "OK", onPress: () => router.back() }]
+        );
+        return;
+      } catch (error) {
+        setLoading(false);
+        Alert.alert("Error", "Failed to send request");
+        return;
+      }
+    }
+
+    // If I owe them, I need to enter amount and record payment
     if (!amount || parseFloat(amount) <= 0) {
       Alert.alert("Error", "Please enter a valid amount");
       return;
@@ -75,58 +137,58 @@ export default function SettleUpScreen() {
     setLoading(true);
 
     try {
+      const settleAmount = parseFloat(amount);
+
+      // Create settlement that syncs to both users
+      // Status is "pending" - auto-accepted unless friend declines within 15 days
       const newSettlement: Settlement = {
         id: "settle-" + Date.now(),
-        // Logic: Who is the payer?
-        // If I owe money (youOwe), I am the payer.
-        // If they owe money (theyOwe), THEY are the payer.
-        // BUT wait - I can only record that I PAID, OR request that THEY PAY.
-        // For simplicity:
-        // - "Record Payment" -> I paid them (youOwe case usually)
-        // - "Request Payment" -> They pay me (theyOwe case)
-
-        // Let's assume this screen is always "Record a payment happened"
-        // If we are recording "I paid X", payer=me
-        // If we are recording "X paid me", payer=X
-
-        // Let's base it on the balance direction for the default
-        payerId: youOwe ? "user1" : selectedFriendId,
-        payerName: youOwe ? "You" : selectedFriend.displayName,
-        receiverId: youOwe ? selectedFriendId : "user1",
-        receiverName: youOwe ? selectedFriend.displayName : "You",
-        amount: parseFloat(amount),
-        status: "pending",
+        payerId: myUid, // I am paying
+        payerName: myName,
+        receiverId: selectedFriendId,
+        receiverName: selectedFriend.displayName,
+        amount: settleAmount,
+        status: "pending", // Auto-accepted unless declined
         note: note.trim() || undefined,
         timestamp: new Date(),
+        accountId: selectedAccountId || undefined,
       };
 
-      addSettlement(newSettlement);
-      
-      // Update friend balance
-      const settleAmount = parseFloat(amount);
+      await addSettlement(newSettlement);
+
+      // Update friend balance - I paid, so add to my negative balance (makes it less negative)
       const currentBalance = selectedFriend.balance || 0;
-      // If I owe them (youOwe), paying reduces what I owe (balance becomes less negative)
-      // If they owe me (theyOwe), receiving reduces what they owe (balance becomes less positive)
-      const newBalance = youOwe 
-        ? currentBalance + settleAmount  // I paid, so add to my negative balance
-        : currentBalance - settleAmount; // They paid, so subtract from positive balance
+      const newBalance = currentBalance + settleAmount;
       await updateFriendBalance(selectedFriendId, newBalance);
-      
-      // Update account balance
+
+      // Update account balance - subtract from my account since I paid
       if (selectedAccountId) {
-        // If I paid (youOwe), subtract from my account
-        // If I received (theyOwe), add to my account
-        const operation = youOwe ? 'subtract' : 'add';
-        await updateAccountBalance(selectedAccountId, settleAmount, operation);
+        await updateAccountBalance(selectedAccountId, settleAmount, "subtract");
       }
-      
+
+      // Send notification to friend about the payment
+      // This payment is auto-accepted - they can decline within 15 days
+      addNotification({
+        type: "settlement",
+        title: "Payment Received",
+        message: `${myName} paid you ${symbol}${settleAmount.toFixed(2)}${
+          note.trim() ? ` - ${note.trim()}` : ""
+        }`,
+        data: {
+          friendId: myUid,
+          amount: settleAmount,
+          settlementId: newSettlement.id,
+        },
+        fromUid: myUid,
+      });
+
       setLoading(false);
 
       Alert.alert(
-        "Success",
-        youOwe
-          ? `Payment recorded! Waiting for ${selectedFriend.displayName} to confirm.`
-          : `Payment request sent to ${selectedFriend.displayName}.`,
+        "Payment Recorded",
+        `Payment of ${symbol}${settleAmount.toFixed(2)} recorded and sent to ${
+          selectedFriend.displayName
+        }. Auto-accepted unless declined.`,
         [{ text: "OK", onPress: () => router.back() }]
       );
     } catch (error) {
@@ -245,84 +307,119 @@ export default function SettleUpScreen() {
             </Animated.View>
           )}
 
-          {/* Amount Input */}
-          <Animated.View
-            entering={FadeInDown.delay(200)}
-            style={styles.amountSection}
-          >
-            <Text style={styles.label}>Amount</Text>
-            <View style={styles.amountRow}>
-              <Text style={styles.currencySymbol}>{symbol}</Text>
-              <TextInput
-                style={styles.amountInput}
-                placeholder="0.00"
-                placeholderTextColor={Colors.text.muted}
-                value={amount}
-                onChangeText={setAmount}
-                keyboardType="decimal-pad"
-                autoFocus={!selectedFriendId}
-              />
-            </View>
-          </Animated.View>
-
-          {/* Note Input */}
-          <Animated.View
-            entering={FadeInDown.delay(300)}
-            style={styles.section}
-          >
-            <Text style={styles.label}>Note (optional)</Text>
-            <View style={styles.noteContainer}>
-              <TextInput
-                style={styles.noteInput}
-                placeholder="What is this for?"
-                placeholderTextColor={Colors.text.muted}
-                value={note}
-                onChangeText={setNote}
-                multiline
-              />
-            </View>
-          </Animated.View>
-
-          {/* Account Selector */}
-          <Animated.View
-            entering={FadeInDown.delay(400)}
-            style={styles.section}
-          >
-            <Text style={styles.label}>Account</Text>
-            <TouchableOpacity
-              style={styles.selector}
-              onPress={() => setShowAccountPicker(true)}
+          {/* Amount Input - Only show if I owe them */}
+          {selectedFriend && youOwe && (
+            <Animated.View
+              entering={FadeInDown.delay(200)}
+              style={styles.amountSection}
             >
-              <View style={styles.userInfo}>
-                {selectedAccount ? (
-                  <>
-                    <View style={[styles.accountIconWrap, { backgroundColor: (selectedAccount.color || Colors.primary.main) + "20" }]}>
-                      <MaterialCommunityIcons 
-                        name={getValidAccountIcon(selectedAccount.icon) as any} 
-                        size={18} 
-                        color={selectedAccount.color || Colors.primary.main} 
-                      />
-                    </View>
-                    <Text style={styles.selectorText}>
-                      {selectedAccount.name}
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <View style={styles.avatarPlaceholder} />
-                    <Text style={styles.selectorPlaceholder}>
-                      Select account...
-                    </Text>
-                  </>
-                )}
+              <Text style={styles.label}>Amount</Text>
+              <View style={styles.amountRow}>
+                <Text style={styles.currencySymbol}>{symbol}</Text>
+                <TextInput
+                  style={styles.amountInput}
+                  placeholder="0.00"
+                  placeholderTextColor={Colors.text.muted}
+                  value={amount}
+                  onChangeText={setAmount}
+                  keyboardType="decimal-pad"
+                  autoFocus={!selectedFriendId}
+                />
               </View>
+            </Animated.View>
+          )}
+
+          {/* Info text for when they owe me */}
+          {selectedFriend && theyOwe && (
+            <Animated.View
+              entering={FadeInDown.delay(200)}
+              style={styles.requestInfoContainer}
+            >
               <Ionicons
-                name="chevron-down"
-                size={20}
-                color={Colors.text.muted}
+                name="information-circle-outline"
+                size={24}
+                color={Colors.primary.main}
               />
-            </TouchableOpacity>
-          </Animated.View>
+              <Text style={styles.requestInfoText}>
+                Send a settlement request to {selectedFriend.displayName}. They
+                will enter the amount and confirm the payment.
+              </Text>
+            </Animated.View>
+          )}
+
+          {/* Note Input - Only show if I owe them */}
+          {selectedFriend && youOwe && (
+            <Animated.View
+              entering={FadeInDown.delay(300)}
+              style={styles.section}
+            >
+              <Text style={styles.label}>Note (optional)</Text>
+              <View style={styles.noteContainer}>
+                <TextInput
+                  style={styles.noteInput}
+                  placeholder="What is this for?"
+                  placeholderTextColor={Colors.text.muted}
+                  value={note}
+                  onChangeText={setNote}
+                  multiline
+                />
+              </View>
+            </Animated.View>
+          )}
+
+          {/* Account Selector - Only show if I owe them (I'm paying) */}
+          {selectedFriend && youOwe && (
+            <Animated.View
+              entering={FadeInDown.delay(400)}
+              style={styles.section}
+            >
+              <Text style={styles.label}>Pay from Account</Text>
+              <TouchableOpacity
+                style={styles.selector}
+                onPress={() => setShowAccountPicker(true)}
+              >
+                <View style={styles.userInfo}>
+                  {selectedAccount ? (
+                    <>
+                      <View
+                        style={[
+                          styles.accountIconWrap,
+                          {
+                            backgroundColor:
+                              (selectedAccount.color || Colors.primary.main) +
+                              "20",
+                          },
+                        ]}
+                      >
+                        <MaterialCommunityIcons
+                          name={
+                            getValidAccountIcon(selectedAccount.icon) as any
+                          }
+                          size={18}
+                          color={selectedAccount.color || Colors.primary.main}
+                        />
+                      </View>
+                      <Text style={styles.selectorText}>
+                        {selectedAccount.name}
+                      </Text>
+                    </>
+                  ) : (
+                    <>
+                      <View style={styles.avatarPlaceholder} />
+                      <Text style={styles.selectorPlaceholder}>
+                        Select account...
+                      </Text>
+                    </>
+                  )}
+                </View>
+                <Ionicons
+                  name="chevron-down"
+                  size={20}
+                  color={Colors.text.muted}
+                />
+              </TouchableOpacity>
+            </Animated.View>
+          )}
         </ScrollView>
 
         {/* Action Button */}
@@ -432,8 +529,20 @@ export default function SettleUpScreen() {
                   }}
                 >
                   <View style={styles.friendConfig}>
-                    <View style={[styles.accountIconWrap, { backgroundColor: (account.color || Colors.primary.main) + "20" }]}>
-                      <MaterialCommunityIcons name={getValidAccountIcon(account.icon) as any} size={20} color={account.color || Colors.primary.main} />
+                    <View
+                      style={[
+                        styles.accountIconWrap,
+                        {
+                          backgroundColor:
+                            (account.color || Colors.primary.main) + "20",
+                        },
+                      ]}
+                    >
+                      <MaterialCommunityIcons
+                        name={getValidAccountIcon(account.icon) as any}
+                        size={20}
+                        color={account.color || Colors.primary.main}
+                      />
                     </View>
                     <Text style={styles.friendName}>{account.name}</Text>
                   </View>
@@ -536,6 +645,20 @@ const styles = StyleSheet.create({
   contextText: {
     ...Typography.labelMedium,
     fontWeight: "600",
+  },
+  requestInfoContainer: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: Spacing.md,
+    backgroundColor: Colors.primary.main + "15",
+    padding: Spacing.lg,
+    borderRadius: Shape.lg,
+    marginBottom: Spacing.xl,
+  },
+  requestInfoText: {
+    ...Typography.bodyMedium,
+    color: Colors.text.secondary,
+    flex: 1,
   },
   amountSection: {
     alignItems: "center",

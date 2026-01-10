@@ -2,27 +2,31 @@ import { Avatar } from "@/components/ui/Avatar";
 import { GradientButton } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Card } from "@/components/ui/GlassCard";
+import { Toast } from "@/components/ui/Toast";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
 import { ContactTransaction, useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useSettingsStore } from "@/store/settings-store";
-import { SharedTransaction, useSharedTransactionStore } from "@/store/shared-transaction-store";
+import {
+  SharedTransaction,
+  useSharedTransactionStore,
+} from "@/store/shared-transaction-store";
 import { useTransactionStore } from "@/store/transaction-store";
+import { useUserStore } from "@/store/user-store";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
-    Alert,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -44,7 +48,7 @@ export default function PersonDetailScreen() {
   const insets = useSafeAreaInsets();
   const { id, type } = useLocalSearchParams<{ id: string; type?: string }>();
 
-  const { friends } = useFriendsStore();
+  const { friends, updateFriendBalance } = useFriendsStore();
   const {
     contacts,
     addTransaction,
@@ -54,10 +58,12 @@ export default function PersonDetailScreen() {
   const { settlements } = useTransactionStore();
   const { getCurrencySymbol, formatCurrency } = useSettingsStore();
   const { user } = useAuthStore();
-  const { 
-    sharedTransactions, 
-    approveTransaction, 
-    declineTransaction 
+  const { profile } = useUserStore();
+  const {
+    sharedTransactions,
+    approveTransaction,
+    declineTransaction,
+    createSharedTransaction,
   } = useSharedTransactionStore();
 
   const symbol = getCurrencySymbol();
@@ -77,6 +83,18 @@ export default function PersonDetailScreen() {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedForSettle, setSelectedForSettle] = useState<string[]>([]);
   const [selectedFromHistory, setSelectedFromHistory] = useState<string[]>([]);
+  const [toast, setToast] = useState<{
+    visible: boolean;
+    message: string;
+    type: "success" | "error" | "warning" | "info";
+  }>({ visible: false, message: "", type: "info" });
+
+  const showToast = (
+    message: string,
+    type: "success" | "error" | "warning" | "info" = "info"
+  ) => {
+    setToast({ visible: true, message, type });
+  };
 
   // Determine if this is a friend or contact
   const personData = useMemo<PersonData | null>(() => {
@@ -160,8 +178,12 @@ export default function PersonDetailScreen() {
       );
 
     return {
-      activeTransactions: friendSharedTxs.filter((t) => t.status === 'pending' || t.status === 'approved'),
-      settledTransactions: friendSharedTxs.filter((t) => t.status === 'declined'),
+      activeTransactions: friendSharedTxs.filter(
+        (t) => t.status === "pending" || t.status === "approved"
+      ),
+      settledTransactions: friendSharedTxs.filter(
+        (t) => t.status === "declined"
+      ),
     };
   }, [personData, id, contactTransactions, sharedTransactions]);
 
@@ -211,12 +233,12 @@ export default function PersonDetailScreen() {
   const handleAddTransaction = async () => {
     const parsedAmount = evaluateAmount(amount);
     if (!parsedAmount || parsedAmount <= 0) {
-      Alert.alert("Error", "Please enter a valid amount");
+      showToast("Please enter a valid amount", "error");
       return;
     }
 
     if (!description.trim()) {
-      Alert.alert("Error", "Please enter a description");
+      showToast("Please enter a description", "error");
       return;
     }
 
@@ -230,16 +252,58 @@ export default function PersonDetailScreen() {
           description: description.trim(),
           note: note.trim() || undefined,
         });
-        setShowAddModal(false);
-        setAmount("");
-        setDescription("");
-        setNote("");
       } else {
-        // For friends, navigate to settle screen
-        router.push(`/settle/${id}`);
+        // For friends, create a shared transaction
+        if (!user || !profile) {
+          showToast("User not authenticated", "error");
+          setLoading(false);
+          return;
+        }
+
+        const friend = friends.find((f) => f.uid === id);
+        if (!friend) {
+          showToast("Friend not found", "error");
+          setLoading(false);
+          return;
+        }
+
+        // transactionType: "gave" means I gave money (they owe me)
+        // transactionType: "received" means I received money (I owe them)
+        const isGave = transactionType === "gave";
+
+        await createSharedTransaction({
+          title: description.trim(),
+          amount: parsedAmount,
+          category: "general",
+          note: note.trim() || undefined,
+          // If I gave money, I'm the creator (payer) and they're the participant (receiver)
+          // If I received money, they're the creator (payer) and I'm the participant (receiver)
+          creatorUid: user.uid,
+          creatorName: profile.displayName,
+          creatorAmount: 0, // The person recording doesn't owe anything
+          participantUid: friend.uid,
+          participantName: friend.displayName,
+          participantAmount: isGave ? parsedAmount : -parsedAmount, // positive = they owe me, negative = I owe them
+        });
+
+        // Update friend balance
+        // If I gave money (transactionType === "gave"), they owe me more (balance increases)
+        // If I received money, I owe them more (balance decreases)
+        const currentBalance = friend.balance || 0;
+        const newBalance = isGave
+          ? currentBalance + parsedAmount
+          : currentBalance - parsedAmount;
+        await updateFriendBalance(friend.uid, newBalance);
       }
+
+      setShowAddModal(false);
+      setAmount("");
+      setDescription("");
+      setNote("");
+      showToast("Transaction added successfully", "success");
     } catch (error) {
-      Alert.alert("Error", "Failed to add transaction");
+      console.error(error);
+      showToast("Failed to add transaction", "error");
     } finally {
       setLoading(false);
     }
@@ -370,6 +434,14 @@ export default function PersonDetailScreen() {
         loading={loading}
       />
 
+      {/* Toast for feedback */}
+      <Toast
+        visible={toast.visible}
+        message={toast.message}
+        type={toast.type}
+        onDismiss={() => setToast({ ...toast, visible: false })}
+      />
+
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
@@ -484,22 +556,21 @@ export default function PersonDetailScreen() {
           entering={FadeInDown.delay(200)}
           style={styles.actionsRow}
         >
-          {personData.type === "contact" && (
-            <TouchableOpacity
-              style={styles.actionBtn}
-              onPress={() => setShowAddModal(true)}
+          {/* Add Entry - works for both contacts and friends */}
+          <TouchableOpacity
+            style={styles.actionBtn}
+            onPress={() => setShowAddModal(true)}
+          >
+            <View
+              style={[
+                styles.actionIcon,
+                { backgroundColor: Colors.primary.main + "20" },
+              ]}
             >
-              <View
-                style={[
-                  styles.actionIcon,
-                  { backgroundColor: Colors.primary.main + "20" },
-                ]}
-              >
-                <Ionicons name="add" size={24} color={Colors.primary.main} />
-              </View>
-              <Text style={styles.actionLabel}>Add Entry</Text>
-            </TouchableOpacity>
-          )}
+              <Ionicons name="add" size={24} color={Colors.primary.main} />
+            </View>
+            <Text style={styles.actionLabel}>Add Entry</Text>
+          </TouchableOpacity>
 
           {!isSettled && (
             <TouchableOpacity style={styles.actionBtn} onPress={handleSettleUp}>
@@ -519,28 +590,7 @@ export default function PersonDetailScreen() {
             </TouchableOpacity>
           )}
 
-          {personData.type === "friend" && (
-            <TouchableOpacity
-              style={styles.actionBtn}
-              onPress={() => router.push(`/settle/${id}`)}
-            >
-              <View
-                style={[
-                  styles.actionIcon,
-                  { backgroundColor: Colors.primary.main + "20" },
-                ]}
-              >
-                <Ionicons
-                  name="swap-horizontal"
-                  size={24}
-                  color={Colors.primary.main}
-                />
-              </View>
-              <Text style={styles.actionLabel}>Record Payment</Text>
-            </TouchableOpacity>
-          )}
-
-          {personData.type === "contact" && settledTransactions.length > 0 && (
+          {settledTransactions.length > 0 && (
             <TouchableOpacity
               style={styles.actionBtn}
               onPress={() => setShowHistoryModal(true)}
@@ -557,7 +607,11 @@ export default function PersonDetailScreen() {
                   color={Colors.text.secondary}
                 />
               </View>
-              <Text style={styles.actionLabel}>History</Text>
+              <Text style={styles.actionLabel}>
+                History{" "}
+                {settledTransactions.length > 0 &&
+                  `(${settledTransactions.length})`}
+              </Text>
             </TouchableOpacity>
           )}
         </Animated.View>
@@ -643,9 +697,11 @@ export default function PersonDetailScreen() {
             (activeTransactions as SharedTransaction[]).map(
               (transaction, index) => {
                 const isCreator = transaction.creatorUid === user?.uid;
-                const isPending = transaction.status === 'pending';
-                const myAmount = isCreator ? transaction.participantAmount : transaction.participantAmount;
-                
+                const isPending = transaction.status === "pending";
+                // Amount from my perspective: positive = they owe me, negative = I owe them
+                const myAmount = Math.abs(transaction.participantAmount);
+                const theyOweMe = transaction.participantAmount > 0;
+
                 return (
                   <Card
                     key={transaction.id}
@@ -653,30 +709,27 @@ export default function PersonDetailScreen() {
                     style={styles.transactionCard}
                   >
                     <View style={styles.transactionRow}>
-                      {/* Status Icon */}
+                      {/* Status Icon - green arrow up if they owe me, red arrow down if I owe them */}
                       <View
                         style={[
                           styles.typeIcon,
                           {
-                            backgroundColor: isCreator
+                            backgroundColor: theyOweMe
                               ? Colors.income + "20"
                               : Colors.expense + "20",
                           },
                         ]}
                       >
                         <Ionicons
-                          name={isCreator ? "arrow-up" : "arrow-down"}
+                          name={theyOweMe ? "arrow-up" : "arrow-down"}
                           size={18}
-                          color={isCreator ? Colors.income : Colors.expense}
+                          color={theyOweMe ? Colors.income : Colors.expense}
                         />
                       </View>
 
                       {/* Content */}
                       <View style={styles.transactionContent}>
-                        <Text
-                          style={styles.transactionTitle}
-                          numberOfLines={1}
-                        >
+                        <Text style={styles.transactionTitle} numberOfLines={1}>
                           {transaction.title}
                         </Text>
                         <View style={styles.transactionMeta}>
@@ -692,8 +745,18 @@ export default function PersonDetailScreen() {
                           {isPending && (
                             <>
                               <Text style={styles.metaDot}>•</Text>
-                              <View style={[styles.statusBadge, { backgroundColor: Colors.warning + "20" }]}>
-                                <Text style={[styles.statusBadgeText, { color: Colors.warning }]}>
+                              <View
+                                style={[
+                                  styles.statusBadge,
+                                  { backgroundColor: Colors.warning + "20" },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.statusBadgeText,
+                                    { color: Colors.warning },
+                                  ]}
+                                >
                                   Pending
                                 </Text>
                               </View>
@@ -706,37 +769,13 @@ export default function PersonDetailScreen() {
                       <Text
                         style={[
                           styles.transactionAmount,
-                          { color: isCreator ? Colors.income : Colors.expense },
+                          { color: theyOweMe ? Colors.income : Colors.expense },
                         ]}
                       >
-                        {isCreator ? "+" : "-"}
+                        {theyOweMe ? "+" : "-"}
                         {formatCurrency(myAmount)}
                       </Text>
                     </View>
-
-                    {/* Approve/Decline buttons for incoming pending transactions */}
-                    {!isCreator && isPending && (
-                      <View style={styles.approvalRow}>
-                        <TouchableOpacity
-                          style={[styles.approvalBtn, styles.declineBtn]}
-                          onPress={() => declineTransaction(transaction.id)}
-                        >
-                          <Ionicons name="close" size={16} color={Colors.expense} />
-                          <Text style={[styles.approvalBtnText, { color: Colors.expense }]}>
-                            Decline
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[styles.approvalBtn, styles.approveBtn]}
-                          onPress={() => approveTransaction(transaction.id)}
-                        >
-                          <Ionicons name="checkmark" size={16} color={Colors.income} />
-                          <Text style={[styles.approvalBtnText, { color: Colors.income }]}>
-                            Approve
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
                   </Card>
                 );
               }
@@ -995,7 +1034,7 @@ export default function PersonDetailScreen() {
         </TouchableOpacity>
       </Modal>
 
-      {/* Add Transaction Modal (for contacts only) */}
+      {/* Add Transaction Modal (for contacts and friends) */}
       <Modal visible={showAddModal} transparent animationType="fade">
         <TouchableOpacity
           style={styles.modalOverlay}
@@ -1010,7 +1049,9 @@ export default function PersonDetailScreen() {
               style={styles.modalContent}
               onStartShouldSetResponder={() => true}
             >
-              <Text style={styles.modalTitle}>Add Entry</Text>
+              <Text style={styles.modalTitle}>
+                {personData?.type === "friend" ? "Record Payment" : "Add Entry"}
+              </Text>
 
               {/* Type Toggle */}
               <View style={styles.toggleRow}>
@@ -1396,11 +1437,12 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
   },
   transactionDate: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
+    ...Typography.bodySmall,
+    color: Colors.text.secondary,
+    fontWeight: "500",
   },
   metaDot: {
-    ...Typography.labelSmall,
+    ...Typography.bodySmall,
     color: Colors.text.muted,
   },
   transactionAmount: {
@@ -1643,6 +1685,20 @@ const styles = StyleSheet.create({
   statusBadgeText: {
     ...Typography.labelSmall,
     fontWeight: "600",
+  },
+  pendingNotice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.outline,
+  },
+  pendingNoticeText: {
+    ...Typography.labelSmall,
+    color: Colors.warning,
+    fontStyle: "italic",
   },
   approvalRow: {
     flexDirection: "row",

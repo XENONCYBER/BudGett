@@ -3,19 +3,22 @@ import { useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
 import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
+import { useSharedTransactionStore } from "@/store/shared-transaction-store";
 import { useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
 import {
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-    useFonts,
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  useFonts,
 } from "@expo-google-fonts/inter";
 import { DarkTheme, ThemeProvider } from "@react-navigation/native";
 import { Stack, useRouter, useSegments } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import * as SystemUI from "expo-system-ui";
+import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Image, StyleSheet, Text, View } from "react-native";
 import "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -39,38 +42,54 @@ export const unstable_settings = {
   anchor: "(tabs)",
 };
 
-function useProtectedRoute() {
+function useProtectedRoute(onNavigationComplete: () => void) {
   const segments = useSegments();
   const router = useRouter();
   const { user, initialized } = useAuthStore();
   const { profile, fetchProfile } = useUserStore();
+  const [hasNavigated, setHasNavigated] = useState(false);
 
   useEffect(() => {
-    if (!initialized) return;
+    if (!initialized || hasNavigated) return;
 
     const inAuthGroup = segments[0] === "(auth)";
 
+    const navigateAndComplete = (route: string) => {
+      router.replace(route as any);
+      setHasNavigated(true);
+      // Small delay to ensure navigation is complete
+      setTimeout(onNavigationComplete, 100);
+    };
+
     if (!user && !inAuthGroup) {
       // Not signed in, redirect to welcome
-      router.replace("/(auth)/welcome");
+      navigateAndComplete("/(auth)/welcome");
     } else if (user && inAuthGroup) {
       // Signed in but on auth screen
       if (profile) {
         // Has profile, go to main app
-        router.replace("/(tabs)");
+        navigateAndComplete("/(tabs)");
       } else {
         // Check if profile exists
         fetchProfile(user.uid).then((existingProfile) => {
           if (existingProfile) {
-            router.replace("/(tabs)");
+            navigateAndComplete("/(tabs)");
           } else {
             // No profile, go to setup
-            router.replace("/(auth)/profile-setup");
+            navigateAndComplete("/(auth)/profile-setup");
           }
         });
       }
+    } else if (user && !inAuthGroup) {
+      // Already signed in and on correct screen
+      setHasNavigated(true);
+      onNavigationComplete();
+    } else {
+      // Auth screen, waiting
+      setHasNavigated(true);
+      onNavigationComplete();
     }
-  }, [user, initialized, segments, profile]);
+  }, [user, initialized, segments, profile, hasNavigated]);
 }
 
 function useFirebaseSubscriptions() {
@@ -83,6 +102,7 @@ function useFirebaseSubscriptions() {
     subscribeToContacts,
     subscribeToTransactions: subscribeToContactTxs,
   } = useContactsStore();
+  const { subscribeToSharedTransactions } = useSharedTransactionStore();
 
   useEffect(() => {
     if (!user) return;
@@ -95,6 +115,7 @@ function useFirebaseSubscriptions() {
     const unsubAccounts = subscribeToAccounts(user.uid);
     const unsubContacts = subscribeToContacts(user.uid);
     const unsubContactTxs = subscribeToContactTxs(user.uid);
+    const unsubSharedTxs = subscribeToSharedTransactions(user.uid);
 
     return () => {
       unsubFriends();
@@ -104,9 +125,13 @@ function useFirebaseSubscriptions() {
       unsubAccounts();
       unsubContacts();
       unsubContactTxs();
+      unsubSharedTxs();
     };
   }, [user]);
 }
+
+// Keep the splash screen visible while loading
+SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -117,6 +142,12 @@ export default function RootLayout() {
   });
 
   const { initializeAuth, initialized } = useAuthStore();
+  const [isReady, setIsReady] = useState(false);
+
+  // Set system UI background color to prevent white flash
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(Colors.surface.background);
+  }, []);
 
   // Initialize Firebase auth listener
   useEffect(() => {
@@ -124,18 +155,30 @@ export default function RootLayout() {
     return () => unsubscribe();
   }, []);
 
-  // Handle route protection
-  useProtectedRoute();
+  // Callback for when navigation is complete
+  const handleNavigationComplete = useCallback(() => {
+    setIsReady(true);
+  }, []);
+
+  // Hide splash screen when truly ready (fonts + auth + navigation)
+  useEffect(() => {
+    if (fontsLoaded && initialized && isReady) {
+      SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded, initialized, isReady]);
+
+  // Handle route protection - pass callback for navigation completion
+  useProtectedRoute(handleNavigationComplete);
 
   // Set up real-time subscriptions
   useFirebaseSubscriptions();
 
-  if (!fontsLoaded || !initialized) {
+  if (!fontsLoaded || !initialized || !isReady) {
     return (
       <View style={styles.splashContainer}>
         <View style={styles.splashContent}>
           <Image
-            source={require("@/assets/logo.png")}
+            source={require("../assets/adaptive-icon.png")}
             style={styles.logoImage}
             resizeMode="contain"
           />
@@ -153,142 +196,145 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ThemeProvider value={BudgettDarkTheme}>
-        <Stack
-          screenOptions={{
-            headerStyle: { backgroundColor: Colors.surface.background },
-            headerTintColor: Colors.text.primary,
-            contentStyle: { backgroundColor: Colors.surface.background },
-            animation: "simple_push",
-            fullScreenGestureEnabled: true,
-            gestureDirection: "horizontal",
-          }}
-        >
-          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="notifications"
-            options={{
-              headerShown: false,
+        <View style={{ flex: 1, backgroundColor: Colors.surface.background }}>
+          <Stack
+            screenOptions={{
+              headerStyle: { backgroundColor: Colors.surface.background },
+              headerTintColor: Colors.text.primary,
               contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "slide_from_right",
-              animationDuration: 150,
+              animation: "default",
+              fullScreenGestureEnabled: true,
+              gestureDirection: "horizontal",
             }}
-          />
-          <Stack.Screen
-            name="transaction/create"
-            options={{
-              presentation: "fullScreenModal",
-              headerShown: false,
-              contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "slide_from_bottom",
-              animationDuration: 200,
-            }}
-          />
-          <Stack.Screen
-            name="transaction/[id]"
-            options={{
-              headerShown: false,
-              contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "slide_from_right",
-              animationDuration: 150,
-            }}
-          />
-          <Stack.Screen
-            name="settle/index"
-            options={{
-              title: "Settlements",
-              headerShown: false,
-              contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "slide_from_right",
-              animationDuration: 150,
-            }}
-          />
-          <Stack.Screen
-            name="settle/[friendId]"
-            options={{
-              presentation: "fullScreenModal",
-              title: "Settle Up",
-              headerShown: false,
-              contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "slide_from_right",
-              animationDuration: 150,
-            }}
-          />
-          <Stack.Screen
-            name="settings"
-            options={{
-              presentation: "fullScreenModal",
-              title: "Settings",
-              headerShown: false,
-              contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "slide_from_right",
-              animationDuration: 150,
-            }}
-          />
-          <Stack.Screen
-            name="settings/accounts"
-            options={{
-              headerShown: false,
-              contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "slide_from_right",
-              animationDuration: 150,
-            }}
-          />
-          <Stack.Screen
-            name="person/[id]"
-            options={{
-              headerShown: false,
-              contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "slide_from_right",
-              animationDuration: 150,
-            }}
-          />
-          <Stack.Screen
-            name="settings/profile"
-            options={{
-              headerShown: false,
-              contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "slide_from_right",
-              animationDuration: 150,
-            }}
-          />
-          <Stack.Screen
-            name="settings/defaults"
-            options={{
-              headerShown: false,
-              contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "slide_from_right",
-              animationDuration: 150,
-            }}
-          />
-          <Stack.Screen
-            name="settings/notifications"
-            options={{
-              headerShown: false,
-              contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "slide_from_right",
-              animationDuration: 150,
-            }}
-          />
-          <Stack.Screen
-            name="settings/categories"
-            options={{
-              headerShown: false,
-              contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "slide_from_right",
-              animationDuration: 150,
-            }}
-          />
-          <Stack.Screen
-            name="settings/quick-transactions"
-            options={{
-              headerShown: false,
-              contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "slide_from_right",
-              animationDuration: 150,
-            }}
-          />
-        </Stack>
+          >
+            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="notifications"
+              options={{
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "slide_from_right",
+                animationDuration: 150,
+              }}
+            />
+            <Stack.Screen
+              name="transaction/create"
+              options={{
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "fade_from_bottom",
+                animationDuration: 250,
+                gestureEnabled: true,
+                gestureDirection: "vertical",
+              }}
+            />
+            <Stack.Screen
+              name="transaction/[id]"
+              options={{
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "slide_from_right",
+                animationDuration: 150,
+              }}
+            />
+            <Stack.Screen
+              name="settle/index"
+              options={{
+                title: "Settlements",
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "slide_from_right",
+                animationDuration: 150,
+              }}
+            />
+            <Stack.Screen
+              name="settle/[friendId]"
+              options={{
+                presentation: "fullScreenModal",
+                title: "Settle Up",
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "slide_from_right",
+                animationDuration: 150,
+              }}
+            />
+            <Stack.Screen
+              name="settings"
+              options={{
+                presentation: "fullScreenModal",
+                title: "Settings",
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "slide_from_right",
+                animationDuration: 150,
+              }}
+            />
+            <Stack.Screen
+              name="settings/accounts"
+              options={{
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "slide_from_right",
+                animationDuration: 150,
+              }}
+            />
+            <Stack.Screen
+              name="person/[id]"
+              options={{
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "slide_from_right",
+                animationDuration: 150,
+              }}
+            />
+            <Stack.Screen
+              name="settings/profile"
+              options={{
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "slide_from_right",
+                animationDuration: 150,
+              }}
+            />
+            <Stack.Screen
+              name="settings/defaults"
+              options={{
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "slide_from_right",
+                animationDuration: 150,
+              }}
+            />
+            <Stack.Screen
+              name="settings/notifications"
+              options={{
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "slide_from_right",
+                animationDuration: 150,
+              }}
+            />
+            <Stack.Screen
+              name="settings/categories"
+              options={{
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "slide_from_right",
+                animationDuration: 150,
+              }}
+            />
+            <Stack.Screen
+              name="settings/quick-transactions"
+              options={{
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "slide_from_right",
+                animationDuration: 150,
+              }}
+            />
+          </Stack>
+        </View>
         <StatusBar style="light" />
       </ThemeProvider>
     </SafeAreaProvider>

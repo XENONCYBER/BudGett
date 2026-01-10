@@ -8,12 +8,31 @@ import {
 import { create } from 'zustand';
 import { useAuthStore } from './auth-store';
 
+// Avatar color palette for new users
+const AVATAR_COLORS = [
+    '#FF0054', // Pink
+    '#00D9FF', // Cyan
+    '#FF9500', // Orange
+    '#4ADE80', // Green
+    '#8B5CF6', // Purple
+    '#F97316', // Deep Orange
+    '#3B82F6', // Blue
+    '#EC4899', // Magenta
+    '#10B981', // Emerald
+    '#F59E0B', // Amber
+];
+
+export const getRandomAvatarColor = (): string => {
+    return AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
+};
+
 export interface UserProfile {
     uid: string;
     username: string;
     displayName: string;
     email: string;
     avatarUrl?: string;
+    avatarColor?: string; // Random color assigned on profile creation
     createdAt: Date;
     stats: {
         totalOwedToMe: number;
@@ -66,6 +85,7 @@ export const useUserStore = create<UserState>((set, get) => ({
                 username: username.toLowerCase(),
                 displayName,
                 email,
+                avatarColor: getRandomAvatarColor(),
                 createdAt: new Date(),
                 stats: {
                     totalOwedToMe: 0,
@@ -133,6 +153,7 @@ export const useUserStore = create<UserState>((set, get) => ({
                     displayName: data.displayName,
                     email: data.email,
                     avatarUrl: data.avatarUrl,
+                    avatarColor: data.avatarColor || getRandomAvatarColor(),
                     createdAt: new Date(data.createdAt),
                     stats: data.stats || { totalOwedToMe: 0, totalIOwe: 0 },
                 };

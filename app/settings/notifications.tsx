@@ -5,12 +5,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React from "react";
 import {
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TouchableOpacity,
-  View,
+    ScrollView,
+    StyleSheet,
+    Switch,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,8 +20,6 @@ export default function NotificationsScreen() {
   const {
     notificationsEnabled,
     setNotificationsEnabled,
-    hapticEnabled,
-    setHapticEnabled,
   } = useSettingsStore();
 
   return (
@@ -78,20 +76,6 @@ export default function NotificationsScreen() {
               value={notificationsEnabled}
               onValueChange={() => {}}
               disabled={!notificationsEnabled}
-            />
-          </Card>
-        </Animated.View>
-
-        {/* Haptic Feedback */}
-        <Animated.View entering={FadeInDown.delay(300)}>
-          <Text style={styles.sectionTitle}>Feedback</Text>
-          <Card variant="filled" style={styles.card}>
-            <NotificationToggle
-              icon="phone-portrait-outline"
-              title="Haptic Feedback"
-              subtitle="Vibration feedback for actions"
-              value={hapticEnabled}
-              onValueChange={setHapticEnabled}
             />
           </Card>
         </Animated.View>

@@ -5,8 +5,9 @@ import { Colors, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
 import { useUserStore } from "@/store/user-store";
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -25,7 +26,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 export default function EditProfileScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuthStore();
-  const { profile, updateProfile, loading: storeLoading } = useUserStore();
+  const {
+    profile,
+    updateProfile,
+    fetchProfile,
+    loading: storeLoading,
+  } = useUserStore();
 
   const [displayName, setDisplayName] = useState(
     profile?.displayName || user?.displayName || ""
@@ -33,10 +39,58 @@ export default function EditProfileScreen() {
   const [username, setUsername] = useState(profile?.username || "");
   const [loading, setLoading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState(profile?.avatarUrl || "");
+
+  // Fetch profile on mount if not loaded
+  useEffect(() => {
+    if (!profile && user?.uid) {
+      fetchProfile(user.uid);
+    }
+  }, [profile, user?.uid]);
+
+  // Update local state when profile is fetched
+  useEffect(() => {
+    if (profile) {
+      setDisplayName(profile.displayName);
+      setUsername(profile.username);
+      setAvatarUrl(profile.avatarUrl || "");
+    }
+  }, [profile]);
 
   const handleDisplayNameChange = (text: string) => {
     setDisplayName(text);
     setHasChanges(text !== (profile?.displayName || ""));
+  };
+
+  const handleChangePhoto = async () => {
+    try {
+      // Request permission
+      const { status } =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert(
+          "Permission Required",
+          "Please allow access to your photo library to change your profile photo."
+        );
+        return;
+      }
+
+      // Launch image picker
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets[0]) {
+        const selectedImage = result.assets[0].uri;
+        setAvatarUrl(selectedImage);
+        setHasChanges(true);
+      }
+    } catch (error) {
+      Alert.alert("Error", "Failed to pick image");
+    }
   };
 
   const handleSave = async () => {
@@ -52,7 +106,16 @@ export default function EditProfileScreen() {
 
     setLoading(true);
     try {
-      await updateProfile({ displayName: displayName.trim() });
+      const updates: { displayName?: string; avatarUrl?: string } = {
+        displayName: displayName.trim(),
+      };
+
+      // Include avatar URL if changed
+      if (avatarUrl !== profile?.avatarUrl) {
+        updates.avatarUrl = avatarUrl;
+      }
+
+      await updateProfile(updates);
       Alert.alert("Success", "Profile updated successfully", [
         { text: "OK", onPress: () => router.back() },
       ]);
@@ -104,9 +167,13 @@ export default function EditProfileScreen() {
             <Avatar
               name={displayName || "User"}
               size="xl"
-              imageUrl={profile?.avatarUrl}
+              imageUrl={avatarUrl || undefined}
+              color={profile?.avatarColor}
             />
-            <TouchableOpacity style={styles.changeAvatarBtn}>
+            <TouchableOpacity
+              style={styles.changeAvatarBtn}
+              onPress={handleChangePhoto}
+            >
               <Ionicons
                 name="camera-outline"
                 size={16}

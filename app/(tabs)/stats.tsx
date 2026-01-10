@@ -1,205 +1,139 @@
-import { BarChart } from "@/components/charts/BarChart";
 import { PieChart, PieChartData } from "@/components/charts/PieChart";
 import { SpendingChart } from "@/components/charts/SpendingChart";
 import { Card } from "@/components/ui/GlassCard";
 import {
-    Categories,
-    CategoryKey,
-    Colors,
-    Shape,
-    Spacing,
-    Typography,
+  Categories,
+  CategoryKey,
+  Colors,
+  Shape,
+  Spacing,
+  Typography,
 } from "@/constants/theme";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
-    Dimensions,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  Dimensions,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import Animated, {
-    FadeIn,
-    FadeInDown,
-    FadeInUp,
-} from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const { width } = Dimensions.get("window");
 
+type MainTab = "current" | "history";
 type TimeRange = "1W" | "1M" | "3M" | "6M" | "1Y" | "ALL";
-type ViewMode = "expenses" | "income" | "both";
-type AnalyticsTab = "overview" | "trends" | "categories" | "comparison";
+type SubTab = "overview" | "trends" | "categories";
+type FlowType = "outgoing" | "incoming";
 
-interface FilterState {
-  categories: CategoryKey[];
-  viewMode: ViewMode;
-  compareWithPrevious: boolean;
-}
+const TIME_LABELS: Record<TimeRange, string> = {
+  "1W": "1 week",
+  "1M": "1 month",
+  "3M": "3 months",
+  "6M": "6 months",
+  "1Y": "1 year",
+  ALL: "All Time",
+};
 
 export default function StatisticsScreen() {
   const insets = useSafeAreaInsets();
   const { transactions } = useTransactionStore();
   const { formatCurrency } = useSettingsStore();
+  
+  const [mainTab, setMainTab] = useState<MainTab>("current");
   const [selectedRange, setSelectedRange] = useState<TimeRange>("1M");
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [showFilterModal, setShowFilterModal] = useState(false);
-  const [filters, setFilters] = useState<FilterState>({
-    categories: [],
-    viewMode: "both",
-    compareWithPrevious: false,
-  });
-  const [activeTab, setActiveTab] = useState<AnalyticsTab>("overview");
+  const [subTab, setSubTab] = useState<SubTab>("overview");
+  const [flowType, setFlowType] = useState<FlowType>("outgoing");
+  const [showTimeModal, setShowTimeModal] = useState(false);
 
-  // Calculate time-filtered data
-  const {
-    categoryData,
-    totalExpense,
-    totalIncome,
-    pieChartData,
-    dailyData,
-    previousPeriodData,
-  } = useMemo(() => {
+  // Calculate analytics data
+  const analyticsData = useMemo(() => {
     const now = new Date();
     const startDate = new Date();
-    const prevStartDate = new Date();
-    const prevEndDate = new Date();
 
-    // Determine start date based on range
     switch (selectedRange) {
       case "1W":
         startDate.setDate(now.getDate() - 7);
-        prevStartDate.setDate(now.getDate() - 14);
-        prevEndDate.setDate(now.getDate() - 7);
         break;
       case "1M":
         startDate.setMonth(now.getMonth() - 1);
-        prevStartDate.setMonth(now.getMonth() - 2);
-        prevEndDate.setMonth(now.getMonth() - 1);
         break;
       case "3M":
         startDate.setMonth(now.getMonth() - 3);
-        prevStartDate.setMonth(now.getMonth() - 6);
-        prevEndDate.setMonth(now.getMonth() - 3);
         break;
       case "6M":
         startDate.setMonth(now.getMonth() - 6);
-        prevStartDate.setMonth(now.getMonth() - 12);
-        prevEndDate.setMonth(now.getMonth() - 6);
         break;
       case "1Y":
         startDate.setFullYear(now.getFullYear() - 1);
-        prevStartDate.setFullYear(now.getFullYear() - 2);
-        prevEndDate.setFullYear(now.getFullYear() - 1);
         break;
       case "ALL":
         startDate.setFullYear(2000);
-        prevStartDate.setFullYear(1990);
-        prevEndDate.setFullYear(2000);
         break;
     }
 
-    // Aggregate data
-    const categoryTotals: Record<string, number> = {};
+    const categoryTotals: Record<string, { amount: number; count: number }> = {};
     const dailyTotals: Record<string, { income: number; expense: number }> = {};
     let expenseTotal = 0;
     let incomeTotal = 0;
-
-    // Previous period totals for comparison
-    let prevExpenseTotal = 0;
-    let prevIncomeTotal = 0;
+    let expenseCount = 0;
+    let incomeCount = 0;
 
     transactions.forEach((t) => {
       const tDate = new Date(t.date);
-      const cat = t.category || "other";
-
-      // Check category filter
-      if (
-        filters.categories.length > 0 &&
-        !filters.categories.includes(cat as CategoryKey)
-      ) {
-        return;
-      }
-
-      // Current period
       if (tDate >= startDate && tDate <= now) {
         const dateKey = tDate.toISOString().split("T")[0];
+        const cat = t.category || "other";
 
         if (!dailyTotals[dateKey]) {
           dailyTotals[dateKey] = { income: 0, expense: 0 };
         }
 
-        if (
-          t.amount < 0 &&
-          (filters.viewMode === "expenses" || filters.viewMode === "both")
-        ) {
-          // Expense
-          const amount = Math.abs(t.amount);
-          categoryTotals[cat] = (categoryTotals[cat] || 0) + amount;
-          expenseTotal += amount;
-          dailyTotals[dateKey].expense += amount;
-        } else if (
-          t.amount > 0 &&
-          (filters.viewMode === "income" || filters.viewMode === "both")
-        ) {
-          // Income
-          incomeTotal += t.amount;
-          dailyTotals[dateKey].income += t.amount;
-        }
-      }
-
-      // Previous period (for comparison)
-      if (
-        filters.compareWithPrevious &&
-        tDate >= prevStartDate &&
-        tDate < prevEndDate
-      ) {
         if (t.amount < 0) {
-          prevExpenseTotal += Math.abs(t.amount);
+          const amount = Math.abs(t.amount);
+          if (!categoryTotals[cat]) {
+            categoryTotals[cat] = { amount: 0, count: 0 };
+          }
+          categoryTotals[cat].amount += amount;
+          categoryTotals[cat].count += 1;
+          expenseTotal += amount;
+          expenseCount += 1;
+          dailyTotals[dateKey].expense += amount;
         } else {
-          prevIncomeTotal += t.amount;
+          incomeTotal += t.amount;
+          incomeCount += 1;
+          dailyTotals[dateKey].income += t.amount;
         }
       }
     });
 
-    // Convert category totals to array
-    const catData = Object.keys(categoryTotals)
-      .map((catKey) => ({
-        key: catKey,
-        amount: categoryTotals[catKey],
-        percentage:
-          expenseTotal > 0 ? (categoryTotals[catKey] / expenseTotal) * 100 : 0,
-        ...(Categories[catKey as keyof typeof Categories] || Categories.other),
+    // Category data sorted by amount
+    const catData = Object.entries(categoryTotals)
+      .map(([key, data]) => ({
+        key,
+        amount: data.amount,
+        count: data.count,
+        percentage: expenseTotal > 0 ? (data.amount / expenseTotal) * 100 : 0,
+        ...(Categories[key as CategoryKey] || Categories.other),
       }))
       .sort((a, b) => b.amount - a.amount);
 
     // Pie chart data
-    const pieData: PieChartData[] = catData.slice(0, 6).map((cat) => ({
+    const pieData: PieChartData[] = catData.slice(0, 8).map((cat) => ({
       label: cat.label,
       value: cat.amount,
       color: cat.color,
+      icon: cat.ionIcon,
     }));
 
-    // If there are more than 6 categories, combine the rest as "Other"
-    if (catData.length > 6) {
-      const otherAmount = catData
-        .slice(6)
-        .reduce((sum, c) => sum + c.amount, 0);
-      pieData.push({
-        label: "Other",
-        value: otherAmount,
-        color: "#888888",
-      });
-    }
-
-    // Daily data for trend
+    // Daily data for chart
     const daily = Object.entries(dailyTotals)
       .map(([date, data]) => ({ date, ...data }))
       .sort((a, b) => a.date.localeCompare(b.date));
@@ -208,641 +142,262 @@ export default function StatisticsScreen() {
       categoryData: catData,
       totalExpense: expenseTotal,
       totalIncome: incomeTotal,
+      expenseCount,
+      incomeCount,
+      netTotal: incomeTotal - expenseTotal,
+      totalTransactions: expenseCount + incomeCount,
       pieChartData: pieData,
       dailyData: daily,
-      previousPeriodData: {
-        expense: prevExpenseTotal,
-        income: prevIncomeTotal,
-      },
     };
-  }, [transactions, selectedRange, filters]);
+  }, [transactions, selectedRange]);
 
-  // Filter transactions by selected category
-  const filteredTransactions = useMemo(() => {
-    if (!selectedCategory) return [];
-
-    const now = new Date();
-    const startDate = new Date();
-    switch (selectedRange) {
-      case "1W":
-        startDate.setDate(now.getDate() - 7);
-        break;
-      case "1M":
-        startDate.setMonth(now.getMonth() - 1);
-        break;
-      case "3M":
-        startDate.setMonth(now.getMonth() - 3);
-        break;
-      case "6M":
-        startDate.setMonth(now.getMonth() - 6);
-        break;
-      case "1Y":
-        startDate.setFullYear(now.getFullYear() - 1);
-        break;
-      case "ALL":
-        startDate.setFullYear(2000);
-        break;
-    }
-
-    return transactions
-      .filter((t) => {
-        const tDate = new Date(t.date);
-        return (
-          t.category === selectedCategory &&
-          tDate >= startDate &&
-          tDate <= now &&
-          t.amount < 0
-        );
-      })
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-      .slice(0, 10);
-  }, [transactions, selectedCategory, selectedRange]);
-
-  const netAmount = totalIncome - totalExpense;
-
-  // Calculate percentage change from previous period
-  const expenseChange =
-    previousPeriodData.expense > 0
-      ? ((totalExpense - previousPeriodData.expense) /
-          previousPeriodData.expense) *
-        100
-      : 0;
-  const incomeChange =
-    previousPeriodData.income > 0
-      ? ((totalIncome - previousPeriodData.income) /
-          previousPeriodData.income) *
-        100
-      : 0;
-
-  const activeFilterCount =
-    filters.categories.length +
-    (filters.viewMode !== "both" ? 1 : 0) +
-    (filters.compareWithPrevious ? 1 : 0);
-
-  const toggleCategoryFilter = (cat: CategoryKey) => {
-    setFilters((prev) => ({
-      ...prev,
-      categories: prev.categories.includes(cat)
-        ? prev.categories.filter((c) => c !== cat)
-        : [...prev.categories, cat],
-    }));
-  };
-
-  const resetFilters = () => {
-    setFilters({
-      categories: [],
-      viewMode: "both",
-      compareWithPrevious: false,
-    });
-  };
+  const {
+    categoryData,
+    totalExpense,
+    totalIncome,
+    expenseCount,
+    incomeCount,
+    netTotal,
+    totalTransactions,
+    pieChartData,
+    dailyData,
+  } = analyticsData;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
-      <Animated.View entering={FadeInDown.delay(50)} style={styles.header}>
-        <Text style={styles.title}>Analytics</Text>
-        <TouchableOpacity
-          style={[
-            styles.filterIconBtn,
-            activeFilterCount > 0 && styles.filterIconBtnActive,
-          ]}
-          onPress={() => setShowFilterModal(true)}
-        >
-          <Ionicons
-            name="options-outline"
-            size={22}
-            color={
-              activeFilterCount > 0 ? Colors.primary.main : Colors.text.primary
-            }
-          />
-          {activeFilterCount > 0 && (
-            <View style={styles.filterBadge}>
-              <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
-            </View>
-          )}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
-      </Animated.View>
+        <Text style={styles.title}>All Spending</Text>
+        <TouchableOpacity style={styles.filterBtn}>
+          <Ionicons name="filter" size={22} color={Colors.text.primary} />
+        </TouchableOpacity>
+      </View>
 
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Time Range Filters */}
-        <Animated.View entering={FadeInDown.delay(100)}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterRow}
-          >
-            {(["1W", "1M", "3M", "6M", "1Y", "ALL"] as TimeRange[]).map((r) => (
-              <TouchableOpacity
-                key={r}
-                style={[
-                  styles.filterChip,
-                  selectedRange === r && styles.filterChipActive,
-                ]}
-                onPress={() => setSelectedRange(r)}
-              >
-                <Text
-                  style={[
-                    styles.filterText,
-                    selectedRange === r && styles.filterTextActive,
-                  ]}
-                >
-                  {r === "ALL" ? "All Time" : r}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </Animated.View>
-
-        {/* Analytics Tab Selector */}
-        <Animated.View entering={FadeInDown.delay(120)}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.tabRow}
-          >
-            {(["overview", "trends", "categories", "comparison"] as AnalyticsTab[]).map((tab) => (
-              <TouchableOpacity
-                key={tab}
-                style={[
-                  styles.tabBtn,
-                  activeTab === tab && styles.tabBtnActive,
-                ]}
-                onPress={() => setActiveTab(tab)}
-              >
-                <Ionicons
-                  name={
-                    tab === "overview"
-                      ? "pie-chart"
-                      : tab === "trends"
-                      ? "trending-up"
-                      : tab === "categories"
-                      ? "bar-chart"
-                      : "git-compare"
-                  }
-                  size={16}
-                  color={activeTab === tab ? "#FFF" : Colors.text.muted}
-                />
-                <Text
-                  style={[
-                    styles.tabText,
-                    activeTab === tab && styles.tabTextActive,
-                  ]}
-                >
-                  {tab.charAt(0).toUpperCase() + tab.slice(1)}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </Animated.View>
-
-        {/* Summary Cards */}
-        <Animated.View
-          entering={FadeInDown.delay(150)}
-          style={styles.summaryRow}
-        >
-          <LinearGradient
-            colors={["rgba(74, 222, 128, 0.15)", "rgba(74, 222, 128, 0.05)"]}
-            style={styles.summaryCard}
+        {/* Main Tabs: Current / History */}
+        <Animated.View entering={FadeInDown.delay(50)} style={styles.mainTabsContainer}>
+          <TouchableOpacity
+            style={[styles.mainTab, mainTab === "current" && styles.mainTabActive]}
+            onPress={() => setMainTab("current")}
           >
             <Ionicons
-              name="arrow-down-circle"
-              size={24}
-              color={Colors.income}
+              name="calendar-outline"
+              size={18}
+              color={mainTab === "current" ? Colors.text.primary : Colors.text.muted}
             />
-            <Text style={styles.summaryLabel}>Income</Text>
-            <Text style={[styles.summaryAmount, { color: Colors.income }]}>
-              {formatCurrency(totalIncome)}
+            <Text style={[styles.mainTabText, mainTab === "current" && styles.mainTabTextActive]}>
+              Current
             </Text>
-          </LinearGradient>
-
-          <LinearGradient
-            colors={["rgba(255, 0, 84, 0.15)", "rgba(255, 0, 84, 0.05)"]}
-            style={styles.summaryCard}
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.mainTab, mainTab === "history" && styles.mainTabActive]}
+            onPress={() => setMainTab("history")}
           >
-            <Ionicons name="arrow-up-circle" size={24} color={Colors.expense} />
-            <Text style={styles.summaryLabel}>Expense</Text>
-            <Text style={[styles.summaryAmount, { color: Colors.expense }]}>
-              {formatCurrency(totalExpense)}
+            <Ionicons
+              name="time-outline"
+              size={18}
+              color={mainTab === "history" ? Colors.text.primary : Colors.text.muted}
+            />
+            <Text style={[styles.mainTabText, mainTab === "history" && styles.mainTabTextActive]}>
+              History
             </Text>
-          </LinearGradient>
+          </TouchableOpacity>
         </Animated.View>
 
-        {/* Net Amount */}
-        <Animated.View entering={FadeInDown.delay(200)}>
-          <Card variant="filled" style={styles.netCard}>
-            <View style={styles.netRow}>
-              <Text style={styles.netLabel}>Net Balance</Text>
-              <Text
-                style={[
-                  styles.netAmount,
-                  { color: netAmount >= 0 ? Colors.income : Colors.expense },
-                ]}
+        {/* Time Selector */}
+        <Animated.View entering={FadeInDown.delay(100)} style={styles.timeSelectorRow}>
+          <TouchableOpacity
+            style={styles.timeSelector}
+            onPress={() => setShowTimeModal(true)}
+          >
+            <Ionicons name="time-outline" size={20} color={Colors.text.secondary} />
+            <Text style={styles.timeSelectorText}>{TIME_LABELS[selectedRange]}</Text>
+            <Ionicons name="chevron-down" size={16} color={Colors.text.muted} />
+          </TouchableOpacity>
+        </Animated.View>
+
+        {mainTab === "current" ? (
+          <>
+            {/* Net Total Card */}
+            <Animated.View entering={FadeInDown.delay(150)}>
+              <Card variant="filled" style={styles.netTotalCard}>
+                <Text style={styles.netTotalLabel}>Net Total</Text>
+                <Text
+                  style={[
+                    styles.netTotalAmount,
+                    { color: netTotal >= 0 ? Colors.income : Colors.expense },
+                  ]}
+                >
+                  {netTotal >= 0 ? "+" : "-"}{formatCurrency(Math.abs(netTotal))}
+                </Text>
+                <Text style={styles.transactionCount}>
+                  {totalTransactions} transactions
+                </Text>
+              </Card>
+            </Animated.View>
+
+            {/* Expense / Income Breakdown */}
+            <Animated.View entering={FadeInDown.delay(200)}>
+              <Card variant="filled" style={styles.breakdownCard}>
+                <View style={styles.breakdownRow}>
+                  <Text style={styles.breakdownLabel}>Expense</Text>
+                  <Text style={styles.breakdownCount}>(×{expenseCount})</Text>
+                  <View style={styles.breakdownLine} />
+                  <Text style={[styles.breakdownAmount, { color: Colors.expense }]}>
+                    ₹{totalExpense.toLocaleString()}
+                  </Text>
+                </View>
+                <View style={styles.breakdownRow}>
+                  <Text style={styles.breakdownLabel}>Income</Text>
+                  <Text style={styles.breakdownCount}>(×{incomeCount})</Text>
+                  <View style={styles.breakdownLine} />
+                  <Text style={[styles.breakdownAmount, { color: Colors.income }]}>
+                    ₹{totalIncome.toLocaleString()}
+                  </Text>
+                </View>
+              </Card>
+            </Animated.View>
+
+            {/* Spending Chart */}
+            {dailyData.length > 0 && (
+              <Animated.View entering={FadeInDown.delay(250)}>
+                <Card variant="filled" style={styles.chartCard}>
+                  <SpendingChart 
+                    data={dailyData.map(d => d.expense)} 
+                    labels={dailyData.map(d => d.date.slice(5))}
+                    height={180} 
+                  />
+                </Card>
+              </Animated.View>
+            )}
+
+            {/* Outgoing / Incoming Toggle */}
+            <Animated.View entering={FadeInDown.delay(300)} style={styles.flowToggleContainer}>
+              <TouchableOpacity
+                style={[styles.flowTab, flowType === "outgoing" && styles.flowTabActive]}
+                onPress={() => setFlowType("outgoing")}
               >
-                {netAmount >= 0 ? "+" : ""}
-                {formatCurrency(netAmount)}
-              </Text>
-            </View>
-            <View style={styles.savingsBar}>
-              <View
-                style={[
-                  styles.savingsProgress,
-                  {
-                    width:
-                      totalIncome > 0
-                        ? `${Math.min(
-                            (totalExpense / totalIncome) * 100,
-                            100
-                          )}%`
-                        : "0%",
-                    backgroundColor:
-                      totalExpense / totalIncome > 0.8
-                        ? Colors.expense
-                        : Colors.income,
-                  },
-                ]}
-              />
-            </View>
-            <Text style={styles.savingsText}>
-              {totalIncome > 0
-                ? `${((1 - totalExpense / totalIncome) * 100).toFixed(
-                    0
-                  )}% savings rate`
-                : "No income recorded"}
-            </Text>
-          </Card>
-        </Animated.View>
+                <Ionicons
+                  name="arrow-down"
+                  size={14}
+                  color={flowType === "outgoing" ? Colors.expense : Colors.text.muted}
+                />
+                <Text style={[styles.flowTabText, flowType === "outgoing" && styles.flowTabTextActive]}>
+                  Outgoing
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.flowTab, flowType === "incoming" && styles.flowTabActive]}
+                onPress={() => setFlowType("incoming")}
+              >
+                <Ionicons
+                  name="arrow-up"
+                  size={14}
+                  color={flowType === "incoming" ? Colors.income : Colors.text.muted}
+                />
+                <Text style={[styles.flowTabText, flowType === "incoming" && styles.flowTabTextActive]}>
+                  Incoming
+                </Text>
+              </TouchableOpacity>
+            </Animated.View>
 
-        {/* Pie Chart */}
-        {pieChartData.length > 0 && (
-          <Animated.View entering={FadeInDown.delay(250)}>
-            <Card variant="filled" style={styles.chartCard}>
-              <Text style={styles.sectionTitle}>Spending Distribution</Text>
-              <View style={styles.pieContainer}>
+            {/* Pie Chart */}
+            {pieChartData.length > 0 && flowType === "outgoing" && (
+              <Animated.View entering={FadeIn.delay(350)} style={styles.pieChartContainer}>
                 <PieChart
                   data={pieChartData}
                   size={width * 0.5}
-                  innerRadius={width * 0.15}
+                  innerRadius={0.55}
+                  showLabels={false}
+                  showCenter={false}
+                  showIcons={true}
                 />
-              </View>
-            </Card>
-          </Animated.View>
-        )}
+              </Animated.View>
+            )}
 
-        {/* Trends Tab - Spending Over Time */}
-        {activeTab === "trends" && dailyData.length > 0 && (
-          <Animated.View entering={FadeInDown.delay(250)}>
-            <Card variant="filled" style={styles.card}>
-              <Text style={styles.sectionTitle}>Spending Trend</Text>
-              <View style={{ marginTop: Spacing.md }}>
-                <SpendingChart
-                  data={dailyData.map((d) => d.expense)}
-                  labels={dailyData.map((d) => {
-                    const date = new Date(d.date);
-                    return date.getDate().toString();
-                  })}
-                  height={150}
-                />
-              </View>
-              <View style={styles.trendLegend}>
-                <View style={styles.trendLegendItem}>
-                  <View style={[styles.trendDot, { backgroundColor: Colors.primary.main }]} />
-                  <Text style={styles.trendLegendText}>Daily Expenses</Text>
-                </View>
-              </View>
-            </Card>
-          </Animated.View>
-        )}
-
-        {/* Categories Tab - Bar Chart Comparison */}
-        {activeTab === "categories" && categoryData.length > 0 && (
-          <Animated.View entering={FadeInDown.delay(250)}>
-            <Card variant="filled" style={styles.card}>
-              <Text style={styles.sectionTitle}>Category Comparison</Text>
-              <View style={{ marginTop: Spacing.md }}>
-                <BarChart
-                  data={categoryData.slice(0, 8).map((cat) => ({
-                    label: cat.label.length > 10 ? cat.label.slice(0, 8) + "..." : cat.label,
-                    value: cat.amount,
-                    color: cat.color,
-                  }))}
-                  height={250}
-                  horizontal
-                  formatValue={(v) => formatCurrency(v)}
-                />
-              </View>
-            </Card>
-          </Animated.View>
-        )}
-
-        {/* Comparison Tab */}
-        {activeTab === "comparison" && (
-          <Animated.View entering={FadeInDown.delay(250)}>
-            <Card variant="filled" style={styles.card}>
-              <Text style={styles.sectionTitle}>Period Comparison</Text>
-              
-              <View style={styles.comparisonGrid}>
-                <View style={styles.comparisonItem}>
-                  <Text style={styles.comparisonLabel}>Current Expenses</Text>
-                  <Text style={[styles.comparisonValue, { color: Colors.expense }]}>
-                    {formatCurrency(totalExpense)}
-                  </Text>
-                </View>
-                <View style={styles.comparisonItem}>
-                  <Text style={styles.comparisonLabel}>Previous Period</Text>
-                  <Text style={[styles.comparisonValue, { color: Colors.text.muted }]}>
-                    {formatCurrency(previousPeriodData.expense)}
-                  </Text>
-                </View>
-              </View>
-
-              {previousPeriodData.expense > 0 && (
-                <View style={styles.changeIndicator}>
-                  <Ionicons
-                    name={totalExpense > previousPeriodData.expense ? "arrow-up" : "arrow-down"}
-                    size={20}
-                    color={totalExpense > previousPeriodData.expense ? Colors.expense : Colors.income}
-                  />
-                  <Text
-                    style={[
-                      styles.changeText,
-                      { color: totalExpense > previousPeriodData.expense ? Colors.expense : Colors.income },
-                    ]}
-                  >
-                    {Math.abs(
-                      ((totalExpense - previousPeriodData.expense) / previousPeriodData.expense) * 100
-                    ).toFixed(1)}
-                    % {totalExpense > previousPeriodData.expense ? "more" : "less"} than last period
-                  </Text>
-                </View>
-              )}
-            </Card>
-          </Animated.View>
-        )}
-
-        {/* Category Breakdown */}
-        <Animated.View entering={FadeInUp.delay(300)}>
-          <Card variant="filled" style={styles.card}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Category Breakdown</Text>
-              {selectedCategory && (
-                <TouchableOpacity onPress={() => setSelectedCategory(null)}>
-                  <Text style={styles.clearFilter}>Clear</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {categoryData.length === 0 ? (
-              <View style={styles.emptyContainer}>
-                <Ionicons
-                  name="pie-chart-outline"
-                  size={48}
-                  color={Colors.text.muted}
-                />
-                <Text style={styles.emptyText}>No expenses in this period</Text>
-              </View>
-            ) : (
-              categoryData.map((cat, index) => (
+            {/* Category List */}
+            <Animated.View entering={FadeInDown.delay(400)}>
+              {categoryData.map((cat, index) => (
                 <TouchableOpacity
                   key={cat.key}
-                  onPress={() =>
-                    setSelectedCategory(
-                      selectedCategory === cat.key ? null : cat.key
-                    )
-                  }
-                  activeOpacity={0.7}
+                  style={styles.categoryRow}
+                  onPress={() => router.push(`/category/${cat.key}` as any)}
                 >
-                  <View
-                    style={[
-                      styles.catRow,
-                      selectedCategory === cat.key && styles.catRowSelected,
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.iconBox,
-                        { backgroundColor: cat.color + "20" },
-                      ]}
-                    >
-                      <Ionicons
-                        name={cat.ionIcon as any}
-                        size={24}
-                        color={cat.color}
-                      />
+                  <View style={styles.categoryLeft}>
+                    <View style={[styles.categoryIconRing, { borderColor: cat.color }]}>
+                      <View style={[styles.categoryIconInner, { backgroundColor: cat.color + "20" }]}>
+                        <Ionicons name={cat.ionIcon as any} size={20} color={cat.color} />
+                      </View>
                     </View>
-
-                    <View style={styles.catInfo}>
-                      <View style={styles.catHeader}>
-                        <Text style={styles.catName}>{cat.label}</Text>
-                        <Text style={styles.catAmount}>
-                          {formatCurrency(cat.amount)}
-                        </Text>
-                      </View>
-
-                      {/* Progress Bar */}
-                      <View style={styles.progressContainer}>
-                        <View
-                          style={[
-                            styles.progressBar,
-                            {
-                              width: `${cat.percentage}%`,
-                              backgroundColor: cat.color,
-                            },
-                          ]}
-                        />
-                      </View>
-                      <Text style={styles.percentage}>
-                        {cat.percentage.toFixed(1)}%
+                    <View style={styles.categoryInfo}>
+                      <Text style={styles.categoryName}>{cat.label}</Text>
+                      <Text style={styles.categoryPercent}>
+                        {cat.percentage.toFixed(0)}% of outgoing
                       </Text>
                     </View>
                   </View>
-
-                  {index < categoryData.length - 1 && (
-                    <View style={styles.divider} />
-                  )}
-                </TouchableOpacity>
-              ))
-            )}
-          </Card>
-        </Animated.View>
-
-        {/* Selected Category Transactions */}
-        {selectedCategory && filteredTransactions.length > 0 && (
-          <Animated.View entering={FadeInUp.delay(100)}>
-            <Card variant="outlined" style={styles.card}>
-              <Text style={styles.sectionTitle}>
-                Recent{" "}
-                {Categories[selectedCategory as keyof typeof Categories]
-                  ?.label || "Other"}{" "}
-                Transactions
-              </Text>
-              {filteredTransactions.map((t, index) => (
-                <TouchableOpacity
-                  key={t.id}
-                  onPress={() => router.push(`/transaction/${t.id}`)}
-                  style={styles.transactionRow}
-                >
-                  <View style={styles.transactionInfo}>
-                    <Text style={styles.transactionTitle}>{t.title}</Text>
-                    <Text style={styles.transactionDate}>
-                      {new Date(t.date).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                      })}
+                  <View style={styles.categoryRight}>
+                    <Text style={[styles.categoryAmount, { color: Colors.expense }]}>
+                      ▼ ₹{cat.amount.toLocaleString()}
+                    </Text>
+                    <Text style={styles.categoryCount}>
+                      {cat.count} transaction{cat.count !== 1 ? "s" : ""}
                     </Text>
                   </View>
-                  <Text style={styles.transactionAmount}>
-                    {formatCurrency(Math.abs(t.amount))}
-                  </Text>
                 </TouchableOpacity>
               ))}
-            </Card>
+            </Animated.View>
+          </>
+        ) : (
+          // History Tab - Monthly breakdown
+          <Animated.View entering={FadeIn}>
+            <Text style={styles.historyTitle}>Monthly History</Text>
+            <Text style={styles.historySubtitle}>Coming soon...</Text>
           </Animated.View>
         )}
-
-        {/* Spacer for bottom navigation */}
-        <View style={{ height: 100 }} />
       </ScrollView>
 
-      {/* Advanced Filter Modal */}
-      <Modal visible={showFilterModal} transparent animationType="fade">
+      {/* Time Selection Modal */}
+      <Modal visible={showTimeModal} transparent animationType="fade">
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
-          onPress={() => setShowFilterModal(false)}
+          onPress={() => setShowTimeModal(false)}
         >
-          <Animated.View
-            entering={FadeIn}
-            style={styles.modalContent}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Filter Analytics</Text>
-              <TouchableOpacity onPress={resetFilters}>
-                <Text style={styles.resetText}>Reset</Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView
-              style={styles.modalScroll}
-              showsVerticalScrollIndicator={false}
-            >
-              {/* View Mode */}
-              <Text style={styles.filterSectionTitle}>View Mode</Text>
-              <View style={styles.viewModeRow}>
-                {(["both", "expenses", "income"] as ViewMode[]).map((mode) => (
-                  <TouchableOpacity
-                    key={mode}
-                    style={[
-                      styles.viewModeBtn,
-                      filters.viewMode === mode && styles.viewModeBtnActive,
-                    ]}
-                    onPress={() =>
-                      setFilters((prev) => ({ ...prev, viewMode: mode }))
-                    }
-                  >
-                    <Text
-                      style={[
-                        styles.viewModeText,
-                        filters.viewMode === mode && styles.viewModeTextActive,
-                      ]}
-                    >
-                      {mode === "both"
-                        ? "Both"
-                        : mode === "expenses"
-                        ? "Expenses"
-                        : "Income"}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              {/* Compare with Previous Period */}
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Select Time Period</Text>
+            {(["1W", "1M", "3M", "6M", "1Y", "ALL"] as TimeRange[]).map((range) => (
               <TouchableOpacity
-                style={styles.compareRow}
-                onPress={() =>
-                  setFilters((prev) => ({
-                    ...prev,
-                    compareWithPrevious: !prev.compareWithPrevious,
-                  }))
-                }
+                key={range}
+                style={[
+                  styles.modalOption,
+                  selectedRange === range && styles.modalOptionActive,
+                ]}
+                onPress={() => {
+                  setSelectedRange(range);
+                  setShowTimeModal(false);
+                }}
               >
-                <View style={styles.compareInfo}>
-                  <Ionicons
-                    name="git-compare-outline"
-                    size={20}
-                    color={Colors.text.primary}
-                  />
-                  <Text style={styles.compareText}>
-                    Compare with previous period
-                  </Text>
-                </View>
-                <View
+                <Text
                   style={[
-                    styles.checkbox,
-                    filters.compareWithPrevious && styles.checkboxActive,
+                    styles.modalOptionText,
+                    selectedRange === range && styles.modalOptionTextActive,
                   ]}
                 >
-                  {filters.compareWithPrevious && (
-                    <Ionicons name="checkmark" size={14} color="#FFF" />
-                  )}
-                </View>
+                  {TIME_LABELS[range]}
+                </Text>
+                {selectedRange === range && (
+                  <Ionicons name="checkmark" size={20} color={Colors.primary.main} />
+                )}
               </TouchableOpacity>
-
-              {/* Category Filters */}
-              <Text style={styles.filterSectionTitle}>Categories</Text>
-              <View style={styles.categoryGrid}>
-                {(Object.keys(Categories) as CategoryKey[]).map((catKey) => {
-                  const cat = Categories[catKey];
-                  const isSelected = filters.categories.includes(catKey);
-                  return (
-                    <TouchableOpacity
-                      key={catKey}
-                      style={[
-                        styles.categoryChip,
-                        isSelected && {
-                          backgroundColor: cat.color + "30",
-                          borderColor: cat.color,
-                        },
-                      ]}
-                      onPress={() => toggleCategoryFilter(catKey)}
-                    >
-                      <Ionicons
-                        name={cat.ionIcon as any}
-                        size={16}
-                        color={isSelected ? cat.color : Colors.text.muted}
-                      />
-                      <Text
-                        style={[
-                          styles.categoryLabel,
-                          isSelected && { color: cat.color },
-                        ]}
-                      >
-                        {cat.label}
-                      </Text>
-                      {isSelected && (
-                        <Ionicons
-                          name="checkmark-circle"
-                          size={16}
-                          color={cat.color}
-                        />
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </ScrollView>
-
-            {/* Apply Button */}
-            <TouchableOpacity
-              style={styles.applyBtn}
-              onPress={() => setShowFilterModal(false)}
-            >
-              <Text style={styles.applyBtnText}>Apply Filters</Text>
-            </TouchableOpacity>
-          </Animated.View>
+            ))}
+          </View>
         </TouchableOpacity>
       </Modal>
     </View>
@@ -861,461 +416,261 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
   },
-  filterIconBtn: {
+  backBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: Colors.surface.container,
     alignItems: "center",
     justifyContent: "center",
   },
   title: {
-    ...Typography.headlineLarge,
+    ...Typography.headlineMedium,
     color: Colors.text.primary,
+    fontWeight: "700",
+  },
+  filterBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
   },
   content: {
-    padding: Spacing.lg,
-  },
-  filterRow: {
-    flexDirection: "row",
-    gap: Spacing.sm,
-    marginBottom: Spacing.lg,
-    paddingHorizontal: Spacing.xs,
-  },
-  filterChip: {
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
+    paddingBottom: 100,
+  },
+  mainTabsContainer: {
+    flexDirection: "row",
+    backgroundColor: Colors.surface.container,
     borderRadius: Shape.full,
-    backgroundColor: Colors.surface.container,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-  },
-  filterChipActive: {
-    backgroundColor: Colors.primary.main,
-    borderColor: Colors.primary.main,
-  },
-  filterText: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
-  },
-  filterTextActive: {
-    color: "#FFF",
-    fontWeight: "600",
-  },
-  tabRow: {
-    flexDirection: "row",
-    gap: Spacing.sm,
-    marginBottom: Spacing.lg,
-    paddingHorizontal: Spacing.xs,
-  },
-  tabBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
-    borderRadius: Shape.lg,
-    backgroundColor: Colors.surface.container,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-  },
-  tabBtnActive: {
-    backgroundColor: Colors.primary.main,
-    borderColor: Colors.primary.main,
-  },
-  tabText: {
-    ...Typography.labelMedium,
-    color: Colors.text.muted,
-  },
-  tabTextActive: {
-    color: "#FFF",
-    fontWeight: "600",
-  },
-  // Trend chart styles
-  trendLegend: {
-    flexDirection: "row",
-    justifyContent: "center",
-    marginTop: Spacing.md,
-    gap: Spacing.lg,
-  },
-  trendLegendItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-  },
-  trendDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  trendLegendText: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-  },
-  // Comparison tab styles
-  comparisonGrid: {
-    flexDirection: "row",
-    gap: Spacing.md,
-    marginTop: Spacing.lg,
+    padding: 4,
     marginBottom: Spacing.md,
   },
-  comparisonItem: {
+  mainTab: {
     flex: 1,
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.lg,
-    padding: Spacing.lg,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.xs,
+    paddingVertical: Spacing.sm,
+    borderRadius: Shape.full,
   },
-  comparisonLabel: {
-    ...Typography.labelSmall,
+  mainTabActive: {
+    backgroundColor: Colors.surface.containerHigh,
+  },
+  mainTabText: {
+    ...Typography.labelMedium,
+    color: Colors.text.muted,
+  },
+  mainTabTextActive: {
+    color: Colors.text.primary,
+    fontWeight: "600",
+  },
+  timeSelectorRow: {
+    marginBottom: Spacing.lg,
+  },
+  timeSelector: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    backgroundColor: Colors.surface.container,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderRadius: Shape.full,
+    alignSelf: "flex-start",
+  },
+  timeSelectorText: {
+    ...Typography.bodyMedium,
+    color: Colors.text.primary,
+    flex: 1,
+  },
+  netTotalCard: {
+    alignItems: "center",
+    paddingVertical: Spacing.xl,
+    marginBottom: Spacing.md,
+  },
+  netTotalLabel: {
+    ...Typography.labelMedium,
     color: Colors.text.muted,
     marginBottom: Spacing.xs,
   },
-  comparisonValue: {
-    ...Typography.headlineMedium,
+  netTotalAmount: {
+    fontSize: 32,
     fontWeight: "700",
+    marginBottom: Spacing.xs,
   },
-  changeIndicator: {
+  transactionCount: {
+    ...Typography.bodySmall,
+    color: Colors.text.muted,
+  },
+  breakdownCard: {
+    paddingVertical: Spacing.lg,
+    marginBottom: Spacing.md,
+  },
+  breakdownRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+  },
+  breakdownLabel: {
+    ...Typography.bodyMedium,
+    color: Colors.text.primary,
+    fontWeight: "600",
+    minWidth: 70,
+  },
+  breakdownCount: {
+    ...Typography.bodySmall,
+    color: Colors.text.muted,
+    marginLeft: Spacing.xs,
+  },
+  breakdownLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: Colors.outline,
+    marginHorizontal: Spacing.md,
+  },
+  breakdownAmount: {
+    ...Typography.bodyLarge,
+    fontWeight: "600",
+  },
+  chartCard: {
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  flowToggleContainer: {
+    flexDirection: "row",
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.full,
+    padding: 4,
+    marginBottom: Spacing.lg,
+  },
+  flowTab: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: Spacing.xs,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.lg,
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Shape.full,
   },
-  changeText: {
-    ...Typography.bodyMedium,
+  flowTabActive: {
+    backgroundColor: Colors.surface.containerHigh,
+  },
+  flowTabText: {
+    ...Typography.labelMedium,
+    color: Colors.text.muted,
+  },
+  flowTabTextActive: {
+    color: Colors.text.primary,
     fontWeight: "600",
   },
-  summaryRow: {
-    flexDirection: "row",
-    gap: Spacing.md,
-    marginBottom: Spacing.lg,
-  },
-  summaryCard: {
-    flex: 1,
-    padding: Spacing.lg,
-    borderRadius: Shape.lg,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+  pieChartContainer: {
     alignItems: "center",
+    marginBottom: Spacing.xl,
   },
-  summaryLabel: {
-    ...Typography.bodySmall,
-    color: Colors.text.secondary,
-    marginTop: Spacing.sm,
-  },
-  summaryAmount: {
-    ...Typography.titleLarge,
-    fontWeight: "700",
-    marginTop: Spacing.xs,
-  },
-  netCard: {
-    padding: Spacing.lg,
-    marginBottom: Spacing.lg,
-  },
-  netRow: {
+  categoryRow: {
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.md,
-  },
-  netLabel: {
-    ...Typography.bodyMedium,
-    color: Colors.text.secondary,
-  },
-  netAmount: {
-    ...Typography.headlineSmall,
-    fontWeight: "700",
-  },
-  savingsBar: {
-    height: 6,
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: 3,
-    overflow: "hidden",
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.lg,
+    padding: Spacing.md,
     marginBottom: Spacing.sm,
   },
-  savingsProgress: {
-    height: "100%",
-    borderRadius: 3,
-  },
-  savingsText: {
-    ...Typography.bodySmall,
-    color: Colors.text.muted,
-    textAlign: "center",
-  },
-  chartCard: {
-    padding: Spacing.lg,
-    marginBottom: Spacing.lg,
-    alignItems: "center",
-  },
-  pieContainer: {
-    marginTop: Spacing.md,
-  },
-  card: {
-    padding: Spacing.lg,
-    marginBottom: Spacing.lg,
-  },
-  sectionHeader: {
+  categoryLeft: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: Spacing.lg,
-  },
-  sectionTitle: {
-    ...Typography.titleMedium,
-    color: Colors.text.primary,
-  },
-  clearFilter: {
-    ...Typography.labelMedium,
-    color: Colors.primary.main,
-  },
-  emptyContainer: {
-    alignItems: "center",
-    paddingVertical: Spacing.xl,
-  },
-  catRow: {
-    flexDirection: "row",
     gap: Spacing.md,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.sm,
-    borderRadius: Shape.md,
+    flex: 1,
   },
-  catRowSelected: {
-    backgroundColor: Colors.primary.main + "15",
-  },
-  iconBox: {
+  categoryIconRing: {
     width: 48,
     height: 48,
     borderRadius: 24,
+    borderWidth: 3,
     alignItems: "center",
     justifyContent: "center",
   },
-  emoji: {
-    fontSize: 24,
-  },
-  catInfo: {
-    flex: 1,
+  categoryIconInner: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
     justifyContent: "center",
   },
-  catHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 4,
+  categoryInfo: {
+    flex: 1,
   },
-  catName: {
+  categoryName: {
     ...Typography.bodyMedium,
     color: Colors.text.primary,
     fontWeight: "600",
   },
-  catAmount: {
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
-    fontWeight: "700",
-  },
-  progressContainer: {
-    height: 4,
-    backgroundColor: Colors.surface.containerHighest,
-    borderRadius: 2,
-    overflow: "hidden",
-    marginBottom: 2,
-  },
-  progressBar: {
-    height: "100%",
-    borderRadius: 2,
-  },
-  percentage: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-    textAlign: "right",
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Colors.outline,
-    marginVertical: Spacing.sm,
-    marginLeft: 64,
-  },
-  emptyText: {
-    textAlign: "center",
-    color: Colors.text.muted,
-    ...Typography.bodyMedium,
-    marginTop: Spacing.md,
-  },
-  transactionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.outline,
-  },
-  transactionInfo: {
-    flex: 1,
-  },
-  transactionTitle: {
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
-  },
-  transactionDate: {
+  categoryPercent: {
     ...Typography.bodySmall,
     color: Colors.text.muted,
   },
-  transactionAmount: {
+  categoryRight: {
+    alignItems: "flex-end",
+  },
+  categoryAmount: {
     ...Typography.bodyMedium,
-    color: Colors.expense,
     fontWeight: "600",
   },
-  // Filter Modal Styles
-  filterIconBtnActive: {
-    borderWidth: 1,
-    borderColor: Colors.primary.main,
+  categoryCount: {
+    ...Typography.bodySmall,
+    color: Colors.text.muted,
   },
-  filterBadge: {
-    position: "absolute",
-    top: -4,
-    right: -4,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: Colors.primary.main,
-    alignItems: "center",
-    justifyContent: "center",
+  historyTitle: {
+    ...Typography.headlineSmall,
+    color: Colors.text.primary,
+    marginTop: Spacing.xl,
+    textAlign: "center",
   },
-  filterBadgeText: {
-    ...Typography.labelSmall,
-    color: "#FFF",
-    fontSize: 10,
+  historySubtitle: {
+    ...Typography.bodyMedium,
+    color: Colors.text.muted,
+    textAlign: "center",
+    marginTop: Spacing.sm,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.7)",
-    justifyContent: "flex-end",
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: Spacing.lg,
   },
   modalContent: {
     backgroundColor: Colors.surface.container,
-    borderTopLeftRadius: Shape.xxl,
-    borderTopRightRadius: Shape.xxl,
-    paddingTop: Spacing.xl,
-    paddingBottom: Spacing.xxl,
-    maxHeight: "80%",
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: Spacing.xl,
-    marginBottom: Spacing.lg,
+    borderRadius: Shape.lg,
+    padding: Spacing.lg,
+    width: "100%",
+    maxWidth: 320,
   },
   modalTitle: {
-    ...Typography.titleLarge,
+    ...Typography.titleMedium,
     color: Colors.text.primary,
+    marginBottom: Spacing.lg,
+    textAlign: "center",
   },
-  resetText: {
-    ...Typography.labelMedium,
-    color: Colors.primary.main,
-  },
-  modalScroll: {
-    paddingHorizontal: Spacing.xl,
-    maxHeight: 400,
-  },
-  filterSectionTitle: {
-    ...Typography.labelLarge,
-    color: Colors.text.secondary,
-    marginTop: Spacing.lg,
-    marginBottom: Spacing.md,
-  },
-  viewModeRow: {
+  modalOption: {
     flexDirection: "row",
-    gap: Spacing.sm,
-  },
-  viewModeBtn: {
-    flex: 1,
-    paddingVertical: Spacing.md,
-    borderRadius: Shape.md,
-    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: Colors.outline,
-  },
-  viewModeBtnActive: {
-    backgroundColor: Colors.primary.main,
-    borderColor: Colors.primary.main,
-  },
-  viewModeText: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
-  },
-  viewModeTextActive: {
-    color: "#FFF",
-    fontWeight: "600",
-  },
-  compareRow: {
-    flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: Colors.surface.containerHigh,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.sm,
     borderRadius: Shape.md,
-    padding: Spacing.lg,
-    marginTop: Spacing.lg,
   },
-  compareInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.md,
+  modalOptionActive: {
+    backgroundColor: Colors.primary.main + "20",
   },
-  compareText: {
-    ...Typography.bodyMedium,
+  modalOptionText: {
+    ...Typography.bodyLarge,
     color: Colors.text.primary,
   },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: Colors.outline,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkboxActive: {
-    backgroundColor: Colors.primary.main,
-    borderColor: Colors.primary.main,
-  },
-  categoryGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: Spacing.sm,
-  },
-  categoryChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: Shape.full,
-    backgroundColor: Colors.surface.containerHigh,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-    gap: Spacing.xs,
-  },
-  categoryIcon: {
-    fontSize: 16,
-  },
-  categoryLabel: {
-    ...Typography.labelSmall,
-    color: Colors.text.secondary,
-  },
-  applyBtn: {
-    marginHorizontal: Spacing.xl,
-    marginTop: Spacing.lg,
-    backgroundColor: Colors.primary.main,
-    paddingVertical: Spacing.lg,
-    borderRadius: Shape.lg,
-    alignItems: "center",
-  },
-  applyBtnText: {
-    ...Typography.labelLarge,
-    color: "#FFF",
+  modalOptionTextActive: {
+    color: Colors.primary.main,
     fontWeight: "600",
   },
 });

@@ -1,13 +1,14 @@
-import { Colors } from '@/constants/theme';
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Colors } from "@/constants/theme";
+import React from "react";
+import { Image, StyleSheet, Text, View } from "react-native";
 
 interface AvatarProps {
   name: string;
   imageUrl?: string;
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  size?: "xs" | "sm" | "md" | "lg" | "xl";
   showBadge?: boolean;
   badgeColor?: string;
+  color?: string; // Custom avatar color (from user profile)
 }
 
 const sizeMap = {
@@ -23,9 +24,9 @@ const colorPalette = [
   Colors.primary.main,
   Colors.secondary.main,
   Colors.tertiary.main,
-  '#F97316', // Orange
-  '#10B981', // Green
-  '#3B82F6', // Blue
+  "#F97316", // Orange
+  "#10B981", // Green
+  "#3B82F6", // Blue
 ];
 
 function getColorFromName(name: string): string {
@@ -34,22 +35,24 @@ function getColorFromName(name: string): string {
 }
 
 function getInitials(name: string): string {
-  const parts = name.trim().split(' ');
+  const parts = name.trim().split(" ");
   if (parts.length >= 2) {
     return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
   }
   return name.slice(0, 2).toUpperCase();
 }
 
-export function Avatar({ 
-  name, 
-  imageUrl, 
-  size = 'md',
+export function Avatar({
+  name,
+  imageUrl,
+  size = "md",
   showBadge = false,
   badgeColor = Colors.success,
+  color,
 }: AvatarProps) {
   const dimensions = sizeMap[size];
-  const backgroundColor = getColorFromName(name);
+  // Use provided color, or fall back to name-based color
+  const backgroundColor = color || getColorFromName(name);
   const initials = getInitials(name);
 
   return (
@@ -65,14 +68,20 @@ export function Avatar({
           },
         ]}
       >
-        <Text
-          style={[
-            styles.initials,
-            { fontSize: dimensions.text },
-          ]}
-        >
-          {initials}
-        </Text>
+        {imageUrl ? (
+          <Image
+            source={{ uri: imageUrl }}
+            style={{
+              width: dimensions.container,
+              height: dimensions.container,
+              borderRadius: dimensions.container / 2,
+            }}
+          />
+        ) : (
+          <Text style={[styles.initials, { fontSize: dimensions.text }]}>
+            {initials}
+          </Text>
+        )}
       </View>
       {showBadge && (
         <View
@@ -93,18 +102,18 @@ export function Avatar({
 
 const styles = StyleSheet.create({
   container: {
-    position: 'relative',
+    position: "relative",
   },
   avatar: {
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   initials: {
-    color: '#FFFFFF',
-    fontWeight: '600',
+    color: "#FFFFFF",
+    fontWeight: "600",
   },
   badge: {
-    position: 'absolute',
+    position: "absolute",
     bottom: 0,
     right: 0,
     borderWidth: 2,

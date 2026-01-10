@@ -63,7 +63,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         } catch (error: any) {
             let errorMessage = 'Sign in failed';
             if (error.code === 'auth/user-not-found') {
-                errorMessage = 'No account found with this email';
+                errorMessage = 'Account not found. Please sign up first.';
             } else if (error.code === 'auth/wrong-password') {
                 errorMessage = 'Incorrect password';
             } else if (error.code === 'auth/invalid-email') {
@@ -102,6 +102,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         set({ loading: true });
         try {
             await firebaseSignOut(auth);
+
+            // Clear all user-related stores
+            const { useUserStore } = await import('./user-store');
+            const { useTransactionStore } = await import('./transaction-store');
+            const { useAccountStore } = await import('./account-store');
+            const { useFriendsStore } = await import('./friends-store');
+            const { useContactsStore } = await import('./contacts-store');
+
+            useUserStore.getState().setProfile(null);
+            useTransactionStore.setState({ transactions: [], settlements: [] });
+            useAccountStore.setState({ accounts: [] });
+            useFriendsStore.setState({ friends: [], incomingRequests: [], outgoingRequests: [] });
+            useContactsStore.setState({ contacts: [], transactions: [] });
+
             set({ user: null, loading: false });
         } catch (error: any) {
             set({ error: error.message, loading: false });
@@ -110,13 +124,28 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     },
 
     // Initialize auth listener - returns unsubscribe function
+    // This uses Firebase's persistent auth state which survives app restarts
     initializeAuth: () => {
         const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+            // Only update user state, don't clear it on network errors
+            // Firebase handles token refresh automatically
             set({
                 user: mapFirebaseUser(firebaseUser),
                 initialized: true,
                 loading: false,
             });
+
+            // Fetch profile if user is logged in
+            if (firebaseUser) {
+                import('./user-store').then(({ useUserStore }) => {
+                    useUserStore.getState().fetchProfile(firebaseUser.uid);
+                });
+            }
+        }, (error) => {
+            // Handle auth state errors gracefully
+            // Don't log out user on network errors
+            console.error('Auth state change error:', error);
+            set({ initialized: true, loading: false });
         });
         return unsubscribe;
     },

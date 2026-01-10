@@ -44,7 +44,7 @@ interface FriendsState {
     setFriends: (friends: Friend[]) => void;
     addFriend: (friend: Friend) => void;
     removeFriend: (uid: string) => void;
-    updateFriendBalance: (uid: string, balance: number) => void;
+    updateFriendBalance: (uid: string, balance: number) => Promise<void>;
 
     // Request actions
     sendFriendRequest: (toUser: { uid: string; username: string; displayName: string }) => Promise<void>;
@@ -78,12 +78,40 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
             friends: state.friends.filter((f) => f.uid !== uid),
         })),
 
-    updateFriendBalance: (uid, balance) =>
+    updateFriendBalance: async (uid, balance) => {
+        // Update local state first
         set((state) => ({
             friends: state.friends.map((f) =>
                 f.uid === uid ? { ...f, balance } : f
             ),
-        })),
+        }));
+
+        // Persist to Firestore
+        try {
+            const currentUser = useAuthStore.getState().user;
+            if (!currentUser) return;
+
+            // Find the friendship document
+            const q = query(
+                collection(db, 'friendships'),
+                where('users', 'array-contains', currentUser.uid)
+            );
+            const snapshot = await getDocs(q);
+
+            for (const docSnap of snapshot.docs) {
+                const data = docSnap.data();
+                if (data.users.includes(uid)) {
+                    // Found the friendship, update the balance
+                    await updateDoc(doc(db, 'friendships', docSnap.id), {
+                        [`balances.${currentUser.uid}`]: balance,
+                    });
+                    break;
+                }
+            }
+        } catch (error) {
+            console.error('Failed to update friend balance:', error);
+        }
+    },
 
     sendFriendRequest: async (toUser) => {
         set({ loading: true });

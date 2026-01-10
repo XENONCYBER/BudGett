@@ -1,79 +1,100 @@
-import { GradientButton } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Colors, Spacing, Typography } from '@/constants/theme';
-import { useAuthStore } from '@/store/auth-store';
-import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import React, { useState } from 'react';
+import { GradientButton } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Colors, Spacing, Typography } from "@/constants/theme";
+import { useAuthStore } from "@/store/auth-store";
+import { useUserStore } from "@/store/user-store";
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import React, { useState } from "react";
 import {
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
-} from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import Animated, { FadeInDown } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
-  
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>(
+    {}
+  );
+
   const { signIn, loading } = useAuthStore();
+  const { fetchProfile } = useUserStore();
 
   const validateForm = () => {
     const newErrors: typeof errors = {};
-    
+
     if (!email) {
-      newErrors.email = 'Email is required';
+      newErrors.email = "Email is required";
     } else if (!/\S+@\S+\.\S+/.test(email)) {
-      newErrors.email = 'Please enter a valid email';
+      newErrors.email = "Please enter a valid email";
     }
-    
+
     if (!password) {
-      newErrors.password = 'Password is required';
+      newErrors.password = "Password is required";
     } else if (password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
+      newErrors.password = "Password must be at least 6 characters";
     }
-    
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleLogin = async () => {
     if (!validateForm()) return;
-    
+
     try {
       await signIn(email, password);
-      router.replace('/(tabs)');
+      // Fetch profile after successful sign in
+      const user = useAuthStore.getState().user;
+      if (user) {
+        await fetchProfile(user.uid);
+      }
+      router.replace("/(tabs)");
     } catch (error: any) {
-      Alert.alert('Login Failed', error.message || 'Please try again');
+      // Show specific error message
+      if (error.message === "Incorrect password") {
+        setErrors({ password: "Wrong password. Please try again." });
+      } else {
+        Alert.alert("Login Failed", error.message || "Please try again");
+      }
     }
   };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <KeyboardAvoidingView 
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.keyboardAvoid}
       >
-        <ScrollView 
+        <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <Animated.View entering={FadeInDown.delay(100)} style={styles.formContainer}>
+          <Animated.View
+            entering={FadeInDown.delay(100)}
+            style={styles.formContainer}
+          >
             {/* Back Button */}
-            <TouchableOpacity 
+            <TouchableOpacity
               onPress={() => router.back()}
               style={styles.backBtn}
             >
-              <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+              <Ionicons
+                name="arrow-back"
+                size={24}
+                color={Colors.text.primary}
+              />
             </TouchableOpacity>
 
             {/* Header */}
@@ -96,7 +117,11 @@ export default function LoginScreen() {
                 autoComplete="email"
                 error={errors.email}
                 leftIcon={
-                  <Ionicons name="mail-outline" size={20} color={Colors.text.muted} />
+                  <Ionicons
+                    name="mail-outline"
+                    size={20}
+                    color={Colors.text.muted}
+                  />
                 }
               />
 
@@ -109,16 +134,13 @@ export default function LoginScreen() {
                 autoComplete="password"
                 error={errors.password}
                 leftIcon={
-                  <Ionicons name="lock-closed-outline" size={20} color={Colors.text.muted} />
+                  <Ionicons
+                    name="lock-closed-outline"
+                    size={20}
+                    color={Colors.text.muted}
+                  />
                 }
               />
-
-              {/* Forgot Password */}
-              <TouchableOpacity style={styles.forgotPassword}>
-                <Text style={styles.forgotPasswordText}>
-                  Forgot Password?
-                </Text>
-              </TouchableOpacity>
             </View>
 
             {/* Login Button */}
@@ -133,13 +155,11 @@ export default function LoginScreen() {
 
             {/* Sign Up Link */}
             <View style={styles.footer}>
-              <Text style={styles.footerText}>
-                Don't have an account?{' '}
-              </Text>
-              <TouchableOpacity onPress={() => router.replace('/(auth)/signup')}>
-                <Text style={styles.footerLink}>
-                  Sign Up
-                </Text>
+              <Text style={styles.footerText}>Don't have an account? </Text>
+              <TouchableOpacity
+                onPress={() => router.replace("/(auth)/signup")}
+              >
+                <Text style={styles.footerLink}>Sign Up</Text>
               </TouchableOpacity>
             </View>
           </Animated.View>
@@ -173,8 +193,8 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 20,
     backgroundColor: Colors.surface.container,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     marginBottom: Spacing.xl,
   },
   header: {
@@ -191,22 +211,14 @@ const styles = StyleSheet.create({
   },
   form: {
     gap: Spacing.md,
-  },
-  forgotPassword: {
-    alignSelf: 'flex-end',
-    marginBottom: Spacing.md,
-  },
-  forgotPasswordText: {
-    ...Typography.labelMedium,
-    color: Colors.primary.main,
-    fontWeight: '600',
+    marginBottom: Spacing.lg,
   },
   actions: {
     marginTop: Spacing.md,
   },
   footer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+    flexDirection: "row",
+    justifyContent: "center",
     marginTop: Spacing.xxl,
   },
   footerText: {
@@ -216,6 +228,6 @@ const styles = StyleSheet.create({
   footerLink: {
     ...Typography.bodyMedium,
     color: Colors.primary.main,
-    fontWeight: '700',
+    fontWeight: "700",
   },
 });

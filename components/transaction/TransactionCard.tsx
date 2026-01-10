@@ -12,10 +12,26 @@ import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+// Avatar color palette for participants
+const avatarColorPalette = [
+  Colors.primary.main,
+  Colors.secondary.main,
+  Colors.tertiary.main,
+  "#F97316", // Orange
+  "#10B981", // Green
+  "#3B82F6", // Blue
+];
+
+function getColorFromName(name: string): string {
+  const charCode = name.charCodeAt(0) || 0;
+  return avatarColorPalette[charCode % avatarColorPalette.length];
+}
+
 interface Participant {
   uid: string;
   displayName: string;
   amount: number;
+  avatarColor?: string;
 }
 
 interface TransactionCardProps {
@@ -107,19 +123,32 @@ export function TransactionCard({
             {hasParticipants && (
               <>
                 <View style={styles.participantsRow}>
-                  {visibleParticipants.map((p, index) => (
-                    <View
-                      key={p.uid}
-                      style={[
-                        styles.participantAvatar,
-                        { marginLeft: index > 0 ? -6 : 0, zIndex: 10 - index },
-                      ]}
-                    >
-                      <Text style={styles.participantInitial}>
-                        {p.displayName?.charAt(0).toUpperCase() || "?"}
-                      </Text>
-                    </View>
-                  ))}
+                  {visibleParticipants.map((p, index) => {
+                    const bgColor =
+                      p.avatarColor || getColorFromName(p.displayName);
+                    return (
+                      <View
+                        key={p.uid}
+                        style={[
+                          styles.participantAvatar,
+                          {
+                            marginLeft: index > 0 ? -6 : 0,
+                            zIndex: 10 - index,
+                            backgroundColor: bgColor + "30",
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.participantInitial,
+                            { color: bgColor },
+                          ]}
+                        >
+                          {p.displayName?.charAt(0).toUpperCase() || "?"}
+                        </Text>
+                      </View>
+                    );
+                  })}
                   {extraCount > 0 && (
                     <View
                       style={[
@@ -215,7 +244,6 @@ const styles = StyleSheet.create({
     width: 39,
     height: 39,
     borderRadius: 20,
-    backgroundColor: Colors.primary.container,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
@@ -223,7 +251,6 @@ const styles = StyleSheet.create({
   },
   participantInitial: {
     ...Typography.labelSmall,
-    color: Colors.primary.main,
     fontWeight: "600",
     fontSize: 13,
   },

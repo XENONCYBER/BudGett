@@ -6,7 +6,8 @@ import {
     onSnapshot,
     orderBy,
     query,
-    updateDoc
+    updateDoc,
+    where
 } from 'firebase/firestore';
 import { create } from 'zustand';
 import { useFriendsStore } from './friends-store';
@@ -16,21 +17,24 @@ export type SharedTransactionStatus = 'pending' | 'approved' | 'declined';
 
 export interface SharedTransaction {
     id: string;
-    // Transaction details
+    // Transaction details (visible to participant)
     title: string;
-    amount: number; // Total transaction amount
     category: string;
     note?: string;
 
-    // Creator (person who paid)
+    // Creator (person who paid) - visible to participant
     creatorUid: string;
     creatorName: string;
-    creatorAmount: number; // Creator's share
 
-    // Participant (person who owes)
+    // Participant (person who owes) - visible to participant
     participantUid: string;
     participantName: string;
-    participantAmount: number; // What participant owes
+    participantAmount: number; // What this specific participant owes - the ONLY amount they see
+
+    // Private fields (only visible to creator via linkedTransactionId)
+    // These are stored but only the creator should access full transaction details
+    amount?: number; // Total transaction amount - only meaningful to creator
+    creatorAmount?: number; // Creator's share - only meaningful to creator
 
     // Status tracking
     status: SharedTransactionStatus;
@@ -40,7 +44,7 @@ export interface SharedTransaction {
     createdAt: Date;
     expiresAt: Date; // 15 days from creation
 
-    // Link to main transaction
+    // Link to main transaction (creator's full transaction with all details)
     linkedTransactionId?: string;
 }
 
@@ -77,23 +81,61 @@ export const useSharedTransactionStore = create<SharedTransactionState>((set, ge
             const now = new Date();
             const expiresAt = new Date(now.getTime() + EXPIRY_DAYS * 24 * 60 * 60 * 1000);
 
-            const docRef = await addDoc(collection(db, 'sharedTransactions'), {
-                ...data,
+            // Build transaction data - only include what the participant needs to see
+            // The participant should only see their specific share, not total or others' shares
+            const transactionData: Record<string, any> = {
+                // Transaction info visible to participant
+                title: data.title,
+                category: data.category,
+                
+                // Creator info
+                creatorUid: data.creatorUid,
+                creatorName: data.creatorName,
+                
+                // Participant info - the main data they care about
+                participantUid: data.participantUid,
+                participantName: data.participantName,
+                participantAmount: data.participantAmount, // Only their specific share
+                
+                // For Firestore queries
+                users: [data.creatorUid, data.participantUid],
+                
+                // Status tracking
                 status: 'pending',
                 autoApproved: false,
                 createdAt: now.toISOString(),
                 expiresAt: expiresAt.toISOString(),
-            });
+            };
 
-            // Send notification to participant
+            // Only add note if it has a value (visible to participant)
+            if (data.note) {
+                transactionData.note = data.note;
+            }
+
+            // Store linkedTransactionId so creator can access full transaction details
+            if (data.linkedTransactionId) {
+                transactionData.linkedTransactionId = data.linkedTransactionId;
+            }
+
+            // Optionally store total amount for creator's reference (not shown to participant in UI)
+            if (data.amount !== undefined) {
+                transactionData.amount = data.amount;
+            }
+            if (data.creatorAmount !== undefined) {
+                transactionData.creatorAmount = data.creatorAmount;
+            }
+
+            const docRef = await addDoc(collection(db, 'sharedTransactions'), transactionData);
+
+            // Send notification to participant - only show their specific amount
             const { addNotification } = useNotificationStore.getState();
             addNotification({
                 type: 'transaction',
                 title: 'New Split Transaction',
-                message: `${data.creatorName} added you to "${data.title}" - You owe ₹${data.participantAmount.toFixed(2)}`,
+                message: `${data.creatorName} added you to "${data.title}" - You owe ₹${Math.abs(data.participantAmount).toFixed(2)}`,
                 data: {
                     sharedTransactionId: docRef.id,
-                    amount: data.participantAmount,
+                    amount: data.participantAmount, // Only their amount
                     creatorUid: data.creatorUid,
                 },
                 relatedTransactionId: docRef.id,
@@ -183,37 +225,35 @@ export const useSharedTransactionStore = create<SharedTransactionState>((set, ge
 
     // Subscribe to shared transactions for a user
     subscribeToSharedTransactions: (uid: string) => {
-        // Query for transactions where user is creator OR participant
+        // Query for transactions where user is in the users array (creator or participant)
+        // Using array-contains allows Firestore security rules to work properly
         const q = query(
             collection(db, 'sharedTransactions'),
+            where('users', 'array-contains', uid),
             orderBy('createdAt', 'desc')
         );
 
         return onSnapshot(q, (snapshot) => {
-            const transactions: SharedTransaction[] = [];
-            snapshot.forEach((doc) => {
+            const transactions: SharedTransaction[] = snapshot.docs.map((doc) => {
                 const data = doc.data();
-                // Only include if user is involved
-                if (data.creatorUid === uid || data.participantUid === uid) {
-                    transactions.push({
-                        id: doc.id,
-                        title: data.title,
-                        amount: data.amount,
-                        category: data.category,
-                        note: data.note,
-                        creatorUid: data.creatorUid,
-                        creatorName: data.creatorName,
-                        creatorAmount: data.creatorAmount,
-                        participantUid: data.participantUid,
-                        participantName: data.participantName,
-                        participantAmount: data.participantAmount,
-                        status: data.status,
-                        autoApproved: data.autoApproved,
-                        createdAt: new Date(data.createdAt),
-                        expiresAt: new Date(data.expiresAt),
-                        linkedTransactionId: data.linkedTransactionId,
-                    });
-                }
+                return {
+                    id: doc.id,
+                    title: data.title,
+                    amount: data.amount,
+                    category: data.category,
+                    note: data.note,
+                    creatorUid: data.creatorUid,
+                    creatorName: data.creatorName,
+                    creatorAmount: data.creatorAmount,
+                    participantUid: data.participantUid,
+                    participantName: data.participantName,
+                    participantAmount: data.participantAmount,
+                    status: data.status,
+                    autoApproved: data.autoApproved,
+                    createdAt: new Date(data.createdAt),
+                    expiresAt: new Date(data.expiresAt),
+                    linkedTransactionId: data.linkedTransactionId,
+                };
             });
 
             set({ sharedTransactions: transactions });

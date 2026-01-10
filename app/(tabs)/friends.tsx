@@ -79,7 +79,12 @@ export default function PeopleScreen() {
 
   // Combine friends and contacts into unified list
   const allPeople = useMemo<Person[]>(() => {
-    const friendsAsPeople: Person[] = friends.map((f) => ({
+    // Deduplicate friends by uid in case of duplicate friendship documents
+    const uniqueFriends = friends.filter(
+      (f, index, self) => index === self.findIndex((t) => t.uid === f.uid)
+    );
+
+    const friendsAsPeople: Person[] = uniqueFriends.map((f) => ({
       id: f.uid,
       type: "friend" as const,
       name: f.displayName,
@@ -220,25 +225,76 @@ export default function PeopleScreen() {
                 style={styles.loader}
               />
             ) : searchResults.length > 0 ? (
-              searchResults.map((user) => (
-                <Card key={user.uid} variant="outlined" style={styles.card}>
-                  <View style={styles.cardRow}>
-                    <View style={styles.userInfo}>
-                      <Avatar name={user.displayName} size="md" />
-                      <View style={styles.userText}>
-                        <Text style={styles.userName}>{user.displayName}</Text>
-                        <Text style={styles.userHandle}>@{user.username}</Text>
+              searchResults.map((user) => {
+                // Check if already a friend
+                const isAlreadyFriend = friends.some((f) => f.uid === user.uid);
+                // Check if request already sent
+                const isRequestPending = outgoingRequests.some(
+                  (r) => r.toUid === user.uid
+                );
+                // Check if they sent us a request
+                const hasIncomingRequest = incomingRequests.some(
+                  (r) => r.fromUid === user.uid
+                );
+
+                const buttonDisabled =
+                  isAlreadyFriend || isRequestPending || hasIncomingRequest;
+                const buttonText = isAlreadyFriend
+                  ? "Friends"
+                  : isRequestPending
+                  ? "Pending"
+                  : hasIncomingRequest
+                  ? "Accept"
+                  : "Add";
+
+                return (
+                  <Card key={user.uid} variant="outlined" style={styles.card}>
+                    <View style={styles.cardRow}>
+                      <View style={styles.userInfo}>
+                        <Avatar name={user.displayName} size="md" />
+                        <View style={styles.userText}>
+                          <Text style={styles.userName}>
+                            {user.displayName}
+                          </Text>
+                          <Text style={styles.userHandle}>
+                            @{user.username}
+                          </Text>
+                        </View>
                       </View>
+                      <TouchableOpacity
+                        style={[
+                          styles.actionBtn,
+                          buttonDisabled &&
+                            !hasIncomingRequest &&
+                            styles.actionBtnDisabled,
+                        ]}
+                        onPress={() => {
+                          if (hasIncomingRequest) {
+                            const request = incomingRequests.find(
+                              (r) => r.fromUid === user.uid
+                            );
+                            if (request) acceptRequest(request.id);
+                          } else if (!buttonDisabled) {
+                            sendFriendRequest(user);
+                          }
+                        }}
+                        disabled={isAlreadyFriend || isRequestPending}
+                      >
+                        <Text
+                          style={[
+                            styles.actionBtnText,
+                            buttonDisabled &&
+                              !hasIncomingRequest &&
+                              styles.actionBtnTextDisabled,
+                          ]}
+                        >
+                          {buttonText}
+                        </Text>
+                      </TouchableOpacity>
                     </View>
-                    <TouchableOpacity
-                      style={styles.actionBtn}
-                      onPress={() => sendFriendRequest(user)}
-                    >
-                      <Text style={styles.actionBtnText}>Add</Text>
-                    </TouchableOpacity>
-                  </View>
-                </Card>
-              ))
+                  </Card>
+                );
+              })
             ) : (
               <Card variant="outlined" style={styles.emptyCard}>
                 <Ionicons
@@ -752,9 +808,15 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     borderRadius: Shape.md,
   },
+  actionBtnDisabled: {
+    backgroundColor: Colors.surface.containerHigh,
+  },
   actionBtnText: {
     ...Typography.labelMedium,
     color: "#FFFFFF",
+  },
+  actionBtnTextDisabled: {
+    color: Colors.text.muted,
   },
   emptyCard: {
     alignItems: "center",

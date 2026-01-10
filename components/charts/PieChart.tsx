@@ -1,4 +1,5 @@
 import { Colors, Spacing, Typography } from "@/constants/theme";
+import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, G, Path } from "react-native-svg";
@@ -13,24 +14,28 @@ export interface PieChartData {
 interface PieChartProps {
   data: PieChartData[];
   size?: number;
-  innerRadius?: number; // For donut chart
+  innerRadius?: number; // For donut chart (0-1 ratio)
   showLabels?: boolean;
   showCenter?: boolean;
   centerLabel?: string;
   centerValue?: string;
+  showIcons?: boolean; // Show floating icons around the chart
 }
 
 export function PieChart({
   data,
   size = 200,
-  innerRadius = 60,
+  innerRadius = 0.5,
   showLabels = true,
   showCenter = true,
   centerLabel,
   centerValue,
+  showIcons = true,
 }: PieChartProps) {
   const radius = size / 2;
   const center = size / 2;
+  const actualInnerRadius = radius * innerRadius;
+  const iconDistance = radius + 24; // Distance from center for icons
 
   const { segments, total } = useMemo(() => {
     const total = data.reduce((sum, item) => sum + item.value, 0);
@@ -41,6 +46,7 @@ export function PieChart({
       const angle = percentage * 360;
       const startAngle = currentAngle;
       const endAngle = currentAngle + angle;
+      const midAngle = (startAngle + endAngle) / 2;
       currentAngle = endAngle;
 
       return {
@@ -48,6 +54,7 @@ export function PieChart({
         percentage,
         startAngle,
         endAngle,
+        midAngle,
       };
     });
 
@@ -77,13 +84,27 @@ export function PieChart({
     const largeArc = endAngle - startAngle > 180 ? 1 : 0;
 
     return `
-            M ${start.x} ${start.y}
-            A ${outerR} ${outerR} 0 ${largeArc} 1 ${end.x} ${end.y}
-            L ${innerStart.x} ${innerStart.y}
-            A ${innerR} ${innerR} 0 ${largeArc} 0 ${innerEnd.x} ${innerEnd.y}
-            Z
-        `;
+      M ${start.x} ${start.y}
+      A ${outerR} ${outerR} 0 ${largeArc} 1 ${end.x} ${end.y}
+      L ${innerStart.x} ${innerStart.y}
+      A ${innerR} ${innerR} 0 ${largeArc} 0 ${innerEnd.x} ${innerEnd.y}
+      Z
+    `;
   };
+
+  // Calculate icon positions
+  const iconPositions = useMemo(() => {
+    return segments
+      .filter((seg) => seg.percentage >= 0.04) // Only show icons for segments >= 4%
+      .map((segment) => {
+        const pos = polarToCartesian(segment.midAngle, iconDistance);
+        return {
+          ...segment,
+          iconX: pos.x,
+          iconY: pos.y,
+        };
+      });
+  }, [segments, iconDistance]);
 
   if (data.length === 0 || total === 0) {
     return (
@@ -95,13 +116,13 @@ export function PieChart({
             r={radius - 2}
             fill="none"
             stroke={Colors.outline}
-            strokeWidth={innerRadius > 0 ? radius - innerRadius : 2}
+            strokeWidth={actualInnerRadius > 0 ? radius - actualInnerRadius : 2}
           />
         </Svg>
         <View
           style={[
             styles.centerContent,
-            { width: innerRadius * 1.8, height: innerRadius * 1.8 },
+            { width: actualInnerRadius * 1.6, height: actualInnerRadius * 1.6 },
           ]}
         >
           <Text style={styles.emptyText}>No data</Text>
@@ -110,63 +131,117 @@ export function PieChart({
     );
   }
 
+  // Container size needs to accommodate icons
+  const containerSize = size + 80;
+
   return (
     <View style={styles.wrapper}>
-      <View style={[styles.container, { width: size, height: size }]}>
-        <Svg width={size} height={size}>
-          <G>
-            {segments.map((segment, index) => {
-              // Handle full circle case
-              if (segment.percentage >= 0.999) {
+      <View
+        style={[
+          styles.chartWithIcons,
+          { width: containerSize, height: containerSize },
+        ]}
+      >
+        {/* Main Chart */}
+        <View
+          style={[
+            styles.chartContainer,
+            {
+              width: size,
+              height: size,
+              top: (containerSize - size) / 2,
+              left: (containerSize - size) / 2,
+            },
+          ]}
+        >
+          <Svg width={size} height={size}>
+            <G>
+              {segments.map((segment, index) => {
+                // Handle full circle case
+                if (segment.percentage >= 0.999) {
+                  return (
+                    <G key={index}>
+                      <Circle
+                        cx={center}
+                        cy={center}
+                        r={(radius - 2 + actualInnerRadius) / 2}
+                        fill="none"
+                        stroke={segment.color}
+                        strokeWidth={radius - 2 - actualInnerRadius}
+                      />
+                    </G>
+                  );
+                }
+
+                // Skip if too small
+                if (segment.percentage < 0.01) return null;
+
                 return (
-                  <G key={index}>
-                    <Circle
-                      cx={center}
-                      cy={center}
-                      r={(radius - 2 + innerRadius) / 2}
-                      fill="none"
-                      stroke={segment.color}
-                      strokeWidth={radius - 2 - innerRadius}
-                    />
-                  </G>
+                  <Path
+                    key={index}
+                    d={createArc(
+                      segment.startAngle,
+                      segment.endAngle,
+                      radius - 2,
+                      actualInnerRadius
+                    )}
+                    fill={segment.color}
+                  />
                 );
-              }
+              })}
+            </G>
+          </Svg>
 
-              // Skip if too small
-              if (segment.percentage < 0.01) return null;
+          {/* Center content */}
+          {showCenter && actualInnerRadius > 0 && (
+            <View
+              style={[
+                styles.centerContent,
+                {
+                  width: actualInnerRadius * 1.6,
+                  height: actualInnerRadius * 1.6,
+                },
+              ]}
+            >
+              {centerLabel && (
+                <Text style={styles.centerLabel}>{centerLabel}</Text>
+              )}
+              {centerValue && (
+                <Text style={styles.centerValue}>{centerValue}</Text>
+              )}
+            </View>
+          )}
+        </View>
 
-              return (
-                <Path
-                  key={index}
-                  d={createArc(
-                    segment.startAngle,
-                    segment.endAngle,
-                    radius - 2,
-                    innerRadius
-                  )}
-                  fill={segment.color}
+        {/* Floating Icons */}
+        {showIcons &&
+          iconPositions.map((segment, index) => {
+            // Adjust position for container offset
+            const adjustedX =
+              segment.iconX + (containerSize - size) / 2 - 20;
+            const adjustedY =
+              segment.iconY + (containerSize - size) / 2 - 20;
+
+            return (
+              <View
+                key={`icon-${index}`}
+                style={[
+                  styles.floatingIcon,
+                  {
+                    left: adjustedX,
+                    top: adjustedY,
+                    backgroundColor: segment.color,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={(segment.icon || "ellipse") as any}
+                  size={18}
+                  color="#FFFFFF"
                 />
-              );
-            })}
-          </G>
-        </Svg>
-
-        {/* Center content */}
-        {showCenter && innerRadius > 0 && (
-          <View
-            style={[
-              styles.centerContent,
-              { width: innerRadius * 1.6, height: innerRadius * 1.6 },
-            ]}
-          >
-            {centerLabel && (
-              <Text style={styles.centerLabel}>{centerLabel}</Text>
-            )}
-            {centerValue && (
-              <Text style={styles.centerValue}>{centerValue}</Text>
-            )}
-          </View>
-        )}
+              </View>
+            );
+          })}
       </View>
 
       {/* Legend */}
@@ -178,7 +253,7 @@ export function PieChart({
                 style={[styles.legendDot, { backgroundColor: segment.color }]}
               />
               <Text style={styles.legendLabel} numberOfLines={1}>
-                {segment.icon} {segment.label}
+                {segment.label}
               </Text>
               <Text style={styles.legendPercent}>
                 {(segment.percentage * 100).toFixed(0)}%
@@ -203,9 +278,10 @@ export function MiniPieChart({
     <PieChart
       data={data}
       size={size}
-      innerRadius={size * 0.35}
+      innerRadius={0.35}
       showLabels={false}
       showCenter={false}
+      showIcons={false}
     />
   );
 }
@@ -213,6 +289,14 @@ export function MiniPieChart({
 const styles = StyleSheet.create({
   wrapper: {
     alignItems: "center",
+  },
+  chartWithIcons: {
+    position: "relative",
+  },
+  chartContainer: {
+    position: "absolute",
+    alignItems: "center",
+    justifyContent: "center",
   },
   container: {
     position: "relative",
@@ -236,6 +320,19 @@ const styles = StyleSheet.create({
   emptyText: {
     ...Typography.bodySmall,
     color: Colors.text.muted,
+  },
+  floatingIcon: {
+    position: "absolute",
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 5,
   },
   legend: {
     marginTop: Spacing.lg,

@@ -1,15 +1,14 @@
 import { Colors } from "@/constants/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomTabBarProps } from "@react-navigation/bottom-tabs";
-import { BlurView } from "expo-blur";
 import { router } from "expo-router";
 import React, { useEffect } from "react";
-import { Platform, StyleSheet, TouchableOpacity, View } from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 import Animated, {
-  interpolateColor,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
+    interpolateColor,
+    useAnimatedStyle,
+    useSharedValue,
+    withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -166,11 +165,8 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
       <View style={styles.bottomBar}>
         {/* Main navbar with glassmorphism */}
         <View style={styles.navbarWrapper}>
-          <BlurView
-            intensity={Platform.OS === "ios" ? 40 : 100}
-            tint="dark"
-            style={styles.blurView}
-          />
+          
+          <View style={styles.blurView} />
           <View style={styles.navbar}>
             {orderedRoutes.map((route) => {
               if (!route) return null;
@@ -226,7 +222,7 @@ const styles = StyleSheet.create({
   },
   blurView: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(24, 24, 27, 0.75)",
+    backgroundColor: "rgba(24, 24, 27, 0.95)",
   },
   navbar: {
     flex: 1,

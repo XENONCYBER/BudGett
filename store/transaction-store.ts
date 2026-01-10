@@ -8,7 +8,8 @@ import {
     onSnapshot,
     orderBy,
     query,
-    updateDoc
+    updateDoc,
+    where
 } from 'firebase/firestore';
 import { create } from 'zustand';
 import { useAccountStore } from './account-store';
@@ -19,6 +20,7 @@ export interface Participant {
     username: string;
     amount: number;
     status: 'active' | 'rejected';
+    avatarColor?: string;
 }
 
 export interface Transaction {
@@ -45,9 +47,14 @@ export interface Settlement {
     receiverId: string;
     receiverName: string;
     amount: number;
-    status: 'pending' | 'completed' | 'rejected';
+    status: 'pending' | 'completed' | 'rejected' | 'requested';
     note?: string;
     timestamp: Date;
+    // For Firestore syncing
+    users?: string[]; // [payerId, receiverId] for array-contains queries
+    accountId?: string; // Account used for payment
+    expiresAt?: Date; // 15 days for auto-approval
+    autoApproved?: boolean;
 }
 
 interface TransactionState {
@@ -158,10 +165,33 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
     addSettlement: async (settlement) => {
         set({ loading: true });
         try {
-            const docRef = await addDoc(collection(db, 'settlements'), {
-                ...settlement,
+            const EXPIRY_DAYS = 15;
+            const now = new Date();
+            const expiresAt = new Date(now.getTime() + EXPIRY_DAYS * 24 * 60 * 60 * 1000);
+
+            // Build settlement data with users array for syncing
+            const settlementData: Record<string, any> = {
+                payerId: settlement.payerId,
+                payerName: settlement.payerName,
+                receiverId: settlement.receiverId,
+                receiverName: settlement.receiverName,
+                amount: settlement.amount,
+                status: settlement.status,
                 timestamp: settlement.timestamp.toISOString(),
-            });
+                users: [settlement.payerId, settlement.receiverId], // For array-contains queries
+                expiresAt: expiresAt.toISOString(),
+                autoApproved: false,
+            };
+
+            // Add optional fields if present
+            if (settlement.note) {
+                settlementData.note = settlement.note;
+            }
+            if (settlement.accountId) {
+                settlementData.accountId = settlement.accountId;
+            }
+
+            const docRef = await addDoc(collection(db, 'settlements'), settlementData);
             set({ loading: false });
             return docRef.id;
         } catch (error: any) {
@@ -222,30 +252,35 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
         });
     },
 
-    // Subscribe to settlements where user is payer or receiver
+    // Subscribe to settlements where user is in the users array
     subscribeToSettlements: (uid: string) => {
+        // Use array-contains query for proper syncing
+        // Note: orderBy removed to avoid requiring composite index
+        // Sorting is done client-side instead
         const q = query(
             collection(db, 'settlements'),
-            orderBy('timestamp', 'desc')
+            where('users', 'array-contains', uid)
         );
 
         return onSnapshot(q, (snapshot) => {
-            const settlements: Settlement[] = snapshot.docs
-                .map((doc) => {
-                    const data = doc.data();
-                    return {
-                        id: doc.id,
-                        payerId: data.payerId,
-                        payerName: data.payerName,
-                        receiverId: data.receiverId,
-                        receiverName: data.receiverName,
-                        amount: data.amount,
-                        status: data.status,
-                        note: data.note,
-                        timestamp: new Date(data.timestamp),
-                    };
-                })
-                .filter((s) => s.payerId === uid || s.receiverId === uid);
+            const settlements: Settlement[] = snapshot.docs.map((doc) => {
+                const data = doc.data();
+                return {
+                    id: doc.id,
+                    payerId: data.payerId,
+                    payerName: data.payerName,
+                    receiverId: data.receiverId,
+                    receiverName: data.receiverName,
+                    amount: data.amount,
+                    status: data.status,
+                    note: data.note,
+                    timestamp: new Date(data.timestamp),
+                    users: data.users,
+                    accountId: data.accountId,
+                    expiresAt: data.expiresAt ? new Date(data.expiresAt) : undefined,
+                    autoApproved: data.autoApproved,
+                };
+            }).sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime()); // Sort client-side
 
             set({ settlements });
         });

@@ -7,7 +7,13 @@ import {
     getReactNativePersistence,
     initializeAuth
 } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import {
+    getFirestore,
+    initializeFirestore,
+    persistentLocalCache,
+    persistentMultipleTabManager
+} from 'firebase/firestore';
+import { Platform } from 'react-native';
 
 // Firebase configuration from environment variables
 const firebaseConfig = {
@@ -24,18 +30,42 @@ const firebaseConfig = {
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
 // Initialize Auth with AsyncStorage persistence for React Native
+// This ensures the user stays logged in across app restarts
 let auth: Auth;
 try {
     auth = initializeAuth(app, {
         persistence: getReactNativePersistence(AsyncStorage),
     });
-} catch (error) {
+} catch (error: any) {
     // Auth already initialized, get existing instance
-    auth = getAuth(app);
+    // This can happen during hot reload
+    if (error.code === 'auth/already-initialized') {
+        auth = getAuth(app);
+    } else {
+        auth = getAuth(app);
+    }
 }
 
-// Initialize Firestore
-const db = getFirestore(app);
+// Initialize Firestore with offline persistence
+// For React Native, we use persistentLocalCache for offline support
+let db: ReturnType<typeof getFirestore>;
+try {
+    if (Platform.OS === 'web') {
+        // Web uses multi-tab manager
+        db = initializeFirestore(app, {
+            localCache: persistentLocalCache({
+                tabManager: persistentMultipleTabManager()
+            })
+        });
+    } else {
+        // React Native - persistence is enabled by default
+        // Just initialize with default settings for offline support
+        db = initializeFirestore(app, {});
+    }
+} catch (error) {
+    // Firestore already initialized
+    db = getFirestore(app);
+}
 
 export { app, auth, db };
 

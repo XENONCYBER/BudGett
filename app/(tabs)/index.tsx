@@ -1,12 +1,12 @@
 import { TransactionCard } from "@/components/transaction/TransactionCard";
 import { Avatar } from "@/components/ui/Avatar";
 import {
-    Categories,
-    CategoryKey,
-    Colors,
-    Shape,
-    Spacing,
-    Typography,
+  Categories,
+  CategoryKey,
+  Colors,
+  Shape,
+  Spacing,
+  Typography,
 } from "@/constants/theme";
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useCategoryStore } from "@/store/category-store";
@@ -21,15 +21,15 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
-    Alert,
-    Dimensions,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  Alert,
+  Dimensions,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -56,7 +56,7 @@ export default function DashboardScreen() {
   // Sort transactions by date descending
   const recentTransactions = [...transactions]
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-    .slice(0, 5);
+    .slice(0, 20);
 
   // Income/Expense for period (defaulting to current month for stats)
   const { periodIncome, periodExpense } = useMemo(() => {
@@ -148,13 +148,13 @@ export default function DashboardScreen() {
               <Avatar
                 name={profile?.displayName || "User"}
                 size="md"
-                imageUrl={profile?.photoURL || undefined}
+                imageUrl={profile?.avatarUrl || undefined}
+                color={profile?.avatarColor}
               />
               <View style={styles.userText}>
                 <Text style={styles.greeting}>
-                  Hello, {profile?.displayName?.split(" ")[0] || "User"}
+                  {profile?.displayName?.split(" ")[0] || "User"}
                 </Text>
-                <Text style={styles.subtitle}>Welcome back!</Text>
               </View>
             </View>
           </TouchableOpacity>
@@ -182,9 +182,6 @@ export default function DashboardScreen() {
           >
             <View style={styles.balanceHeader}>
               <Text style={styles.balanceLabel}>Total Balance</Text>
-              <View style={styles.currencyBadge}>
-                <Text style={styles.currencyText}>{getCurrencySymbol()}</Text>
-              </View>
             </View>
             <Text style={styles.balanceAmount}>
               {formatCurrency(totalAccountBalance)}
@@ -253,7 +250,11 @@ export default function DashboardScreen() {
             >
               <View style={styles.walletHeader}>
                 <View style={styles.walletIconGlass}>
-                  <MaterialCommunityIcons name={getValidAccountIcon(acc.icon) as any} size={24} color="#FFF" />
+                  <MaterialCommunityIcons
+                    name={getValidAccountIcon(acc.icon) as any}
+                    size={24}
+                    color="#FFF"
+                  />
                 </View>
                 <Text style={styles.walletType}>{acc.type.toUpperCase()}</Text>
               </View>
