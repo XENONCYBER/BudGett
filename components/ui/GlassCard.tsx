@@ -1,0 +1,116 @@
+import { Colors, Shape, Spacing } from '@/constants/theme';
+import React from 'react';
+import { StyleSheet, View, ViewProps } from 'react-native';
+
+interface CardProps extends ViewProps {
+  children: React.ReactNode;
+  variant?: 'filled' | 'outlined' | 'elevated' | 'default' | 'bordered';
+}
+
+export function Card({ 
+  children, 
+  variant = 'filled',
+  style,
+  ...props 
+}: CardProps) {
+  // Map old variants to new ones
+  const actualVariant = variant === 'default' ? 'filled' 
+    : variant === 'bordered' ? 'outlined' 
+    : variant;
+    
+  const variantStyles = {
+    filled: styles.filled,
+    outlined: styles.outlined,
+    elevated: styles.elevated,
+  };
+
+  return (
+    <View 
+      style={[styles.base, variantStyles[actualVariant as 'filled' | 'outlined' | 'elevated'], style]}
+      {...props}
+    >
+      {children}
+    </View>
+  );
+}
+
+// Backward compatibility alias for GlassCard
+export const GlassCard = Card;
+
+// GradientCard is now just a Card with primary container background
+interface GradientCardProps extends ViewProps {
+  children: React.ReactNode;
+  colors?: readonly [string, string, ...string[]];
+}
+
+export function GradientCard({ 
+  children, 
+  colors,
+  style,
+  ...props 
+}: GradientCardProps) {
+  // Use primary container color instead of gradient
+  return (
+    <View style={[styles.base, styles.gradientCard, style]} {...props}>
+      {children}
+    </View>
+  );
+}
+
+// Surface component for larger containers
+interface SurfaceProps extends ViewProps {
+  children: React.ReactNode;
+  level?: 'background' | 'container' | 'containerHigh' | 'containerHighest';
+}
+
+export function Surface({ 
+  children, 
+  level = 'container',
+  style,
+  ...props 
+}: SurfaceProps) {
+  const levelColors = {
+    background: Colors.surface.background,
+    container: Colors.surface.container,
+    containerHigh: Colors.surface.containerHigh,
+    containerHighest: Colors.surface.containerHighest,
+  };
+
+  return (
+    <View 
+      style={[styles.surface, { backgroundColor: levelColors[level] }, style]}
+      {...props}
+    >
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  base: {
+    borderRadius: Shape.lg,
+    padding: Spacing.lg,
+  },
+  filled: {
+    backgroundColor: Colors.surface.container,
+  },
+  outlined: {
+    backgroundColor: Colors.surface.container,
+    borderWidth: 1,
+    borderColor: Colors.outline,
+  },
+  elevated: {
+    backgroundColor: Colors.surface.containerHigh,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  gradientCard: {
+    backgroundColor: Colors.primary.container,
+  },
+  surface: {
+    borderRadius: Shape.lg,
+  },
+});

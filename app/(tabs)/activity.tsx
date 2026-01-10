@@ -1,0 +1,1180 @@
+import { Card } from "@/components/ui/GlassCard";
+import {
+  Categories,
+  CategoryKey,
+  Colors,
+  Shape,
+  Spacing,
+  Typography,
+} from "@/constants/theme";
+import { useSettingsStore } from "@/store/settings-store";
+import { useTransactionStore } from "@/store/transaction-store";
+import { Ionicons } from "@expo/vector-icons";
+import { File, Paths } from "expo-file-system";
+import { router } from "expo-router";
+import * as Sharing from "expo-sharing";
+import React, { useMemo, useState } from "react";
+import {
+  Alert,
+  Dimensions,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+const { width } = Dimensions.get("window");
+
+type FilterType = "all" | "expenses" | "income" | "settlements";
+type TimePeriod = "all" | "today" | "week" | "month" | "year" | "custom";
+
+interface DateRange {
+  start: Date | null;
+  end: Date | null;
+}
+
+interface Filters {
+  type: FilterType;
+  timePeriod: TimePeriod;
+  dateRange: DateRange;
+  categories: CategoryKey[];
+  minAmount: number | null;
+  maxAmount: number | null;
+}
+
+const DEFAULT_FILTERS: Filters = {
+  type: "all",
+  timePeriod: "all",
+  dateRange: { start: null, end: null },
+  categories: [],
+  minAmount: null,
+  maxAmount: null,
+};
+
+export default function ActivityScreen() {
+  const insets = useSafeAreaInsets();
+  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const { transactions, settlements } = useTransactionStore();
+  const { formatCurrency } = useSettingsStore();
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    setRefreshing(false);
+  };
+
+  // Calculate date range based on time period
+  const getDateRange = (period: TimePeriod): DateRange => {
+    const now = new Date();
+    const start = new Date();
+
+    switch (period) {
+      case "today":
+        start.setHours(0, 0, 0, 0);
+        return { start, end: now };
+      case "week":
+        start.setDate(now.getDate() - 7);
+        return { start, end: now };
+      case "month":
+        start.setMonth(now.getMonth() - 1);
+        return { start, end: now };
+      case "year":
+        start.setFullYear(now.getFullYear() - 1);
+        return { start, end: now };
+      case "custom":
+        return filters.dateRange;
+      default:
+        return { start: null, end: null };
+    }
+  };
+
+  // Apply all filters
+  const filteredActivity = useMemo(() => {
+    // Combine transactions and settlements
+    let allActivity = [
+      ...transactions.map((t) => ({
+        ...t,
+        activityType: "transaction" as const,
+        isExpense: t.amount < 0 || t.type === "expense",
+      })),
+      ...settlements.map((s) => ({
+        ...s,
+        activityType: "settlement" as const,
+        date: s.timestamp,
+        title: `Settlement with ${s.receiverName || "friend"}`,
+        category: "other" as CategoryKey,
+        isExpense: false,
+      })),
+    ];
+
+    // Filter by type
+    if (filters.type !== "all") {
+      allActivity = allActivity.filter((item) => {
+        if (filters.type === "expenses")
+          return item.activityType === "transaction" && item.isExpense;
+        if (filters.type === "income")
+          return item.activityType === "transaction" && !item.isExpense;
+        if (filters.type === "settlements")
+          return item.activityType === "settlement";
+        return true;
+      });
+    }
+
+    // Filter by date range
+    const dateRange = getDateRange(filters.timePeriod);
+    if (dateRange.start || dateRange.end) {
+      allActivity = allActivity.filter((item) => {
+        const itemDate = new Date(item.date);
+        if (dateRange.start && itemDate < dateRange.start) return false;
+        if (dateRange.end && itemDate > dateRange.end) return false;
+        return true;
+      });
+    }
+
+    // Filter by categories
+    if (filters.categories.length > 0) {
+      allActivity = allActivity.filter((item) => {
+        if (item.activityType === "settlement") return true;
+        return filters.categories.includes(item.category as CategoryKey);
+      });
+    }
+
+    // Filter by amount range
+    if (filters.minAmount !== null || filters.maxAmount !== null) {
+      allActivity = allActivity.filter((item) => {
+        const amount = Math.abs(item.amount);
+        if (filters.minAmount !== null && amount < filters.minAmount)
+          return false;
+        if (filters.maxAmount !== null && amount > filters.maxAmount)
+          return false;
+        return true;
+      });
+    }
+
+    // Filter by search query
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      allActivity = allActivity.filter((item) => {
+        const title = item.title?.toLowerCase() || "";
+        const category =
+          item.activityType === "transaction"
+            ? (
+                Categories[item.category as CategoryKey]?.label || ""
+              ).toLowerCase()
+            : "";
+        return title.includes(query) || category.includes(query);
+      });
+    }
+
+    // Sort by date
+    return allActivity.sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    );
+  }, [transactions, settlements, filters, searchQuery]);
+
+  // Group by date
+  const groupedActivity = useMemo(() => {
+    const groups: Record<string, typeof filteredActivity> = {};
+
+    filteredActivity.forEach((item) => {
+      const date = new Date(item.date);
+      const today = new Date();
+      const yesterday = new Date(today);
+      yesterday.setDate(yesterday.getDate() - 1);
+
+      let dateKey: string;
+      if (date.toDateString() === today.toDateString()) {
+        dateKey = "Today";
+      } else if (date.toDateString() === yesterday.toDateString()) {
+        dateKey = "Yesterday";
+      } else {
+        dateKey = date.toLocaleDateString("en-IN", {
+          day: "numeric",
+          month: "short",
+          year:
+            date.getFullYear() !== today.getFullYear() ? "numeric" : undefined,
+        });
+      }
+
+      if (!groups[dateKey]) {
+        groups[dateKey] = [];
+      }
+      groups[dateKey].push(item);
+    });
+
+    return groups;
+  }, [filteredActivity]);
+
+  // Calculate stats
+  const stats = useMemo(() => {
+    const totalExpense = filteredActivity
+      .filter((i) => i.activityType === "transaction" && i.isExpense)
+      .reduce((sum, i) => sum + Math.abs(i.amount), 0);
+
+    const totalIncome = filteredActivity
+      .filter((i) => i.activityType === "transaction" && !i.isExpense)
+      .reduce((sum, i) => sum + i.amount, 0);
+
+    return { totalExpense, totalIncome, count: filteredActivity.length };
+  }, [filteredActivity]);
+
+  const activeFiltersCount = useMemo(() => {
+    let count = 0;
+    if (filters.type !== "all") count++;
+    if (filters.timePeriod !== "all") count++;
+    if (filters.categories.length > 0) count++;
+    if (filters.minAmount !== null || filters.maxAmount !== null) count++;
+    return count;
+  }, [filters]);
+
+  const clearFilters = () => {
+    setFilters(DEFAULT_FILTERS);
+    setSearchQuery("");
+  };
+
+  const exportToCSV = async () => {
+    try {
+      if (filteredActivity.length === 0) {
+        Alert.alert(
+          "No Data",
+          "No transactions to export with current filters."
+        );
+        return;
+      }
+
+      // Create CSV header
+      const headers = ["Date", "Title", "Category", "Type", "Amount"];
+
+      // Create CSV rows
+      const rows = filteredActivity.map((item) => {
+        const date = new Date(item.date).toLocaleDateString();
+        const title = (item.title || "").replace(/,/g, ";"); // Escape commas
+        const category =
+          item.activityType === "transaction"
+            ? Categories[item.category as CategoryKey]?.label || "Other"
+            : "Settlement";
+        const type = item.isExpense ? "Expense" : "Income";
+        const amount = Math.abs(item.amount).toFixed(2);
+
+        return [date, title, category, type, amount].join(",");
+      });
+
+      // Combine header and rows
+      const csvContent = [headers.join(","), ...rows].join("\n");
+
+      // Generate filename with date
+      const dateStr = new Date().toISOString().split("T")[0];
+      const filename = `budgett_transactions_${dateStr}.csv`;
+
+      // Create file using new expo-file-system API
+      const file = new File(Paths.cache, filename);
+      await file.write(csvContent);
+
+      // Check if sharing is available
+      const isAvailable = await Sharing.isAvailableAsync();
+      if (!isAvailable) {
+        Alert.alert("Error", "Sharing is not available on this device.");
+        return;
+      }
+
+      // Share file
+      await Sharing.shareAsync(file.uri, {
+        mimeType: "text/csv",
+        dialogTitle: "Export Transactions",
+        UTI: "public.comma-separated-values-text",
+      });
+    } catch (error) {
+      console.error("Export error:", error);
+      Alert.alert(
+        "Export Failed",
+        "Unable to export transactions. Please try again."
+      );
+    }
+  };
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      {/* Header */}
+      <Animated.View entering={FadeInDown.delay(100)} style={styles.header}>
+        <Text style={styles.title}>Activity</Text>
+        <TouchableOpacity style={styles.exportBtn} onPress={exportToCSV}>
+          <Ionicons
+            name="download-outline"
+            size={22}
+            color={Colors.text.primary}
+          />
+        </TouchableOpacity>
+      </Animated.View>
+
+      {/* Search Bar */}
+      <Animated.View
+        entering={FadeInDown.delay(150)}
+        style={styles.searchContainer}
+      >
+        <View style={styles.searchBar}>
+          <Ionicons name="search" size={20} color={Colors.text.muted} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search transactions..."
+            placeholderTextColor={Colors.text.muted}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery("")}>
+              <Ionicons
+                name="close-circle"
+                size={20}
+                color={Colors.text.muted}
+              />
+            </TouchableOpacity>
+          )}
+        </View>
+        <TouchableOpacity
+          style={[
+            styles.filterBtn,
+            activeFiltersCount > 0 && styles.filterBtnActive,
+          ]}
+          onPress={() => setShowFilterModal(true)}
+        >
+          <Ionicons
+            name="options-outline"
+            size={20}
+            color={activeFiltersCount > 0 ? "#FFF" : Colors.text.primary}
+          />
+          {activeFiltersCount > 0 && (
+            <View style={styles.filterBadge}>
+              <Text style={styles.filterBadgeText}>{activeFiltersCount}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      </Animated.View>
+
+      {/* Quick Filters */}
+      <Animated.View entering={FadeInDown.delay(200)}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.quickFilters}
+        >
+          {(["all", "expenses", "income", "settlements"] as FilterType[]).map(
+            (type) => (
+              <TouchableOpacity
+                key={type}
+                onPress={() => setFilters((f) => ({ ...f, type }))}
+                style={[
+                  styles.quickFilterBtn,
+                  filters.type === type && styles.quickFilterBtnActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.quickFilterText,
+                    filters.type === type && styles.quickFilterTextActive,
+                  ]}
+                >
+                  {type.charAt(0).toUpperCase() + type.slice(1)}
+                </Text>
+              </TouchableOpacity>
+            )
+          )}
+
+          <View style={styles.filterDivider} />
+
+          {(["today", "week", "month", "year"] as TimePeriod[]).map(
+            (period) => (
+              <TouchableOpacity
+                key={period}
+                onPress={() =>
+                  setFilters((f) => ({
+                    ...f,
+                    timePeriod: period === f.timePeriod ? "all" : period,
+                  }))
+                }
+                style={[
+                  styles.quickFilterBtn,
+                  filters.timePeriod === period && styles.quickFilterBtnActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.quickFilterText,
+                    filters.timePeriod === period &&
+                      styles.quickFilterTextActive,
+                  ]}
+                >
+                  {period.charAt(0).toUpperCase() + period.slice(1)}
+                </Text>
+              </TouchableOpacity>
+            )
+          )}
+        </ScrollView>
+      </Animated.View>
+
+      {/* Stats Summary */}
+      {activeFiltersCount > 0 && (
+        <Animated.View entering={FadeInUp} style={styles.statsBar}>
+          <View style={styles.statItem}>
+            <Text style={styles.statLabel}>{stats.count} items</Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.statItem}>
+            <Ionicons name="arrow-down" size={14} color={Colors.income} />
+            <Text style={[styles.statValue, { color: Colors.income }]}>
+              {formatCurrency(stats.totalIncome)}
+            </Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.statItem}>
+            <Ionicons name="arrow-up" size={14} color={Colors.expense} />
+            <Text style={[styles.statValue, { color: Colors.expense }]}>
+              {formatCurrency(stats.totalExpense)}
+            </Text>
+          </View>
+          <TouchableOpacity style={styles.clearBtn} onPress={clearFilters}>
+            <Ionicons name="close" size={16} color={Colors.text.muted} />
+          </TouchableOpacity>
+        </Animated.View>
+      )}
+
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={Colors.primary.main}
+          />
+        }
+      >
+        {Object.keys(groupedActivity).length === 0 ? (
+          <Card variant="outlined" style={styles.emptyCard}>
+            <Ionicons
+              name="receipt-outline"
+              size={48}
+              color={Colors.text.muted}
+            />
+            <Text style={styles.emptyText}>No activity found</Text>
+            <Text style={styles.emptySubtext}>
+              {activeFiltersCount > 0 || searchQuery
+                ? "Try adjusting your filters"
+                : "Transactions will appear here"}
+            </Text>
+            {(activeFiltersCount > 0 || searchQuery) && (
+              <TouchableOpacity
+                style={styles.clearFiltersBtn}
+                onPress={clearFilters}
+              >
+                <Text style={styles.clearFiltersText}>Clear Filters</Text>
+              </TouchableOpacity>
+            )}
+          </Card>
+        ) : (
+          Object.entries(groupedActivity).map(([date, items], groupIndex) => (
+            <Animated.View
+              key={date}
+              entering={FadeInDown.delay(300 + groupIndex * 50)}
+              style={styles.dateGroup}
+            >
+              <View style={styles.dateHeader}>
+                <Text style={styles.dateLabel}>{date}</Text>
+                <Text style={styles.dateSummary}>
+                  {items.length} item{items.length !== 1 ? "s" : ""}
+                </Text>
+              </View>
+              {items.map((item) =>
+                item.activityType === "transaction" ? (
+                  <TouchableOpacity
+                    key={item.id}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/transaction/[id]",
+                        params: { id: item.id },
+                      })
+                    }
+                  >
+                    <TransactionCard
+                      item={item}
+                      formatCurrency={formatCurrency}
+                    />
+                  </TouchableOpacity>
+                ) : (
+                  <SettlementCard
+                    key={item.id}
+                    item={item as any}
+                    formatCurrency={formatCurrency}
+                  />
+                )
+              )}
+            </Animated.View>
+          ))
+        )}
+      </ScrollView>
+
+      {/* Advanced Filter Modal */}
+      <FilterModal
+        visible={showFilterModal}
+        filters={filters}
+        onClose={() => setShowFilterModal(false)}
+        onApply={(newFilters) => {
+          setFilters(newFilters);
+          setShowFilterModal(false);
+        }}
+        onReset={() => {
+          setFilters(DEFAULT_FILTERS);
+          setShowFilterModal(false);
+        }}
+      />
+    </View>
+  );
+}
+
+function FilterModal({
+  visible,
+  filters,
+  onClose,
+  onApply,
+  onReset,
+}: {
+  visible: boolean;
+  filters: Filters;
+  onClose: () => void;
+  onApply: (filters: Filters) => void;
+  onReset: () => void;
+}) {
+  const [localFilters, setLocalFilters] = useState(filters);
+  const { formatCurrency } = useSettingsStore();
+
+  React.useEffect(() => {
+    if (visible) {
+      setLocalFilters(filters);
+    }
+  }, [visible, filters]);
+
+  const toggleCategory = (cat: CategoryKey) => {
+    setLocalFilters((f) => ({
+      ...f,
+      categories: f.categories.includes(cat)
+        ? f.categories.filter((c) => c !== cat)
+        : [...f.categories, cat],
+    }));
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      onRequestClose={onClose}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalContent}>
+          <View style={styles.modalHandle} />
+
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Advanced Filters</Text>
+            <TouchableOpacity onPress={onClose}>
+              <Ionicons name="close" size={24} color={Colors.text.primary} />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView
+            style={styles.modalScroll}
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Time Period */}
+            <Text style={styles.filterSectionTitle}>Time Period</Text>
+            <View style={styles.filterGrid}>
+              {(["all", "today", "week", "month", "year"] as TimePeriod[]).map(
+                (period) => (
+                  <TouchableOpacity
+                    key={period}
+                    style={[
+                      styles.filterChip,
+                      localFilters.timePeriod === period &&
+                        styles.filterChipActive,
+                    ]}
+                    onPress={() =>
+                      setLocalFilters((f) => ({ ...f, timePeriod: period }))
+                    }
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        localFilters.timePeriod === period &&
+                          styles.filterChipTextActive,
+                      ]}
+                    >
+                      {period === "all"
+                        ? "All Time"
+                        : period.charAt(0).toUpperCase() + period.slice(1)}
+                    </Text>
+                  </TouchableOpacity>
+                )
+              )}
+            </View>
+
+            {/* Categories */}
+            <Text style={styles.filterSectionTitle}>Categories</Text>
+            <View style={styles.categoryGrid}>
+              {Object.entries(Categories).map(([key, cat]) => (
+                <TouchableOpacity
+                  key={key}
+                  style={[
+                    styles.categoryChip,
+                    localFilters.categories.includes(key as CategoryKey) && {
+                      backgroundColor: cat.color + "30",
+                      borderColor: cat.color,
+                    },
+                  ]}
+                  onPress={() => toggleCategory(key as CategoryKey)}
+                >
+                  <Text style={styles.categoryIcon}>{cat.icon}</Text>
+                  <Text
+                    style={[
+                      styles.categoryLabel,
+                      localFilters.categories.includes(key as CategoryKey) && {
+                        color: cat.color,
+                      },
+                    ]}
+                  >
+                    {cat.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Amount Range */}
+            <Text style={styles.filterSectionTitle}>Amount Range</Text>
+            <View style={styles.amountRow}>
+              <View style={styles.amountInput}>
+                <Text style={styles.amountLabel}>Min</Text>
+                <TextInput
+                  style={styles.amountField}
+                  placeholder="0"
+                  placeholderTextColor={Colors.text.muted}
+                  keyboardType="numeric"
+                  value={localFilters.minAmount?.toString() || ""}
+                  onChangeText={(v) =>
+                    setLocalFilters((f) => ({
+                      ...f,
+                      minAmount: v ? parseFloat(v) : null,
+                    }))
+                  }
+                />
+              </View>
+              <Text style={styles.amountSeparator}>to</Text>
+              <View style={styles.amountInput}>
+                <Text style={styles.amountLabel}>Max</Text>
+                <TextInput
+                  style={styles.amountField}
+                  placeholder="∞"
+                  placeholderTextColor={Colors.text.muted}
+                  keyboardType="numeric"
+                  value={localFilters.maxAmount?.toString() || ""}
+                  onChangeText={(v) =>
+                    setLocalFilters((f) => ({
+                      ...f,
+                      maxAmount: v ? parseFloat(v) : null,
+                    }))
+                  }
+                />
+              </View>
+            </View>
+          </ScrollView>
+
+          {/* Actions */}
+          <View style={styles.modalActions}>
+            <TouchableOpacity style={styles.resetBtn} onPress={onReset}>
+              <Text style={styles.resetBtnText}>Reset All</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.applyBtn}
+              onPress={() => onApply(localFilters)}
+            >
+              <Text style={styles.applyBtnText}>Apply Filters</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function TransactionCard({
+  item,
+  formatCurrency,
+}: {
+  item: any;
+  formatCurrency: (n: number) => string;
+}) {
+  const category =
+    Categories[item.category as keyof typeof Categories] || Categories.other;
+  const isExpense = item.isExpense;
+
+  return (
+    <Card variant="filled" style={styles.card}>
+      <View style={styles.cardRow}>
+        <View
+          style={[
+            styles.iconContainer,
+            { backgroundColor: category.color + "20" },
+          ]}
+        >
+          <Text style={styles.iconEmoji}>{category.icon}</Text>
+        </View>
+        <View style={styles.cardInfo}>
+          <Text style={styles.cardTitle} numberOfLines={1}>
+            {item.title}
+          </Text>
+          <Text style={styles.cardSub}>{category.label}</Text>
+        </View>
+        <View style={styles.cardAmountContainer}>
+          <Text
+            style={[
+              styles.cardAmount,
+              { color: isExpense ? Colors.expense : Colors.income },
+            ]}
+          >
+            {isExpense ? "-" : "+"}
+            {formatCurrency(Math.abs(item.amount))}
+          </Text>
+          <Text style={styles.cardTime}>
+            {new Date(item.date).toLocaleTimeString("en-IN", {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </Text>
+        </View>
+      </View>
+    </Card>
+  );
+}
+
+function SettlementCard({
+  item,
+  formatCurrency,
+}: {
+  item: any;
+  formatCurrency: (n: number) => string;
+}) {
+  return (
+    <Card variant="filled" style={styles.card}>
+      <View style={styles.cardRow}>
+        <View
+          style={[
+            styles.iconContainer,
+            { backgroundColor: Colors.income + "20" },
+          ]}
+        >
+          <Ionicons name="swap-horizontal" size={20} color={Colors.income} />
+        </View>
+        <View style={styles.cardInfo}>
+          <Text style={styles.cardTitle}>Settlement</Text>
+          <Text style={styles.cardSub}>{item.status}</Text>
+        </View>
+        <Text style={[styles.cardAmount, { color: Colors.income }]}>
+          {formatCurrency(item.amount)}
+        </Text>
+      </View>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.surface.background,
+  },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+  },
+  title: {
+    ...Typography.headlineLarge,
+    color: Colors.text.primary,
+  },
+  exportBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.surface.container,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  searchContainer: {
+    flexDirection: "row",
+    paddingHorizontal: Spacing.lg,
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  searchBar: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.lg,
+    paddingHorizontal: Spacing.md,
+    height: 44,
+    gap: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Colors.outline,
+  },
+  searchInput: {
+    flex: 1,
+    ...Typography.bodyMedium,
+    color: Colors.text.primary,
+  },
+  filterBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: Shape.lg,
+    backgroundColor: Colors.surface.container,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: Colors.outline,
+  },
+  filterBtnActive: {
+    backgroundColor: Colors.primary.main,
+    borderColor: Colors.primary.main,
+  },
+  filterBadge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    backgroundColor: Colors.error,
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  filterBadgeText: {
+    ...Typography.labelSmall,
+    color: "#FFF",
+    fontSize: 10,
+  },
+  quickFilters: {
+    paddingHorizontal: Spacing.lg,
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  quickFilterBtn: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.surface.container,
+    borderWidth: 1,
+    borderColor: Colors.outline,
+  },
+  quickFilterBtnActive: {
+    backgroundColor: Colors.primary.main,
+    borderColor: Colors.primary.main,
+  },
+  quickFilterText: {
+    ...Typography.labelMedium,
+    color: Colors.text.secondary,
+  },
+  quickFilterTextActive: {
+    color: "#FFFFFF",
+  },
+  filterDivider: {
+    width: 1,
+    height: 20,
+    backgroundColor: Colors.outline,
+    marginHorizontal: Spacing.xs,
+  },
+  statsBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginHorizontal: Spacing.lg,
+    marginBottom: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.md,
+  },
+  statItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  statLabel: {
+    ...Typography.labelSmall,
+    color: Colors.text.secondary,
+  },
+  statValue: {
+    ...Typography.labelMedium,
+    fontWeight: "600",
+  },
+  statDivider: {
+    width: 1,
+    height: 16,
+    backgroundColor: Colors.outline,
+    marginHorizontal: Spacing.md,
+  },
+  clearBtn: {
+    marginLeft: "auto",
+    padding: Spacing.xs,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: 120,
+  },
+  dateGroup: {
+    marginBottom: Spacing.lg,
+  },
+  dateHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: Spacing.sm,
+  },
+  dateLabel: {
+    ...Typography.labelMedium,
+    color: Colors.text.secondary,
+    fontWeight: "600",
+  },
+  dateSummary: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+  },
+  card: {
+    marginBottom: Spacing.sm,
+  },
+  cardRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  iconContainer: {
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconEmoji: {
+    fontSize: 22,
+  },
+  cardInfo: {
+    flex: 1,
+    marginLeft: Spacing.md,
+  },
+  cardTitle: {
+    ...Typography.bodyMedium,
+    color: Colors.text.primary,
+    fontWeight: "500",
+  },
+  cardSub: {
+    ...Typography.bodySmall,
+    color: Colors.text.muted,
+  },
+  cardAmountContainer: {
+    alignItems: "flex-end",
+  },
+  cardAmount: {
+    ...Typography.titleMedium,
+    fontWeight: "600",
+  },
+  cardTime: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+    marginTop: 2,
+  },
+  emptyCard: {
+    alignItems: "center",
+    paddingVertical: Spacing.xxl,
+    marginTop: Spacing.xl,
+  },
+  emptyText: {
+    ...Typography.bodyLarge,
+    color: Colors.text.muted,
+    marginTop: Spacing.md,
+  },
+  emptySubtext: {
+    ...Typography.bodySmall,
+    color: Colors.text.muted,
+    marginTop: Spacing.xs,
+    textAlign: "center",
+  },
+  clearFiltersBtn: {
+    marginTop: Spacing.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.primary.main,
+    borderRadius: Shape.full,
+  },
+  clearFiltersText: {
+    ...Typography.labelMedium,
+    color: "#FFF",
+  },
+  // Modal styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.7)",
+    justifyContent: "flex-end",
+  },
+  modalContent: {
+    backgroundColor: Colors.surface.container,
+    borderTopLeftRadius: Shape.xxl,
+    borderTopRightRadius: Shape.xxl,
+    maxHeight: "80%",
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    backgroundColor: Colors.outline,
+    borderRadius: 2,
+    alignSelf: "center",
+    marginTop: Spacing.md,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.outline,
+  },
+  modalTitle: {
+    ...Typography.titleLarge,
+    color: Colors.text.primary,
+  },
+  modalScroll: {
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.lg,
+  },
+  filterSectionTitle: {
+    ...Typography.labelMedium,
+    color: Colors.text.secondary,
+    marginBottom: Spacing.md,
+    marginTop: Spacing.lg,
+  },
+  filterGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+  },
+  filterChip: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.surface.background,
+    borderWidth: 1,
+    borderColor: Colors.outline,
+  },
+  filterChipActive: {
+    backgroundColor: Colors.primary.main,
+    borderColor: Colors.primary.main,
+  },
+  filterChipText: {
+    ...Typography.labelMedium,
+    color: Colors.text.secondary,
+  },
+  filterChipTextActive: {
+    color: "#FFF",
+  },
+  categoryGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+  },
+  categoryChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.surface.background,
+    borderWidth: 1,
+    borderColor: Colors.outline,
+  },
+  categoryIcon: {
+    fontSize: 16,
+  },
+  categoryLabel: {
+    ...Typography.labelSmall,
+    color: Colors.text.secondary,
+  },
+  amountRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+  },
+  amountInput: {
+    flex: 1,
+  },
+  amountLabel: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+    marginBottom: Spacing.xs,
+  },
+  amountField: {
+    backgroundColor: Colors.surface.background,
+    borderRadius: Shape.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    ...Typography.bodyMedium,
+    color: Colors.text.primary,
+    borderWidth: 1,
+    borderColor: Colors.outline,
+  },
+  amountSeparator: {
+    ...Typography.bodySmall,
+    color: Colors.text.muted,
+    marginTop: Spacing.lg,
+  },
+  modalActions: {
+    flexDirection: "row",
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: Colors.outline,
+  },
+  resetBtn: {
+    flex: 1,
+    paddingVertical: Spacing.md,
+    alignItems: "center",
+    borderRadius: Shape.lg,
+    backgroundColor: Colors.surface.background,
+    borderWidth: 1,
+    borderColor: Colors.outline,
+  },
+  resetBtnText: {
+    ...Typography.labelLarge,
+    color: Colors.text.secondary,
+  },
+  applyBtn: {
+    flex: 2,
+    paddingVertical: Spacing.md,
+    alignItems: "center",
+    borderRadius: Shape.lg,
+    backgroundColor: Colors.primary.main,
+  },
+  applyBtnText: {
+    ...Typography.labelLarge,
+    color: "#FFF",
+    fontWeight: "600",
+  },
+});

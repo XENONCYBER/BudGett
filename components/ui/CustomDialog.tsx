@@ -1,0 +1,243 @@
+import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import { Ionicons } from "@expo/vector-icons";
+import React from "react";
+import {
+  Modal,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View,
+} from "react-native";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  SlideInDown,
+  SlideOutDown,
+} from "react-native-reanimated";
+
+export interface DialogButton {
+  text: string;
+  onPress: () => void;
+  variant?: "primary" | "secondary" | "danger" | "ghost";
+}
+
+interface CustomDialogProps {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  message?: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  iconColor?: string;
+  buttons: DialogButton[];
+}
+
+export function CustomDialog({
+  visible,
+  onClose,
+  title,
+  message,
+  icon,
+  iconColor = Colors.primary.main,
+  buttons,
+}: CustomDialogProps) {
+  if (!visible) return null;
+
+  const getButtonStyle = (variant: DialogButton["variant"] = "secondary") => {
+    switch (variant) {
+      case "primary":
+        return { backgroundColor: Colors.primary.main, textColor: "#FFFFFF" };
+      case "danger":
+        return { backgroundColor: Colors.error, textColor: "#FFFFFF" };
+      case "ghost":
+        return {
+          backgroundColor: "transparent",
+          textColor: Colors.text.secondary,
+        };
+      default:
+        return {
+          backgroundColor: Colors.surface.containerHigh,
+          textColor: Colors.text.primary,
+        };
+    }
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="none"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <TouchableWithoutFeedback onPress={onClose}>
+        <Animated.View
+          entering={FadeIn.duration(200)}
+          exiting={FadeOut.duration(200)}
+          style={styles.overlay}
+        >
+          <TouchableWithoutFeedback>
+            <Animated.View
+              entering={SlideInDown.springify().damping(20)}
+              exiting={SlideOutDown.duration(200)}
+              style={styles.dialog}
+            >
+              {/* Icon */}
+              {icon && (
+                <View
+                  style={[
+                    styles.iconContainer,
+                    { backgroundColor: iconColor + "20" },
+                  ]}
+                >
+                  <Ionicons name={icon} size={28} color={iconColor} />
+                </View>
+              )}
+
+              {/* Title */}
+              <Text style={styles.title}>{title}</Text>
+
+              {/* Message */}
+              {message && <Text style={styles.message}>{message}</Text>}
+
+              {/* Buttons */}
+              <View style={styles.buttonContainer}>
+                {buttons.map((button, index) => {
+                  const { backgroundColor, textColor } = getButtonStyle(
+                    button.variant
+                  );
+                  return (
+                    <TouchableOpacity
+                      key={index}
+                      style={[
+                        styles.button,
+                        { backgroundColor },
+                        buttons.length === 1 && styles.singleButton,
+                      ]}
+                      onPress={button.onPress}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.buttonText, { color: textColor }]}>
+                        {button.text}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </Animated.View>
+          </TouchableWithoutFeedback>
+        </Animated.View>
+      </TouchableWithoutFeedback>
+    </Modal>
+  );
+}
+
+// Confirmation dialog helper
+interface ConfirmDialogProps {
+  visible: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  message?: string;
+  confirmText?: string;
+  cancelText?: string;
+  variant?: "danger" | "primary";
+}
+
+export function ConfirmDialog({
+  visible,
+  onClose,
+  onConfirm,
+  title,
+  message,
+  confirmText = "Confirm",
+  cancelText = "Cancel",
+  variant = "primary",
+}: ConfirmDialogProps) {
+  return (
+    <CustomDialog
+      visible={visible}
+      onClose={onClose}
+      title={title}
+      message={message}
+      icon={variant === "danger" ? "warning-outline" : "help-circle-outline"}
+      iconColor={variant === "danger" ? Colors.error : Colors.primary.main}
+      buttons={[
+        { text: cancelText, onPress: onClose, variant: "ghost" },
+        {
+          text: confirmText,
+          onPress: onConfirm,
+          variant: variant === "danger" ? "danger" : "primary",
+        },
+      ]}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.7)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: Spacing.xl,
+  },
+  dialog: {
+    width: "100%",
+    maxWidth: 340,
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.xl,
+    padding: Spacing.xl,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: Colors.outline,
+    // Shadow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.5,
+    shadowRadius: 20,
+    elevation: 20,
+  },
+  iconContainer: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: Spacing.lg,
+  },
+  title: {
+    ...Typography.headlineMedium,
+    color: Colors.text.primary,
+    textAlign: "center",
+    marginBottom: Spacing.sm,
+  },
+  message: {
+    ...Typography.bodyMedium,
+    color: Colors.text.secondary,
+    textAlign: "center",
+    marginBottom: Spacing.xl,
+    lineHeight: 22,
+  },
+  buttonContainer: {
+    flexDirection: "row",
+    gap: Spacing.md,
+    width: "100%",
+  },
+  button: {
+    flex: 1,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Shape.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  singleButton: {
+    flex: 0,
+    minWidth: 120,
+  },
+  buttonText: {
+    ...Typography.labelLarge,
+    fontWeight: "600",
+  },
+});

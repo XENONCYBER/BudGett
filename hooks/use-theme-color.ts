@@ -1,21 +1,28 @@
 /**
- * Learn more about light and dark modes:
- * https://docs.expo.dev/guides/color-schemes/
+ * Theme color hook for Budgett Material Expressive theme
  */
 
 import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+
+type ColorKey = 'text' | 'background' | 'tint' | 'icon';
+
+const colorMapping: Record<ColorKey, string> = {
+  text: Colors.text.primary,
+  background: Colors.surface.background,
+  tint: Colors.primary.main,
+  icon: Colors.text.secondary,
+};
 
 export function useThemeColor(
   props: { light?: string; dark?: string },
-  colorName: keyof typeof Colors.light & keyof typeof Colors.dark
+  colorName: ColorKey
 ) {
-  const theme = useColorScheme() ?? 'light';
-  const colorFromProps = props[theme];
+  // Always use dark theme values
+  const colorFromProps = props.dark;
 
   if (colorFromProps) {
     return colorFromProps;
   } else {
-    return Colors[theme][colorName];
+    return colorMapping[colorName];
   }
 }
