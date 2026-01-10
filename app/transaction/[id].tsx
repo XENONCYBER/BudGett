@@ -170,7 +170,11 @@ export default function TransactionDetailScreen() {
                         { backgroundColor: cat.color + "20" },
                       ]}
                     >
-                      <Text style={styles.categoryEmoji}>{cat.icon}</Text>
+                      <Ionicons
+                        name={cat.ionIcon as any}
+                        size={22}
+                        color={cat.color}
+                      />
                     </View>
                     <Text style={styles.categoryOptionLabel}>{cat.label}</Text>
                     {isSelected && (
@@ -243,9 +247,15 @@ export default function TransactionDetailScreen() {
                   },
                 ]}
               >
-                <Text style={styles.categoryIcon}>
-                  {isEditing ? selectedCategory.icon : category.icon}
-                </Text>
+                <Ionicons
+                  name={
+                    (isEditing
+                      ? selectedCategory.ionIcon
+                      : category.ionIcon) as any
+                  }
+                  size={32}
+                  color={(isEditing ? selectedCategory : category).color}
+                />
                 {isEditing && (
                   <View style={styles.editBadge}>
                     <Ionicons
@@ -368,9 +378,16 @@ export default function TransactionDetailScreen() {
                 </View>
                 <View style={styles.detailContent}>
                   <Text style={styles.detailLabel}>Account</Text>
-                  <Text style={styles.detailValue}>
-                    {account?.icon} {account?.name || "Unknown"}
-                  </Text>
+                  <View style={styles.accountDisplay}>
+                    <Ionicons
+                      name={(account?.icon || "card") as any}
+                      size={16}
+                      color={account?.color || Colors.text.secondary}
+                    />
+                    <Text style={styles.detailValue}>
+                      {account?.name || "Unknown"}
+                    </Text>
+                  </View>
                 </View>
               </View>
 
@@ -438,33 +455,21 @@ export default function TransactionDetailScreen() {
               <Text style={styles.sectionTitle}>Split With</Text>
               <Card variant="filled" style={styles.participantsCard}>
                 {transaction.participants.map((p, index) => (
-                  <View key={index} style={styles.participantRow}>
-                    <Avatar name={p.name || "User"} size="sm" />
+                  <View key={p.uid || index} style={styles.participantRow}>
+                    <Avatar name={p.displayName || "User"} size="sm" />
                     <View style={styles.participantInfo}>
-                      <Text style={styles.participantName}>{p.name}</Text>
-                      <Text style={styles.participantShare}>
-                        {formatCurrency(p.amount)}
+                      <Text style={styles.participantName}>
+                        {p.displayName}
                       </Text>
+                      {p.username && (
+                        <Text style={styles.participantUsername}>
+                          @{p.username}
+                        </Text>
+                      )}
                     </View>
-                    <View
-                      style={[
-                        styles.participantStatus,
-                        {
-                          backgroundColor: p.settled
-                            ? Colors.income + "20"
-                            : Colors.warning + "20",
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.participantStatusText,
-                          { color: p.settled ? Colors.income : Colors.warning },
-                        ]}
-                      >
-                        {p.settled ? "Settled" : "Pending"}
-                      </Text>
-                    </View>
+                    <Text style={styles.participantAmount}>
+                      {formatCurrency(p.amount)}
+                    </Text>
                   </View>
                 ))}
               </Card>
@@ -654,6 +659,11 @@ const styles = StyleSheet.create({
     color: Colors.text.primary,
     fontWeight: "500",
   },
+  accountDisplay: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
   detailDivider: {
     height: 1,
     backgroundColor: Colors.outline,
@@ -680,6 +690,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.outline,
   },
   participantInfo: {
     flex: 1,
@@ -688,6 +700,17 @@ const styles = StyleSheet.create({
   participantName: {
     ...Typography.bodyMedium,
     color: Colors.text.primary,
+    fontWeight: "500",
+  },
+  participantUsername: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+    marginTop: 2,
+  },
+  participantAmount: {
+    ...Typography.titleMedium,
+    color: Colors.expense,
+    fontWeight: "600",
   },
   participantShare: {
     ...Typography.bodySmall,

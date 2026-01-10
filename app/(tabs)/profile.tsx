@@ -132,6 +132,18 @@ export default function SettingsScreen() {
               onPress={() => router.push("/settings/defaults")}
             />
             <SettingsItem
+              icon="grid-outline"
+              title="Custom Categories"
+              subtitle="Create your own categories"
+              onPress={() => router.push("/settings/categories")}
+            />
+            <SettingsItem
+              icon="flash-outline"
+              title="Quick Transactions"
+              subtitle="One-tap expense templates"
+              onPress={() => router.push("/settings/quick-transactions")}
+            />
+            <SettingsItem
               icon="notifications-outline"
               title="Notifications"
               onPress={() => router.push("/settings/notifications")}

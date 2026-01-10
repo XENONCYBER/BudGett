@@ -1,0 +1,453 @@
+import { Card } from "@/components/ui/GlassCard";
+import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import {
+  CATEGORY_COLORS,
+  CATEGORY_ICONS,
+  CategoryIconName,
+  useCategoryStore,
+} from "@/store/category-store";
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import React, { useState } from "react";
+import {
+  Alert,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import Animated, { FadeInDown } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+export default function CustomCategoriesScreen() {
+  const insets = useSafeAreaInsets();
+  const { customCategories, addCategory, deleteCategory, updateCategory } =
+    useCategoryStore();
+
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<string | null>(null);
+
+  const handleDeleteCategory = (id: string, name: string) => {
+    Alert.alert("Delete Category", `Delete "${name}"?`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => deleteCategory(id),
+      },
+    ]);
+  };
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+        </TouchableOpacity>
+        <Text style={styles.title}>Custom Categories</Text>
+        <TouchableOpacity
+          onPress={() => setShowAddModal(true)}
+          style={styles.addBtn}
+        >
+          <Ionicons name="add" size={24} color={Colors.primary.main} />
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {customCategories.length === 0 ? (
+          <Card variant="outlined" style={styles.emptyCard}>
+            <Ionicons name="grid-outline" size={48} color={Colors.text.muted} />
+            <Text style={styles.emptyText}>No custom categories</Text>
+            <Text style={styles.emptySubtext}>
+              Create categories to organize your expenses
+            </Text>
+            <TouchableOpacity
+              style={styles.createBtn}
+              onPress={() => setShowAddModal(true)}
+            >
+              <Text style={styles.createBtnText}>Create Category</Text>
+            </TouchableOpacity>
+          </Card>
+        ) : (
+          customCategories.map((cat, index) => (
+            <Animated.View key={cat.id} entering={FadeInDown.delay(index * 50)}>
+              <Card variant="filled" style={styles.categoryCard}>
+                <View
+                  style={[
+                    styles.categoryIcon,
+                    { backgroundColor: cat.color + "20" },
+                  ]}
+                >
+                  <Ionicons
+                    name={cat.icon as any}
+                    size={24}
+                    color={cat.color}
+                  />
+                </View>
+                <View style={styles.categoryInfo}>
+                  <Text style={styles.categoryName}>{cat.name}</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setEditingCategory(cat.id)}
+                  style={styles.editBtn}
+                >
+                  <Ionicons name="pencil" size={18} color={Colors.text.muted} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => handleDeleteCategory(cat.id, cat.name)}
+                  style={styles.deleteBtn}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={18}
+                    color={Colors.error}
+                  />
+                </TouchableOpacity>
+              </Card>
+            </Animated.View>
+          ))
+        )}
+      </ScrollView>
+
+      {/* Add/Edit Modal */}
+      <CategoryModal
+        visible={showAddModal || editingCategory !== null}
+        onClose={() => {
+          setShowAddModal(false);
+          setEditingCategory(null);
+        }}
+        categoryId={editingCategory}
+      />
+    </View>
+  );
+}
+
+function CategoryModal({
+  visible,
+  onClose,
+  categoryId,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  categoryId: string | null;
+}) {
+  const { addCategory, updateCategory, getCategoryById } = useCategoryStore();
+  const existing = categoryId ? getCategoryById(categoryId) : null;
+
+  const [name, setName] = useState(existing?.name || "");
+  const [icon, setIcon] = useState<CategoryIconName>(existing?.icon || "grid");
+  const [color, setColor] = useState(existing?.color || CATEGORY_COLORS[0]);
+
+  React.useEffect(() => {
+    if (visible && existing) {
+      setName(existing.name);
+      setIcon(existing.icon);
+      setColor(existing.color);
+    } else if (visible && !categoryId) {
+      setName("");
+      setIcon("grid");
+      setColor(CATEGORY_COLORS[0]);
+    }
+  }, [visible, existing, categoryId]);
+
+  const handleSave = () => {
+    if (!name.trim()) {
+      Alert.alert("Error", "Please enter a category name");
+      return;
+    }
+
+    if (categoryId) {
+      updateCategory(categoryId, { name: name.trim(), icon, color });
+    } else {
+      addCategory({ name: name.trim(), icon, color });
+    }
+
+    onClose();
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent>
+      <View style={modalStyles.overlay}>
+        <View style={modalStyles.container}>
+          <View style={modalStyles.handle} />
+
+          <View style={modalStyles.header}>
+            <Text style={modalStyles.title}>
+              {categoryId ? "Edit Category" : "New Category"}
+            </Text>
+            <TouchableOpacity onPress={onClose}>
+              <Ionicons name="close" size={24} color={Colors.text.primary} />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView
+            contentContainerStyle={modalStyles.content}
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Name Input */}
+            <Text style={modalStyles.label}>Name</Text>
+            <TextInput
+              style={modalStyles.input}
+              value={name}
+              onChangeText={setName}
+              placeholder="Category name"
+              placeholderTextColor={Colors.text.muted}
+              autoFocus
+            />
+
+            {/* Color Picker */}
+            <Text style={modalStyles.label}>Color</Text>
+            <View style={modalStyles.colorGrid}>
+              {CATEGORY_COLORS.map((c) => (
+                <TouchableOpacity
+                  key={c}
+                  style={[
+                    modalStyles.colorItem,
+                    { backgroundColor: c },
+                    color === c && modalStyles.colorItemSelected,
+                  ]}
+                  onPress={() => setColor(c)}
+                >
+                  {color === c && (
+                    <Ionicons name="checkmark" size={16} color="#FFF" />
+                  )}
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Icon Picker */}
+            <Text style={modalStyles.label}>Icon</Text>
+            <View style={modalStyles.iconGrid}>
+              {CATEGORY_ICONS.slice(0, 60).map((iconName) => (
+                <TouchableOpacity
+                  key={iconName}
+                  style={[
+                    modalStyles.iconItem,
+                    icon === iconName && {
+                      backgroundColor: color + "30",
+                      borderColor: color,
+                    },
+                  ]}
+                  onPress={() => setIcon(iconName)}
+                >
+                  <Ionicons
+                    name={iconName as any}
+                    size={20}
+                    color={icon === iconName ? color : Colors.text.secondary}
+                  />
+                </TouchableOpacity>
+              ))}
+            </View>
+          </ScrollView>
+
+          {/* Save Button */}
+          <TouchableOpacity style={modalStyles.saveBtn} onPress={handleSave}>
+            <Text style={modalStyles.saveBtnText}>
+              {categoryId ? "Update" : "Create"} Category
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.surface.background,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.surface.container,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  title: {
+    ...Typography.titleLarge,
+    color: Colors.text.primary,
+  },
+  addBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.primary.container,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  scrollContent: {
+    padding: Spacing.lg,
+  },
+  emptyCard: {
+    alignItems: "center",
+    paddingVertical: Spacing.xxl,
+  },
+  emptyText: {
+    ...Typography.bodyLarge,
+    color: Colors.text.muted,
+    marginTop: Spacing.md,
+  },
+  emptySubtext: {
+    ...Typography.bodySmall,
+    color: Colors.text.muted,
+    marginTop: Spacing.xs,
+    textAlign: "center",
+  },
+  createBtn: {
+    marginTop: Spacing.lg,
+    backgroundColor: Colors.primary.main,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.md,
+    borderRadius: Shape.full,
+  },
+  createBtnText: {
+    ...Typography.labelLarge,
+    color: "#FFF",
+    fontWeight: "600",
+  },
+  categoryCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: Spacing.sm,
+    padding: Spacing.md,
+  },
+  categoryIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: Shape.lg,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  categoryInfo: {
+    flex: 1,
+    marginLeft: Spacing.md,
+  },
+  categoryName: {
+    ...Typography.bodyLarge,
+    color: Colors.text.primary,
+    fontWeight: "600",
+  },
+  editBtn: {
+    padding: Spacing.sm,
+    marginRight: Spacing.xs,
+  },
+  deleteBtn: {
+    padding: Spacing.sm,
+  },
+});
+
+const modalStyles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "flex-end",
+  },
+  container: {
+    backgroundColor: Colors.surface.background,
+    borderTopLeftRadius: Shape.xxl,
+    borderTopRightRadius: Shape.xxl,
+    maxHeight: "90%",
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.xl,
+  },
+  handle: {
+    width: 36,
+    height: 4,
+    backgroundColor: Colors.text.muted,
+    borderRadius: 2,
+    alignSelf: "center",
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.md,
+    opacity: 0.4,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: Spacing.lg,
+  },
+  title: {
+    ...Typography.titleLarge,
+    color: Colors.text.primary,
+    fontWeight: "700",
+  },
+  content: {
+    paddingBottom: Spacing.lg,
+  },
+  label: {
+    ...Typography.labelMedium,
+    color: Colors.text.secondary,
+    marginBottom: Spacing.sm,
+    marginTop: Spacing.lg,
+  },
+  input: {
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    ...Typography.bodyLarge,
+    color: Colors.text.primary,
+    borderWidth: 1,
+    borderColor: Colors.outline,
+  },
+  colorGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+  },
+  colorItem: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 3,
+    borderColor: "transparent",
+  },
+  colorItemSelected: {
+    borderColor: Colors.text.primary,
+  },
+  iconGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.xs,
+  },
+  iconItem: {
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Colors.surface.container,
+    borderWidth: 2,
+    borderColor: "transparent",
+  },
+  saveBtn: {
+    backgroundColor: Colors.primary.main,
+    paddingVertical: Spacing.md,
+    borderRadius: Shape.lg,
+    alignItems: "center",
+    marginTop: Spacing.md,
+  },
+  saveBtnText: {
+    ...Typography.labelLarge,
+    color: "#FFF",
+    fontWeight: "700",
+  },
+});

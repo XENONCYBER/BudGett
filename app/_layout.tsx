@@ -6,17 +6,17 @@ import { useFriendsStore } from "@/store/friends-store";
 import { useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
 import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  useFonts,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    useFonts,
 } from "@expo-google-fonts/inter";
 import { DarkTheme, ThemeProvider } from "@react-navigation/native";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, StyleSheet, Text, View } from "react-native";
 import "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import "../global.css";
@@ -134,16 +134,16 @@ export default function RootLayout() {
     return (
       <View style={styles.splashContainer}>
         <View style={styles.splashContent}>
-          <View style={styles.logoContainer}>
-            <View style={styles.logoIcon}>
-              <Text style={styles.logoEmoji}>💰</Text>
-            </View>
-          </View>
+          <Image
+            source={require("@/assets/logo.png")}
+            style={styles.logoImage}
+            resizeMode="contain"
+          />
           <Text style={styles.splashTitle}>Budgett</Text>
           <Text style={styles.splashSubtitle}>Smart Money Management</Text>
         </View>
         <View style={styles.splashFooter}>
-          <ActivityIndicator size="small" color={Colors.primary.main} />
+          <ActivityIndicator size="small" color="#4ADE80" />
           <Text style={styles.loadingText}>Loading...</Text>
         </View>
       </View>
@@ -158,8 +158,9 @@ export default function RootLayout() {
             headerStyle: { backgroundColor: Colors.surface.background },
             headerTintColor: Colors.text.primary,
             contentStyle: { backgroundColor: Colors.surface.background },
-            animation: "fade",
-            animationDuration: 200,
+            animation: "simple_push",
+            fullScreenGestureEnabled: true,
+            gestureDirection: "horizontal",
           }}
         >
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
@@ -169,7 +170,7 @@ export default function RootLayout() {
             options={{
               headerShown: false,
               contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "fade",
+              animation: "slide_from_right",
               animationDuration: 150,
             }}
           />
@@ -179,8 +180,8 @@ export default function RootLayout() {
               presentation: "fullScreenModal",
               headerShown: false,
               contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "fade",
-              animationDuration: 150,
+              animation: "slide_from_bottom",
+              animationDuration: 200,
             }}
           />
           <Stack.Screen
@@ -188,7 +189,7 @@ export default function RootLayout() {
             options={{
               headerShown: false,
               contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "fade",
+              animation: "slide_from_right",
               animationDuration: 150,
             }}
           />
@@ -198,7 +199,7 @@ export default function RootLayout() {
               title: "Settlements",
               headerShown: false,
               contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "fade",
+              animation: "slide_from_right",
               animationDuration: 150,
             }}
           />
@@ -209,7 +210,7 @@ export default function RootLayout() {
               title: "Settle Up",
               headerShown: false,
               contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "fade",
+              animation: "slide_from_right",
               animationDuration: 150,
             }}
           />
@@ -220,7 +221,7 @@ export default function RootLayout() {
               title: "Settings",
               headerShown: false,
               contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "fade",
+              animation: "slide_from_right",
               animationDuration: 150,
             }}
           />
@@ -229,7 +230,7 @@ export default function RootLayout() {
             options={{
               headerShown: false,
               contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "fade",
+              animation: "slide_from_right",
               animationDuration: 150,
             }}
           />
@@ -238,7 +239,7 @@ export default function RootLayout() {
             options={{
               headerShown: false,
               contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "fade",
+              animation: "slide_from_right",
               animationDuration: 150,
             }}
           />
@@ -247,7 +248,43 @@ export default function RootLayout() {
             options={{
               headerShown: false,
               contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "fade",
+              animation: "slide_from_right",
+              animationDuration: 150,
+            }}
+          />
+          <Stack.Screen
+            name="settings/defaults"
+            options={{
+              headerShown: false,
+              contentStyle: { backgroundColor: Colors.surface.background },
+              animation: "slide_from_right",
+              animationDuration: 150,
+            }}
+          />
+          <Stack.Screen
+            name="settings/notifications"
+            options={{
+              headerShown: false,
+              contentStyle: { backgroundColor: Colors.surface.background },
+              animation: "slide_from_right",
+              animationDuration: 150,
+            }}
+          />
+          <Stack.Screen
+            name="settings/categories"
+            options={{
+              headerShown: false,
+              contentStyle: { backgroundColor: Colors.surface.background },
+              animation: "slide_from_right",
+              animationDuration: 150,
+            }}
+          />
+          <Stack.Screen
+            name="settings/quick-transactions"
+            options={{
+              headerShown: false,
+              contentStyle: { backgroundColor: Colors.surface.background },
+              animation: "slide_from_right",
               animationDuration: 150,
             }}
           />
@@ -261,7 +298,7 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   splashContainer: {
     flex: 1,
-    backgroundColor: Colors.surface.background,
+    backgroundColor: "#0A0A0F",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 32,
@@ -271,33 +308,24 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
   },
-  logoContainer: {
+  logoImage: {
+    width: 150,
+    height: 150,
     marginBottom: 24,
   },
-  logoIcon: {
-    width: 100,
-    height: 100,
-    borderRadius: 28,
-    backgroundColor: Colors.primary.main + "20",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: Colors.primary.main + "40",
-  },
-  logoEmoji: {
-    fontSize: 48,
-  },
   splashTitle: {
-    fontSize: 36,
-    fontWeight: "700",
-    color: Colors.text.primary,
+    fontSize: 42,
+    fontFamily: "Inter_700Bold",
+    fontWeight: "800",
+    color: "#FFFFFF",
     marginBottom: 8,
-    letterSpacing: -0.5,
+    letterSpacing: 1,
   },
   splashSubtitle: {
     fontSize: 16,
-    color: Colors.text.muted,
+    color: "#888888",
     fontWeight: "500",
+    letterSpacing: 0.5,
   },
   splashFooter: {
     paddingBottom: 60,
@@ -306,6 +334,6 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 14,
-    color: Colors.text.muted,
+    color: "#666666",
   },
 });

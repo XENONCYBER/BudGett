@@ -166,20 +166,20 @@ export const Spacing = {
   xxxl: 48,
 } as const;
 
-// Transaction Categories
+// Transaction Categories with Ionicons names
 export const Categories = {
-  food: { icon: '🍕', color: '#FF9500', label: 'Food & Drinks' },
-  transport: { icon: '🚕', color: '#00D9FF', label: 'Transport' },
-  shopping: { icon: '🛍️', color: '#FF0054', label: 'Shopping' },
-  education: { icon: '🎓', color: '#A855F7', label: 'Education' },
-  groceries: { icon: '🥬', color: '#4ADE80', label: 'Groceries' },
-  entertainment: { icon: '🎬', color: '#EC4899', label: 'Entertainment' },
-  utilities: { icon: '💡', color: '#14B8A6', label: 'Utilities' },
-  health: { icon: '💊', color: '#EF4444', label: 'Health' },
-  subscriptions: { icon: '📱', color: '#8B5CF6', label: 'Subscriptions' },
-  travel: { icon: '✈️', color: '#3B82F6', label: 'Travel' },
-  rent: { icon: '🏠', color: '#FBBF24', label: 'Rent' },
-  other: { icon: '💳', color: '#6B7280', label: 'Other' },
+  food: { icon: '🍕', ionIcon: 'restaurant', color: '#FF9500', label: 'Food & Drinks' },
+  transport: { icon: '🚕', ionIcon: 'car', color: '#00D9FF', label: 'Transport' },
+  shopping: { icon: '🛍️', ionIcon: 'bag', color: '#FF0054', label: 'Shopping' },
+  education: { icon: '🎓', ionIcon: 'school', color: '#A855F7', label: 'Education' },
+  groceries: { icon: '🥬', ionIcon: 'cart', color: '#4ADE80', label: 'Groceries' },
+  entertainment: { icon: '🎬', ionIcon: 'film', color: '#EC4899', label: 'Entertainment' },
+  utilities: { icon: '💡', ionIcon: 'bulb', color: '#14B8A6', label: 'Utilities' },
+  health: { icon: '💊', ionIcon: 'medkit', color: '#EF4444', label: 'Health' },
+  subscriptions: { icon: '📱', ionIcon: 'phone-portrait', color: '#8B5CF6', label: 'Subscriptions' },
+  travel: { icon: '✈️', ionIcon: 'airplane', color: '#3B82F6', label: 'Travel' },
+  rent: { icon: '🏠', ionIcon: 'home', color: '#FBBF24', label: 'Rent' },
+  other: { icon: '💳', ionIcon: 'card', color: '#6B7280', label: 'Other' },
 } as const;
 
 export type CategoryKey = keyof typeof Categories;

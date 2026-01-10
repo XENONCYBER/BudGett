@@ -1,24 +1,24 @@
 import { GradientButton } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
-import { useAccountStore } from "@/store/account-store";
+import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useSettingsStore } from "@/store/settings-store";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-  Alert,
-  Dimensions,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Dimensions,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, {
-  FadeInDown,
-  useAnimatedStyle,
-  withSpring,
+    FadeInDown,
+    useAnimatedStyle,
+    withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -74,8 +74,8 @@ function AccountCard({
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
-      { translateY: withSpring(stackOffset, { damping: 20, stiffness: 150 }) },
-      { scale: withSpring(scale, { damping: 20, stiffness: 150 }) },
+      { translateY: withSpring(stackOffset, { damping: 25, stiffness: 300 }) },
+      { scale: withSpring(scale, { damping: 25, stiffness: 300 }) },
     ],
   }));
 
@@ -101,7 +101,7 @@ function AccountCard({
           {/* Card Content */}
           <View style={styles.cardHeader}>
             <View style={styles.cardIconContainer}>
-              <Text style={styles.cardIcon}>{account.icon}</Text>
+              <MaterialCommunityIcons name={getValidAccountIcon(account.icon) as any} size={24} color="#FFF" />
             </View>
             <Text style={styles.cardType}>{account.type.toUpperCase()}</Text>
           </View>
@@ -129,27 +129,33 @@ export default function AccountsListScreen() {
   const { accounts, deleteAccount } = useAccountStore();
   const { formatCurrency } = useSettingsStore();
   const [isExpanded, setIsExpanded] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showMinAccountAlert, setShowMinAccountAlert] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const handleDelete = (id: string, name: string) => {
     if (accounts.length <= 1) {
-      Alert.alert("Cannot Delete", "You must have at least one account.");
+      setShowMinAccountAlert(true);
       return;
     }
+    setDeleteTarget({ id, name });
+    setShowDeleteConfirm(true);
+  };
 
-    Alert.alert(
-      "Delete Account",
-      `Are you sure you want to delete "${name}"? This action cannot be undone.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            await deleteAccount(id);
-          },
-        },
-      ]
-    );
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setLoading(true);
+    try {
+      await deleteAccount(deleteTarget.id);
+      setShowDeleteConfirm(false);
+      setDeleteTarget(null);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleCardPress = (accountId: string) => {
@@ -168,6 +174,36 @@ export default function AccountsListScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
+      {/* Delete Confirmation Dialog */}
+      <ConfirmDialog
+        visible={showDeleteConfirm}
+        title="Delete Account"
+        message={`Are you sure you want to delete "${deleteTarget?.name}"? This action cannot be undone.`}
+        icon="trash-outline"
+        iconColor={Colors.expense}
+        confirmText="Delete"
+        confirmColor={Colors.expense}
+        onConfirm={confirmDelete}
+        onCancel={() => {
+          setShowDeleteConfirm(false);
+          setDeleteTarget(null);
+        }}
+        loading={loading}
+      />
+
+      {/* Minimum Account Alert */}
+      <ConfirmDialog
+        visible={showMinAccountAlert}
+        title="Cannot Delete"
+        message="You must have at least one account."
+        icon="information-circle-outline"
+        iconColor={Colors.primary.main}
+        confirmText="OK"
+        confirmColor={Colors.primary.main}
+        onConfirm={() => setShowMinAccountAlert(false)}
+        onCancel={() => setShowMinAccountAlert(false)}
+      />
+
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>

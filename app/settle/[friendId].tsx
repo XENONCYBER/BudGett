@@ -1,23 +1,24 @@
 import { Avatar } from "@/components/ui/Avatar";
 import { GradientButton } from "@/components/ui/Button";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { Settlement, useTransactionStore } from "@/store/transaction-store";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
 import {
-  Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Alert,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,10 +33,16 @@ export default function SettleUpScreen() {
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(false);
   const [showFriendPicker, setShowFriendPicker] = useState(false);
+  const [showAccountPicker, setShowAccountPicker] = useState(false);
 
-  const { friends } = useFriendsStore();
+  const { friends, updateFriendBalance } = useFriendsStore();
   const { addSettlement } = useTransactionStore();
-  const { getCurrencySymbol } = useSettingsStore();
+  const { getCurrencySymbol, defaultAccountId } = useSettingsStore();
+  const { accounts, updateBalance: updateAccountBalance } = useAccountStore();
+  
+  // Default account from settings or first account
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(defaultAccountId || accounts[0]?.id || null);
+  const selectedAccount = accounts.find((a) => a.id === selectedAccountId);
 
   const symbol = getCurrencySymbol();
 
@@ -94,6 +101,25 @@ export default function SettleUpScreen() {
       };
 
       addSettlement(newSettlement);
+      
+      // Update friend balance
+      const settleAmount = parseFloat(amount);
+      const currentBalance = selectedFriend.balance || 0;
+      // If I owe them (youOwe), paying reduces what I owe (balance becomes less negative)
+      // If they owe me (theyOwe), receiving reduces what they owe (balance becomes less positive)
+      const newBalance = youOwe 
+        ? currentBalance + settleAmount  // I paid, so add to my negative balance
+        : currentBalance - settleAmount; // They paid, so subtract from positive balance
+      await updateFriendBalance(selectedFriendId, newBalance);
+      
+      // Update account balance
+      if (selectedAccountId) {
+        // If I paid (youOwe), subtract from my account
+        // If I received (theyOwe), add to my account
+        const operation = youOwe ? 'subtract' : 'add';
+        await updateAccountBalance(selectedAccountId, settleAmount, operation);
+      }
+      
       setLoading(false);
 
       Alert.alert(
@@ -256,6 +282,47 @@ export default function SettleUpScreen() {
               />
             </View>
           </Animated.View>
+
+          {/* Account Selector */}
+          <Animated.View
+            entering={FadeInDown.delay(400)}
+            style={styles.section}
+          >
+            <Text style={styles.label}>Account</Text>
+            <TouchableOpacity
+              style={styles.selector}
+              onPress={() => setShowAccountPicker(true)}
+            >
+              <View style={styles.userInfo}>
+                {selectedAccount ? (
+                  <>
+                    <View style={[styles.accountIconWrap, { backgroundColor: (selectedAccount.color || Colors.primary.main) + "20" }]}>
+                      <MaterialCommunityIcons 
+                        name={getValidAccountIcon(selectedAccount.icon) as any} 
+                        size={18} 
+                        color={selectedAccount.color || Colors.primary.main} 
+                      />
+                    </View>
+                    <Text style={styles.selectorText}>
+                      {selectedAccount.name}
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.avatarPlaceholder} />
+                    <Text style={styles.selectorPlaceholder}>
+                      Select account...
+                    </Text>
+                  </>
+                )}
+              </View>
+              <Ionicons
+                name="chevron-down"
+                size={20}
+                color={Colors.text.muted}
+              />
+            </TouchableOpacity>
+          </Animated.View>
         </ScrollView>
 
         {/* Action Button */}
@@ -328,6 +395,49 @@ export default function SettleUpScreen() {
                     </View>
                   </View>
                   {selectedFriendId === friend.uid && (
+                    <Ionicons
+                      name="checkmark"
+                      size={24}
+                      color={Colors.primary.main}
+                    />
+                  )}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </Animated.View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Account Picker Modal */}
+      <Modal visible={showAccountPicker} transparent animationType="fade">
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setShowAccountPicker(false)}
+        >
+          <Animated.View entering={FadeInDown} style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Select Account</Text>
+            <ScrollView style={styles.friendsList}>
+              {accounts.map((account) => (
+                <TouchableOpacity
+                  key={account.id}
+                  style={[
+                    styles.friendItem,
+                    selectedAccountId === account.id &&
+                      styles.friendItemSelected,
+                  ]}
+                  onPress={() => {
+                    setSelectedAccountId(account.id);
+                    setShowAccountPicker(false);
+                  }}
+                >
+                  <View style={styles.friendConfig}>
+                    <View style={[styles.accountIconWrap, { backgroundColor: (account.color || Colors.primary.main) + "20" }]}>
+                      <MaterialCommunityIcons name={getValidAccountIcon(account.icon) as any} size={20} color={account.color || Colors.primary.main} />
+                    </View>
+                    <Text style={styles.friendName}>{account.name}</Text>
+                  </View>
+                  {selectedAccountId === account.id && (
                     <Ionicons
                       name="checkmark"
                       size={24}
@@ -516,5 +626,12 @@ const styles = StyleSheet.create({
   friendBalance: {
     ...Typography.bodySmall,
     marginTop: 2,
+  },
+  accountIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

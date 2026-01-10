@@ -39,20 +39,47 @@ interface AccountState {
     subscribeToAccounts: (userId: string) => () => void;
 }
 
-// Account type icons mapping
+// Account type icons mapping - use Ionicons names
 export const ACCOUNT_ICONS: Record<Account['type'], string> = {
-    upi: '⚡',
-    cash: '💵',
-    bank: '🏛️',
-    custom: '💳',
+    upi: 'scan',
+    cash: 'cash',
+    bank: 'business',
+    custom: 'card',
 };
 
 // Default accounts to create for new users
 export const DEFAULT_ACCOUNTS = [
-    { name: 'Cash', type: 'cash' as const, icon: '💵', color: '#4ADE80', balance: 0 },
-    { name: 'UPI', type: 'upi' as const, icon: '⚡', color: '#8B5CF6', balance: 0 },
-    { name: 'Bank Account', type: 'bank' as const, icon: '🏛️', color: '#3B82F6', balance: 0 },
+    { name: 'Cash', type: 'cash' as const, icon: 'cash', color: '#4ADE80', balance: 0 },
+    { name: 'UPI', type: 'upi' as const, icon: 'cellphone-wireless', color: '#8B5CF6', balance: 0 },
+    { name: 'Bank Account', type: 'bank' as const, icon: 'bank', color: '#3B82F6', balance: 0 },
 ];
+
+// Icon migration map for old emoji icons to new MaterialCommunityIcons names
+const ICON_MIGRATION_MAP: Record<string, string> = {
+    '💵': 'cash',
+    '📱': 'cellphone-wireless',
+    '🏦': 'bank',
+    '💳': 'wallet',
+    'scan': 'cellphone-wireless', // Old Ionicons name
+    'business': 'bank', // Old Ionicons name
+    'card': 'wallet', // Old Ionicons name
+};
+
+// Helper to get valid MaterialCommunityIcons name from stored icon
+export const getValidAccountIcon = (icon: string | undefined): string => {
+    if (!icon) return 'wallet';
+    // Check if it needs migration
+    if (ICON_MIGRATION_MAP[icon]) {
+        return ICON_MIGRATION_MAP[icon];
+    }
+    // If it's already a valid icon name, return it
+    const validIcons = ['cash', 'cellphone-wireless', 'bank', 'wallet', 'credit-card', 'cash-multiple'];
+    if (validIcons.includes(icon)) {
+        return icon;
+    }
+    // Default fallback
+    return 'wallet';
+};
 
 export const useAccountStore = create<AccountState>((set, get) => ({
     accounts: [],
@@ -151,11 +178,16 @@ export const useAccountStore = create<AccountState>((set, get) => ({
         );
 
         return onSnapshot(q, (snapshot) => {
-            const accounts: Account[] = snapshot.docs.map((doc) => ({
-                id: doc.id,
-                ...doc.data(),
-                createdAt: new Date(doc.data().createdAt),
-            })) as Account[];
+            const accounts: Account[] = snapshot.docs.map((doc) => {
+                const data = doc.data();
+                return {
+                    id: doc.id,
+                    ...data,
+                    // Migrate old emoji icons to valid MaterialCommunityIcons names
+                    icon: getValidAccountIcon(data.icon),
+                    createdAt: new Date(data.createdAt),
+                } as Account;
+            });
 
             set({ accounts });
         });

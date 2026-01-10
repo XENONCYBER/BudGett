@@ -1,3 +1,5 @@
+import { MonthPicker } from "@/components/activity/MonthPicker";
+import { TransactionCard } from "@/components/transaction/TransactionCard";
 import { Card } from "@/components/ui/GlassCard";
 import {
   Categories,
@@ -7,6 +9,7 @@ import {
   Spacing,
   Typography,
 } from "@/constants/theme";
+import { useCategoryStore } from "@/store/category-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
 import { Ionicons } from "@expo/vector-icons";
@@ -63,9 +66,11 @@ export default function ActivityScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedMonth, setSelectedMonth] = useState(new Date());
 
   const { transactions, settlements } = useTransactionStore();
   const { formatCurrency } = useSettingsStore();
+  const { customCategories } = useCategoryStore();
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -182,51 +187,84 @@ export default function ActivityScreen() {
     );
   }, [transactions, settlements, filters, searchQuery]);
 
-  // Group by date
-  const groupedActivity = useMemo(() => {
-    const groups: Record<string, typeof filteredActivity> = {};
+  // Filter by selected month (for month picker mode)
+  const monthFilteredActivity = useMemo(() => {
+    return filteredActivity.filter((item) => {
+      const itemDate = new Date(item.date);
+      return (
+        itemDate.getMonth() === selectedMonth.getMonth() &&
+        itemDate.getFullYear() === selectedMonth.getFullYear()
+      );
+    });
+  }, [filteredActivity, selectedMonth]);
 
-    filteredActivity.forEach((item) => {
+  // Monthly stats for the picker
+  const monthlyStats = useMemo(() => {
+    const expense = monthFilteredActivity
+      .filter((i) => i.activityType === "transaction" && i.isExpense)
+      .reduce((sum, i) => sum + Math.abs(i.amount), 0);
+
+    const income = monthFilteredActivity
+      .filter((i) => i.activityType === "transaction" && !i.isExpense)
+      .reduce((sum, i) => sum + i.amount, 0);
+
+    return { income, expense };
+  }, [monthFilteredActivity]);
+
+  // Group by date with better formatting
+  const groupedActivity = useMemo(() => {
+    const groups: Record<
+      string,
+      { items: typeof monthFilteredActivity; dateObj: Date }
+    > = {};
+
+    monthFilteredActivity.forEach((item) => {
       const date = new Date(item.date);
       const today = new Date();
       const yesterday = new Date(today);
       yesterday.setDate(yesterday.getDate() - 1);
 
-      let dateKey: string;
+      // Create a consistent date key for grouping
+      const dateStr = date.toDateString();
+
+      // Format display label
+      let displayLabel: string;
       if (date.toDateString() === today.toDateString()) {
-        dateKey = "Today";
+        displayLabel = "Today";
       } else if (date.toDateString() === yesterday.toDateString()) {
-        dateKey = "Yesterday";
+        displayLabel = "Yesterday";
       } else {
-        dateKey = date.toLocaleDateString("en-IN", {
+        // Format: "Wednesday, January 7"
+        displayLabel = date.toLocaleDateString("en-US", {
+          weekday: "long",
+          month: "long",
           day: "numeric",
-          month: "short",
           year:
             date.getFullYear() !== today.getFullYear() ? "numeric" : undefined,
         });
       }
 
-      if (!groups[dateKey]) {
-        groups[dateKey] = [];
+      if (!groups[displayLabel]) {
+        groups[displayLabel] = { items: [], dateObj: date };
       }
-      groups[dateKey].push(item);
+      groups[displayLabel].items.push(item);
     });
 
     return groups;
-  }, [filteredActivity]);
+  }, [monthFilteredActivity]);
 
   // Calculate stats
   const stats = useMemo(() => {
-    const totalExpense = filteredActivity
+    const totalExpense = monthFilteredActivity
       .filter((i) => i.activityType === "transaction" && i.isExpense)
       .reduce((sum, i) => sum + Math.abs(i.amount), 0);
 
-    const totalIncome = filteredActivity
+    const totalIncome = monthFilteredActivity
       .filter((i) => i.activityType === "transaction" && !i.isExpense)
       .reduce((sum, i) => sum + i.amount, 0);
 
-    return { totalExpense, totalIncome, count: filteredActivity.length };
-  }, [filteredActivity]);
+    return { totalExpense, totalIncome, count: monthFilteredActivity.length };
+  }, [monthFilteredActivity]);
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -306,7 +344,7 @@ export default function ActivityScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <Animated.View entering={FadeInDown.delay(100)} style={styles.header}>
-        <Text style={styles.title}>Activity</Text>
+        <Text style={styles.title}>Transactions</Text>
         <TouchableOpacity style={styles.exportBtn} onPress={exportToCSV}>
           <Ionicons
             name="download-outline"
@@ -389,7 +427,7 @@ export default function ActivityScreen() {
             )
           )}
 
-          <View style={styles.filterDivider} />
+          <View style={styles.filterDivider} pointerEvents="none" />
 
           {(["today", "week", "month", "year"] as TimePeriod[]).map(
             (period) => (
@@ -447,6 +485,15 @@ export default function ActivityScreen() {
         </Animated.View>
       )}
 
+      {/* Month Picker with Summary */}
+      <MonthPicker
+        selectedMonth={selectedMonth}
+        onMonthChange={setSelectedMonth}
+        monthlyStats={monthlyStats}
+        formatCurrency={formatCurrency}
+        transactionDates={filteredActivity.map((item) => new Date(item.date))}
+      />
+
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -465,7 +512,7 @@ export default function ActivityScreen() {
               size={48}
               color={Colors.text.muted}
             />
-            <Text style={styles.emptyText}>No activity found</Text>
+            <Text style={styles.emptyText}>No activity this month</Text>
             <Text style={styles.emptySubtext}>
               {activeFiltersCount > 0 || searchQuery
                 ? "Try adjusting your filters"
@@ -481,19 +528,25 @@ export default function ActivityScreen() {
             )}
           </Card>
         ) : (
-          Object.entries(groupedActivity).map(([date, items], groupIndex) => (
+          Object.entries(groupedActivity).map(([date, group], groupIndex) => (
             <Animated.View
               key={date}
-              entering={FadeInDown.delay(300 + groupIndex * 50)}
+              entering={FadeInDown.delay(100 + groupIndex * 30)}
               style={styles.dateGroup}
             >
               <View style={styles.dateHeader}>
                 <Text style={styles.dateLabel}>{date}</Text>
                 <Text style={styles.dateSummary}>
-                  {items.length} item{items.length !== 1 ? "s" : ""}
+                  {formatCurrency(
+                    group.items
+                      .filter(
+                        (i) => i.activityType === "transaction" && i.isExpense
+                      )
+                      .reduce((sum, i) => sum + Math.abs(i.amount), 0)
+                  )}
                 </Text>
               </View>
-              {items.map((item) =>
+              {group.items.map((item) =>
                 item.activityType === "transaction" ? (
                   <TouchableOpacity
                     key={item.id}
@@ -505,7 +558,13 @@ export default function ActivityScreen() {
                     }
                   >
                     <TransactionCard
-                      item={item}
+                      title={item.title || "Untitled"}
+                      amount={item.amount}
+                      category={item.category}
+                      date={item.date}
+                      isExpense={item.isExpense}
+                      note={item.note}
+                      participants={item.participants || []}
                       formatCurrency={formatCurrency}
                     />
                   </TouchableOpacity>
@@ -640,7 +699,15 @@ function FilterModal({
                   ]}
                   onPress={() => toggleCategory(key as CategoryKey)}
                 >
-                  <Text style={styles.categoryIcon}>{cat.icon}</Text>
+                  <Ionicons
+                    name={cat.ionIcon as any}
+                    size={16}
+                    color={
+                      localFilters.categories.includes(key as CategoryKey)
+                        ? cat.color
+                        : Colors.text.secondary
+                    }
+                  />
                   <Text
                     style={[
                       styles.categoryLabel,
@@ -709,56 +776,6 @@ function FilterModal({
         </View>
       </View>
     </Modal>
-  );
-}
-
-function TransactionCard({
-  item,
-  formatCurrency,
-}: {
-  item: any;
-  formatCurrency: (n: number) => string;
-}) {
-  const category =
-    Categories[item.category as keyof typeof Categories] || Categories.other;
-  const isExpense = item.isExpense;
-
-  return (
-    <Card variant="filled" style={styles.card}>
-      <View style={styles.cardRow}>
-        <View
-          style={[
-            styles.iconContainer,
-            { backgroundColor: category.color + "20" },
-          ]}
-        >
-          <Text style={styles.iconEmoji}>{category.icon}</Text>
-        </View>
-        <View style={styles.cardInfo}>
-          <Text style={styles.cardTitle} numberOfLines={1}>
-            {item.title}
-          </Text>
-          <Text style={styles.cardSub}>{category.label}</Text>
-        </View>
-        <View style={styles.cardAmountContainer}>
-          <Text
-            style={[
-              styles.cardAmount,
-              { color: isExpense ? Colors.expense : Colors.income },
-            ]}
-          >
-            {isExpense ? "-" : "+"}
-            {formatCurrency(Math.abs(item.amount))}
-          </Text>
-          <Text style={styles.cardTime}>
-            {new Date(item.date).toLocaleTimeString("en-IN", {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-          </Text>
-        </View>
-      </View>
-    </Card>
   );
 }
 
@@ -946,16 +963,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.md,
+    paddingVertical: Spacing.xs,
   },
   dateLabel: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
-    fontWeight: "600",
+    ...Typography.titleMedium,
+    color: Colors.text.primary,
+    fontWeight: "700",
   },
   dateSummary: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
+    ...Typography.titleSmall,
+    color: Colors.expense,
+    fontWeight: "700",
   },
   card: {
     marginBottom: Spacing.sm,

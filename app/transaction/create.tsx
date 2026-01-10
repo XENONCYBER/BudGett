@@ -12,14 +12,15 @@ import {
   Spacing,
   Typography,
 } from "@/constants/theme";
-import { useAccountStore } from "@/store/account-store";
+import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
 import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useSettingsStore } from "@/store/settings-store";
+import { useSharedTransactionStore } from "@/store/shared-transaction-store";
 import { Participant, useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
@@ -34,7 +35,11 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  SlideInRight,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Local Type Definition if not exported
@@ -66,10 +71,14 @@ export default function CreateTransactionScreen() {
   const [selectedContacts, setSelectedContacts] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
 
-  // Split Logic
-  const [splitType, setSplitType] = useState<SplitMode>("equal");
+  // Split Logic - default to "exact" (custom) for more intuitive control
+  const [splitType, setSplitType] = useState<SplitMode>("exact");
   const [splitAmounts, setSplitAmounts] = useState<Record<string, number>>({});
   const [showSplitModal, setShowSplitModal] = useState(false);
+
+  // Search state for people
+  const [peopleSearch, setPeopleSearch] = useState("");
+  const [showPeopleSearch, setShowPeopleSearch] = useState(false);
 
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(false);
@@ -93,6 +102,38 @@ export default function CreateTransactionScreen() {
   // Calculate equal split (total / number of people including self)
   const totalPeople = selectedFriends.length + selectedContacts.length + 1;
   const equalSplit = totalAmount / totalPeople;
+
+  // Calculate custom split totals
+  const othersTotal = useMemo(() => {
+    if (splitType === "equal") {
+      return (selectedFriends.length + selectedContacts.length) * equalSplit;
+    }
+    return Object.values(splitAmounts).reduce(
+      (sum, amt) => sum + (amt || 0),
+      0
+    );
+  }, [
+    splitType,
+    splitAmounts,
+    selectedFriends.length,
+    selectedContacts.length,
+    equalSplit,
+  ]);
+
+  const yourShare = Math.max(0, totalAmount - othersTotal);
+
+  // Filter people based on search
+  const filteredFriends = useMemo(() => {
+    if (!peopleSearch.trim()) return friends;
+    const search = peopleSearch.toLowerCase();
+    return friends.filter((f) => f.displayName.toLowerCase().includes(search));
+  }, [friends, peopleSearch]);
+
+  const filteredContacts = useMemo(() => {
+    if (!peopleSearch.trim()) return contacts;
+    const search = peopleSearch.toLowerCase();
+    return contacts.filter((c) => c.name.toLowerCase().includes(search));
+  }, [contacts, peopleSearch]);
 
   // Generate suggestions based on past transactions
   const suggestions = useMemo<TransactionSuggestion[]>(() => {
@@ -187,32 +228,108 @@ export default function CreateTransactionScreen() {
     try {
       let participants: Participant[] = [];
 
-      // Calculate participants logic for friends
-      if (transactionType === "expense" && selectedFriends.length > 0) {
-        // We include friends in the participants list if they owe money
-        participants = selectedFriends.map((uid) => {
-          const friend = friends.find((f) => f.uid === uid);
-          let myAmount = 0;
+      // Calculate participants logic for friends AND contacts
+      if (transactionType === "expense") {
+        // Add friends to participants
+        if (selectedFriends.length > 0) {
+          const friendParticipants = selectedFriends.map((uid) => {
+            const friend = friends.find((f) => f.uid === uid);
+            let myAmount = 0;
 
-          if (splitType === "equal") {
-            // Equal split: Total / (all people including self)
-            myAmount = equalSplit;
-          } else {
-            // Custom split
-            myAmount = splitAmounts[uid] || 0;
-          }
+            if (splitType === "equal") {
+              myAmount = equalSplit;
+            } else {
+              myAmount = splitAmounts[uid] || 0;
+            }
 
-          return {
-            uid,
-            displayName: friend?.displayName || "Unknown",
-            username: friend?.username || "unknown",
-            amount: myAmount,
-            status: "active" as const,
-          };
-        });
+            return {
+              uid,
+              displayName: friend?.displayName || "Unknown",
+              username: friend?.username || "unknown",
+              amount: myAmount,
+              status: "active" as const,
+            };
+          });
+          participants = [...participants, ...friendParticipants];
+        }
+
+        // Also add contacts to participants for display purposes
+        if (selectedContacts.length > 0) {
+          const contactParticipants = selectedContacts.map((contactId) => {
+            const contact = contacts.find((c) => c.id === contactId);
+            let myAmount = 0;
+
+            if (splitType === "equal") {
+              myAmount = equalSplit;
+            } else {
+              myAmount = splitAmounts[contactId] || 0;
+            }
+
+            return {
+              uid: contactId, // Use contact id as uid
+              displayName: contact?.name || "Unknown",
+              username: "", // Contacts don't have usernames
+              amount: myAmount,
+              status: "active" as const,
+            };
+          });
+          participants = [...participants, ...contactParticipants];
+        }
       }
 
-      // Handle contacts - create contact transactions for each selected contact
+      // First create the main transaction to get its ID
+      const transactionId = await addTransaction({
+        title: title.trim(),
+        amount: transactionType === "expense" ? -totalAmount : totalAmount,
+        category,
+        date: new Date(),
+        createdBy: user?.uid || "unknown",
+        createdByName: profile?.displayName || "You",
+        participants,
+        // @ts-ignore
+        accountId: activeAccountId,
+        type: transactionType,
+        note: note.trim() || null,
+      });
+
+      // Update friend balances and create shared transactions for sync
+      if (transactionType === "expense" && selectedFriends.length > 0) {
+        const { updateFriendBalance } = useFriendsStore.getState();
+        const { createSharedTransaction } = useSharedTransactionStore.getState();
+        
+        for (const uid of selectedFriends) {
+          const friend = friends.find((f) => f.uid === uid);
+          if (friend) {
+            let friendAmount = 0;
+            if (splitType === "equal") {
+              friendAmount = equalSplit;
+            } else {
+              friendAmount = splitAmounts[uid] || 0;
+            }
+            // They owe you their share, so add to positive balance
+            const newBalance = (friend.balance || 0) + friendAmount;
+            await updateFriendBalance(uid, newBalance);
+            
+            // Create shared transaction for bidirectional sync
+            // This also sends notification to the friend
+            await createSharedTransaction({
+              title: title.trim(),
+              amount: totalAmount,
+              category,
+              note: note.trim() || undefined,
+              creatorUid: user?.uid || "unknown",
+              creatorName: profile?.displayName || "You",
+              creatorAmount: splitType === "equal" ? equalSplit : (splitAmounts[user?.uid || ""] || 0),
+              participantUid: uid,
+              participantName: friend.displayName,
+              participantAmount: friendAmount,
+              linkedTransactionId: transactionId,
+            });
+          }
+        }
+      }
+
+      // Handle contacts - create contact transactions linked to main transaction
       if (transactionType === "expense" && selectedContacts.length > 0) {
         const { addTransaction: addContactTransaction } =
           useContactsStore.getState();
@@ -229,29 +346,17 @@ export default function CreateTransactionScreen() {
             }
 
             // "gave" because you paid and they owe you their share
+            // Link to main transaction so deleting main tx also deletes this
             await addContactTransaction(contactId, {
               type: "gave",
               amount: contactAmount,
               description: title.trim(),
               note: note.trim() || undefined,
+              linkedTransactionId: transactionId,
             });
           }
         }
       }
-
-      await addTransaction({
-        title: title.trim(),
-        amount: transactionType === "expense" ? -totalAmount : totalAmount,
-        category,
-        date: new Date(),
-        createdBy: user?.uid || "unknown",
-        createdByName: profile?.displayName || "You",
-        participants,
-        // @ts-ignore
-        accountId: activeAccountId,
-        type: transactionType,
-        note: note.trim() || null,
-      });
 
       setLoading(false);
       router.back();
@@ -382,7 +487,10 @@ export default function CreateTransactionScreen() {
           </Animated.View>
 
           {/* Title Input */}
-          <Animated.View entering={FadeInDown.delay(200)} style={styles.field}>
+          <Animated.View
+            entering={FadeInDown.delay(200)}
+            style={styles.titleField}
+          >
             <Text style={styles.fieldLabel}>Title</Text>
             <View style={styles.inputContainer}>
               <Ionicons
@@ -488,9 +596,21 @@ export default function CreateTransactionScreen() {
               onPress={() => setShowAccountPicker(true)}
             >
               <View style={styles.selectorContent}>
-                <Text style={styles.selectorIcon}>
-                  {activeAccount?.icon || "💳"}
-                </Text>
+                <View
+                  style={[
+                    styles.accountIconWrap,
+                    {
+                      backgroundColor:
+                        (activeAccount?.color || Colors.primary.main) + "20",
+                    },
+                  ]}
+                >
+                  <MaterialCommunityIcons
+                    name={getValidAccountIcon(activeAccount?.icon) as any}
+                    size={18}
+                    color={activeAccount?.color || Colors.primary.main}
+                  />
+                </View>
                 <Text style={styles.selectorText}>
                   {activeAccount?.name || "Select Account"}
                 </Text>
@@ -511,7 +631,18 @@ export default function CreateTransactionScreen() {
               onPress={() => setShowCategoryPicker(true)}
             >
               <View style={styles.selectorContent}>
-                <Text style={styles.selectorIcon}>{selectedCategory.icon}</Text>
+                <View
+                  style={[
+                    styles.selectorIconBox,
+                    { backgroundColor: selectedCategory.color + "20" },
+                  ]}
+                >
+                  <Ionicons
+                    name={selectedCategory.ionIcon as any}
+                    size={18}
+                    color={selectedCategory.color}
+                  />
+                </View>
                 <Text style={styles.selectorText}>
                   {selectedCategory.label}
                 </Text>
@@ -548,57 +679,130 @@ export default function CreateTransactionScreen() {
             >
               <View style={styles.splitHeader}>
                 <Text style={styles.fieldLabel}>Split with</Text>
-                {(selectedFriends.length > 0 ||
-                  selectedContacts.length > 0) && (
-                  <TouchableOpacity
-                    onPress={() => setShowSplitModal(true)}
-                    style={styles.splitOptionsBtn}
+                <TouchableOpacity
+                  onPress={() => {
+                    if (showPeopleSearch) {
+                      setPeopleSearch("");
+                    }
+                    setShowPeopleSearch(!showPeopleSearch);
+                  }}
+                  style={[
+                    styles.splitSearchBtn,
+                    showPeopleSearch && styles.splitSearchBtnActive,
+                  ]}
+                >
+                  <Ionicons
+                    name={showPeopleSearch ? "close" : "search"}
+                    size={16}
+                    color={showPeopleSearch ? "#FFF" : Colors.text.muted}
+                  />
+                  <Text
+                    style={[
+                      styles.splitSearchBtnText,
+                      showPeopleSearch && styles.splitSearchBtnTextActive,
+                    ]}
                   >
-                    <Text style={styles.splitOptionsText}>
-                      {splitType === "equal" ? "Equally" : "Unequally"}
-                    </Text>
-                    <Ionicons
-                      name="options-outline"
-                      size={16}
-                      color={Colors.primary.main}
-                    />
-                  </TouchableOpacity>
-                )}
+                    {showPeopleSearch ? "Close" : "Search"}
+                  </Text>
+                </TouchableOpacity>
               </View>
 
+              {/* Search Input */}
+              {showPeopleSearch && (
+                <Animated.View
+                  entering={FadeIn}
+                  style={styles.peopleSearchContainer}
+                >
+                  <Ionicons name="search" size={18} color={Colors.text.muted} />
+                  <TextInput
+                    style={styles.peopleSearchInput}
+                    placeholder="Search friends & contacts..."
+                    placeholderTextColor={Colors.text.muted}
+                    value={peopleSearch}
+                    onChangeText={setPeopleSearch}
+                    autoFocus
+                  />
+                  {peopleSearch.length > 0 && (
+                    <TouchableOpacity onPress={() => setPeopleSearch("")}>
+                      <Ionicons
+                        name="close-circle"
+                        size={18}
+                        color={Colors.text.muted}
+                      />
+                    </TouchableOpacity>
+                  )}
+                </Animated.View>
+              )}
+
+              {/* Selected People Info */}
+              {(selectedFriends.length > 0 || selectedContacts.length > 0) && (
+                <View style={styles.selectedPeopleRow}>
+                  <View style={styles.selectedCountBadge}>
+                    <Ionicons
+                      name="people"
+                      size={14}
+                      color={Colors.primary.main}
+                    />
+                    <Text style={styles.selectedPeopleCount}>
+                      {selectedFriends.length + selectedContacts.length}{" "}
+                      selected
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setSelectedFriends([]);
+                      setSelectedContacts([]);
+                    }}
+                    style={styles.clearAllBtn}
+                  >
+                    <Ionicons
+                      name="trash-outline"
+                      size={14}
+                      color={Colors.error}
+                    />
+                    <Text style={styles.clearAllText}>Clear</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
               {/* Friends Section */}
-              {friends.length > 0 && (
+              {filteredFriends.length > 0 && (
                 <View style={styles.splitSection}>
                   <Text style={styles.splitSectionLabel}>Friends</Text>
                   <View style={styles.friendsGrid}>
-                    {friends.map((friend) => {
+                    {filteredFriends.map((friend) => {
                       const isSelected = selectedFriends.includes(friend.uid);
                       return (
-                        <TouchableOpacity
+                        <Animated.View
                           key={friend.uid}
-                          onPress={() => toggleFriend(friend.uid)}
-                          style={[
-                            styles.friendChip,
-                            isSelected && styles.friendChipSelected,
-                          ]}
+                          entering={SlideInRight.delay(50)}
                         >
-                          <Avatar name={friend.displayName} size="xs" />
-                          <Text
+                          <TouchableOpacity
+                            onPress={() => toggleFriend(friend.uid)}
                             style={[
-                              styles.friendName,
-                              isSelected && styles.friendNameSelected,
+                              styles.friendChip,
+                              isSelected && styles.friendChipSelected,
                             ]}
                           >
-                            {friend.displayName.split(" ")[0]}
-                          </Text>
-                          {isSelected && (
-                            <Ionicons
-                              name="checkmark-circle"
-                              size={16}
-                              color="#FFFFFF"
-                            />
-                          )}
-                        </TouchableOpacity>
+                            <Avatar name={friend.displayName} size="xs" />
+                            <Text
+                              style={[
+                                styles.friendName,
+                                isSelected && styles.friendNameSelected,
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {friend.displayName.split(" ")[0]}
+                            </Text>
+                            {isSelected && (
+                              <Ionicons
+                                name="checkmark-circle"
+                                size={16}
+                                color="#FFFFFF"
+                              />
+                            )}
+                          </TouchableOpacity>
+                        </Animated.View>
                       );
                     })}
                   </View>
@@ -606,43 +810,64 @@ export default function CreateTransactionScreen() {
               )}
 
               {/* Contacts Section */}
-              {contacts.length > 0 && (
+              {filteredContacts.length > 0 && (
                 <View style={styles.splitSection}>
                   <Text style={styles.splitSectionLabel}>Contacts</Text>
                   <View style={styles.friendsGrid}>
-                    {contacts.map((contact) => {
+                    {filteredContacts.map((contact) => {
                       const isSelected = selectedContacts.includes(contact.id);
                       return (
-                        <TouchableOpacity
+                        <Animated.View
                           key={contact.id}
-                          onPress={() => toggleContact(contact.id)}
-                          style={[
-                            styles.friendChip,
-                            isSelected && styles.contactChipSelected,
-                          ]}
+                          entering={SlideInRight.delay(50)}
                         >
-                          <Avatar name={contact.name} size="xs" />
-                          <Text
+                          <TouchableOpacity
+                            onPress={() => toggleContact(contact.id)}
                             style={[
-                              styles.friendName,
-                              isSelected && styles.friendNameSelected,
+                              styles.friendChip,
+                              isSelected && styles.contactChipSelected,
                             ]}
                           >
-                            {contact.name.split(" ")[0]}
-                          </Text>
-                          {isSelected && (
-                            <Ionicons
-                              name="checkmark-circle"
-                              size={16}
-                              color="#FFFFFF"
-                            />
-                          )}
-                        </TouchableOpacity>
+                            <Avatar name={contact.name} size="xs" />
+                            <Text
+                              style={[
+                                styles.friendName,
+                                isSelected && styles.friendNameSelected,
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {contact.name.split(" ")[0]}
+                            </Text>
+                            {isSelected && (
+                              <Ionicons
+                                name="checkmark-circle"
+                                size={16}
+                                color="#FFFFFF"
+                              />
+                            )}
+                          </TouchableOpacity>
+                        </Animated.View>
                       );
                     })}
                   </View>
                 </View>
               )}
+
+              {/* No results */}
+              {peopleSearch &&
+                filteredFriends.length === 0 &&
+                filteredContacts.length === 0 && (
+                  <View style={styles.noResults}>
+                    <Ionicons
+                      name="search"
+                      size={24}
+                      color={Colors.text.muted}
+                    />
+                    <Text style={styles.noResultsText}>
+                      No matches for "{peopleSearch}"
+                    </Text>
+                  </View>
+                )}
 
               {friends.length === 0 && contacts.length === 0 && (
                 <View style={styles.emptyFriends}>
@@ -659,19 +884,106 @@ export default function CreateTransactionScreen() {
             </Animated.View>
           )}
 
-          {/* Split Summary */}
-          {(selectedFriends.length > 0 || selectedContacts.length > 0) && (
-            <Animated.View entering={FadeIn} style={styles.splitSummary}>
-              <Text style={styles.splitTitle}>
-                Split {splitType === "equal" ? "equally" : "custom"} (
-                {totalPeople} people)
-              </Text>
-              <Text style={styles.splitAmount}>
-                {symbol}
-                {equalSplit.toFixed(2)} each
-              </Text>
-            </Animated.View>
-          )}
+          {/* Split Summary - Only show for expenses */}
+          {transactionType === "expense" &&
+            (selectedFriends.length > 0 || selectedContacts.length > 0) && (
+              <Animated.View entering={FadeIn} style={styles.splitSummary}>
+                <View style={styles.splitSummaryTop}>
+                  <View style={styles.splitSummaryInfo}>
+                    <Ionicons
+                      name="wallet"
+                      size={20}
+                      color={Colors.primary.main}
+                    />
+                    <View>
+                      <Text style={styles.splitTitle}>You pay</Text>
+                      <Text style={styles.splitYourAmount}>
+                        {symbol}
+                        {yourShare.toFixed(2)}
+                      </Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setShowSplitModal(true)}
+                    style={styles.adjustBtn}
+                  >
+                    <Ionicons name="options" size={16} color="#FFFFFF" />
+                    <Text style={styles.adjustBtnText}>Adjust</Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.splitDivider} />
+
+                {/* Detailed Split Breakdown */}
+                <View style={styles.splitBreakdown}>
+                  <Text style={styles.splitBreakdownTitle}>Split Details:</Text>
+
+                  {/* Selected Friends */}
+                  {selectedFriends.map((friendId) => {
+                    const friend = friends.find((f) => f.uid === friendId);
+                    const friendAmount =
+                      splitType === "equal"
+                        ? equalSplit
+                        : splitAmounts[friendId] || 0;
+                    return (
+                      <View key={friendId} style={styles.splitPersonRow}>
+                        <View style={styles.splitPersonInfo}>
+                          <View style={styles.splitPersonAvatar}>
+                            <Text style={styles.splitPersonAvatarText}>
+                              {friend?.displayName?.charAt(0).toUpperCase() ||
+                                "?"}
+                            </Text>
+                          </View>
+                          <Text style={styles.splitPersonName}>
+                            {friend?.displayName || "Unknown"}
+                          </Text>
+                        </View>
+                        <Text style={styles.splitPersonAmount}>
+                          {symbol}
+                          {friendAmount.toFixed(2)}
+                        </Text>
+                      </View>
+                    );
+                  })}
+
+                  {/* Selected Contacts */}
+                  {selectedContacts.map((contactId) => {
+                    const contact = contacts.find((c) => c.id === contactId);
+                    const contactAmount =
+                      splitType === "equal"
+                        ? equalSplit
+                        : splitAmounts[contactId] || 0;
+                    return (
+                      <View key={contactId} style={styles.splitPersonRow}>
+                        <View style={styles.splitPersonInfo}>
+                          <View
+                            style={[
+                              styles.splitPersonAvatar,
+                              styles.splitContactAvatar,
+                            ]}
+                          >
+                            <Text style={styles.splitPersonAvatarText}>
+                              {contact?.name?.charAt(0).toUpperCase() || "?"}
+                            </Text>
+                          </View>
+                          <View>
+                            <Text style={styles.splitPersonName}>
+                              {contact?.name || "Unknown"}
+                            </Text>
+                            <Text style={styles.splitContactLabel}>
+                              Contact
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={styles.splitPersonAmount}>
+                          {symbol}
+                          {contactAmount.toFixed(2)}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              </Animated.View>
+            )}
         </ScrollView>
 
         {/* Bottom Button */}
@@ -716,7 +1028,18 @@ export default function CreateTransactionScreen() {
                     }}
                   >
                     <View style={styles.modalItemLeft}>
-                      <Text style={styles.modalItemIcon}>{cat.icon}</Text>
+                      <View
+                        style={[
+                          styles.categoryIconBox,
+                          { backgroundColor: cat.color + "20" },
+                        ]}
+                      >
+                        <Ionicons
+                          name={cat.ionIcon as any}
+                          size={20}
+                          color={cat.color}
+                        />
+                      </View>
                       <Text
                         style={[
                           styles.modalItemText,
@@ -761,7 +1084,18 @@ export default function CreateTransactionScreen() {
                   }}
                 >
                   <View style={styles.modalItemLeft}>
-                    <Text style={styles.modalItemIcon}>{account.icon}</Text>
+                    <View
+                      style={[
+                        styles.modalItemIconWrap,
+                        { backgroundColor: account.color + "20" },
+                      ]}
+                    >
+                      <MaterialCommunityIcons
+                        name={getValidAccountIcon(account.icon) as any}
+                        size={20}
+                        color={account.color}
+                      />
+                    </View>
                     <View>
                       <Text
                         style={[
@@ -881,6 +1215,10 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
     zIndex: 1,
   },
+  titleField: {
+    marginBottom: Spacing.lg,
+    zIndex: 100,
+  },
   fieldLabel: {
     ...Typography.labelMedium,
     color: Colors.text.secondary,
@@ -930,9 +1268,32 @@ const styles = StyleSheet.create({
   selectorIcon: {
     fontSize: 20,
   },
+  accountIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: Shape.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  selectorIconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: Shape.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   selectorText: {
     ...Typography.bodyMedium,
     color: Colors.text.primary,
+  },
+  // Modal item styles
+  modalItemIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: Shape.lg,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: Spacing.md,
   },
   // Friends
   splitHeader: {
@@ -940,6 +1301,22 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: Spacing.sm,
+  },
+  splitHeaderActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  splitActionBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.container,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  splitActionBtnActive: {
+    backgroundColor: Colors.primary.main,
   },
   splitSection: {
     marginBottom: Spacing.md,
@@ -956,13 +1333,110 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     backgroundColor: Colors.primary.container,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: Shape.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Shape.md,
   },
   splitOptionsText: {
     ...Typography.labelSmall,
     color: Colors.primary.main,
+    fontWeight: "600",
+  },
+  // Split Search Button
+  splitSearchBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: Colors.surface.container,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Shape.md,
+    borderWidth: 1,
+    borderColor: Colors.outline,
+  },
+  splitSearchBtnActive: {
+    backgroundColor: Colors.primary.main,
+    borderColor: Colors.primary.main,
+  },
+  splitSearchBtnText: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+  },
+  splitSearchBtnTextActive: {
+    color: "#FFFFFF",
+  },
+  // Selected People Row
+  selectedPeopleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: Spacing.md,
+    paddingVertical: Spacing.xs,
+  },
+  selectedCountBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    backgroundColor: Colors.primary.container,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Shape.full,
+  },
+  clearAllBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
+  // People Search
+  peopleSearchContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.lg,
+    paddingHorizontal: Spacing.md,
+    marginBottom: Spacing.md,
+    gap: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Colors.outline,
+  },
+  peopleSearchInput: {
+    flex: 1,
+    ...Typography.bodyMedium,
+    color: Colors.text.primary,
+    paddingVertical: Spacing.md,
+  },
+  // Selected People Summary
+  selectedPeopleSummary: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.primary.container,
+    borderRadius: Shape.md,
+    marginBottom: Spacing.md,
+  },
+  selectedPeopleCount: {
+    ...Typography.labelMedium,
+    color: Colors.primary.main,
+    fontWeight: "600",
+  },
+  clearAllText: {
+    ...Typography.labelSmall,
+    color: Colors.error,
+  },
+  // No Results
+  noResults: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: Spacing.xl,
+    gap: Spacing.sm,
+  },
+  noResultsText: {
+    ...Typography.bodyMedium,
+    color: Colors.text.muted,
   },
   emptyFriends: {
     flexDirection: "row",
@@ -988,6 +1462,7 @@ const styles = StyleSheet.create({
     borderRadius: Shape.full,
     backgroundColor: Colors.surface.container,
     gap: Spacing.sm,
+    maxWidth: 150,
   },
   friendChipSelected: {
     backgroundColor: Colors.primary.main,
@@ -998,27 +1473,131 @@ const styles = StyleSheet.create({
   friendName: {
     ...Typography.labelMedium,
     color: Colors.text.secondary,
+    flexShrink: 1,
   },
   friendNameSelected: {
     color: "#FFFFFF",
   },
-  // Split
+  // Split Summary
   splitSummary: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
     backgroundColor: Colors.surface.container,
     borderRadius: Shape.lg,
     padding: Spacing.lg,
     marginTop: Spacing.sm,
   },
+  splitSummaryTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: Spacing.sm,
+  },
+  splitSummaryInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  splitSummaryBottom: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  adjustBtn: {
+    backgroundColor: Colors.primary.main,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    borderRadius: Shape.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    shadowColor: Colors.primary.main,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  adjustBtnText: {
+    ...Typography.labelMedium,
+    color: "#FFFFFF",
+    fontWeight: "700",
+  },
   splitTitle: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+  },
+  splitYourAmount: {
+    ...Typography.titleLarge,
+    color: Colors.primary.main,
+    fontWeight: "700",
+  },
+  splitDivider: {
+    height: 1,
+    backgroundColor: Colors.outline,
+    marginVertical: Spacing.sm,
+  },
+  // Split Breakdown
+  splitBreakdown: {
+    marginTop: Spacing.xs,
+  },
+  splitBreakdownTitle: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+    marginBottom: Spacing.sm,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  splitPersonRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.outline + "40",
+  },
+  splitPersonInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    flex: 1,
+  },
+  splitPersonAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Colors.primary.container,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  splitContactAvatar: {
+    backgroundColor: Colors.income + "30",
+  },
+  splitPersonAvatarText: {
+    ...Typography.labelMedium,
+    color: Colors.primary.main,
+    fontWeight: "600",
+  },
+  splitPersonName: {
     ...Typography.bodyMedium,
+    color: Colors.text.primary,
+    fontWeight: "500",
+  },
+  splitContactLabel: {
+    ...Typography.labelSmall,
+    color: Colors.income,
+    fontSize: 10,
+  },
+  splitPersonAmount: {
+    ...Typography.bodyMedium,
+    color: Colors.text.secondary,
+    fontWeight: "600",
+  },
+  splitAmountLabel: {
+    ...Typography.bodySmall,
     color: Colors.text.secondary,
   },
   splitAmount: {
     ...Typography.titleMedium,
     color: Colors.primary.main,
+    fontWeight: "700",
   },
   // Bottom
   bottomBar: {
@@ -1065,6 +1644,13 @@ const styles = StyleSheet.create({
   },
   modalItemIcon: {
     fontSize: 24,
+  },
+  categoryIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: Shape.md,
+    alignItems: "center",
+    justifyContent: "center",
   },
   modalItemText: {
     ...Typography.bodyLarge,

@@ -34,6 +34,7 @@ export interface ContactTransaction {
     note?: string;
     date: Date;
     settled: boolean;
+    linkedTransactionId?: string; // Link to main transaction if created via tagging
 }
 
 interface ContactsState {
@@ -49,8 +50,11 @@ interface ContactsState {
     // Transaction actions
     addTransaction: (
         contactId: string,
-        data: { type: "gave" | "received"; amount: number; description?: string; note?: string }
-    ) => Promise<void>;
+        data: { type: "gave" | "received"; amount: number; description?: string; note?: string; linkedTransactionId?: string }
+    ) => Promise<string>;
+    deleteTransaction: (transactionId: string) => Promise<void>;
+    deleteMultipleTransactions: (transactionIds: string[]) => Promise<void>;
+    deleteByLinkedTransactionId: (linkedTransactionId: string) => Promise<void>;
     markTransactionSettled: (transactionId: string, settled: boolean) => Promise<void>;
     markMultipleSettled: (transactionIds: string[], settled: boolean) => Promise<void>;
     settleUp: (contactId: string, amount?: number) => Promise<void>;
@@ -127,7 +131,7 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
         const balanceChange = data.type === "gave" ? data.amount : -data.amount;
 
         // Add transaction - store absolute amount and type separately
-        await addDoc(collection(db, "contactTransactions"), {
+        const docRef = await addDoc(collection(db, "contactTransactions"), {
             contactId,
             type: data.type,
             amount: data.amount, // always positive
@@ -136,6 +140,7 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
             userId: user.uid,
             date: new Date().toISOString(),
             settled: false,
+            ...(data.linkedTransactionId && { linkedTransactionId: data.linkedTransactionId }),
         });
 
         // Update contact balance
@@ -146,6 +151,101 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
                 balance: newBalance,
                 updatedAt: new Date().toISOString(),
             });
+        }
+
+        return docRef.id;
+    },
+
+    deleteTransaction: async (transactionId) => {
+        const { transactions, contacts } = get();
+        const tx = transactions.find((t) => t.id === transactionId);
+        
+        if (tx && !tx.settled) {
+            // Reverse the balance effect before deleting
+            const txBalanceValue = tx.type === "gave" ? tx.amount : -tx.amount;
+            const contact = contacts.find((c) => c.id === tx.contactId);
+            if (contact) {
+                const newBalance = contact.balance - txBalanceValue;
+                await updateDoc(doc(db, "contacts", tx.contactId), {
+                    balance: newBalance,
+                    updatedAt: new Date().toISOString(),
+                });
+            }
+        }
+        
+        await deleteDoc(doc(db, "contactTransactions", transactionId));
+    },
+
+    deleteMultipleTransactions: async (transactionIds) => {
+        const { transactions, contacts } = get();
+        const txsToDelete = transactions.filter((t) => transactionIds.includes(t.id));
+        
+        // Group by contactId and calculate balance adjustments for unsettled transactions
+        const balanceAdjustments: Record<string, number> = {};
+        
+        for (const tx of txsToDelete) {
+            if (!tx.settled) {
+                const txBalanceValue = tx.type === "gave" ? tx.amount : -tx.amount;
+                if (!balanceAdjustments[tx.contactId]) {
+                    balanceAdjustments[tx.contactId] = 0;
+                }
+                balanceAdjustments[tx.contactId] -= txBalanceValue;
+            }
+        }
+        
+        // Delete all transactions
+        await Promise.all(
+            transactionIds.map((id) => deleteDoc(doc(db, "contactTransactions", id)))
+        );
+        
+        // Update contact balances
+        for (const [contactId, adjustment] of Object.entries(balanceAdjustments)) {
+            const contact = contacts.find((c) => c.id === contactId);
+            if (contact) {
+                const newBalance = contact.balance + adjustment;
+                await updateDoc(doc(db, "contacts", contactId), {
+                    balance: newBalance,
+                    updatedAt: new Date().toISOString(),
+                });
+            }
+        }
+    },
+
+    deleteByLinkedTransactionId: async (linkedTransactionId) => {
+        const { transactions, contacts } = get();
+        // Find all contact transactions linked to this main transaction
+        const linkedTxs = transactions.filter((t) => t.linkedTransactionId === linkedTransactionId);
+        
+        if (linkedTxs.length === 0) return;
+        
+        // Calculate balance adjustments for unsettled linked transactions
+        const balanceAdjustments: Record<string, number> = {};
+        
+        for (const tx of linkedTxs) {
+            if (!tx.settled) {
+                const txBalanceValue = tx.type === "gave" ? tx.amount : -tx.amount;
+                if (!balanceAdjustments[tx.contactId]) {
+                    balanceAdjustments[tx.contactId] = 0;
+                }
+                balanceAdjustments[tx.contactId] -= txBalanceValue;
+            }
+        }
+        
+        // Delete all linked transactions
+        await Promise.all(
+            linkedTxs.map((tx) => deleteDoc(doc(db, "contactTransactions", tx.id)))
+        );
+        
+        // Update contact balances
+        for (const [contactId, adjustment] of Object.entries(balanceAdjustments)) {
+            const contact = contacts.find((c) => c.id === contactId);
+            if (contact) {
+                const newBalance = contact.balance + adjustment;
+                await updateDoc(doc(db, "contacts", contactId), {
+                    balance: newBalance,
+                    updatedAt: new Date().toISOString(),
+                });
+            }
         }
     },
 
@@ -284,6 +384,7 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
                 note: doc.data().note || "",
                 date: new Date(doc.data().date),
                 settled: doc.data().settled || false,
+                linkedTransactionId: doc.data().linkedTransactionId || undefined,
             }));
             set({ transactions });
         });

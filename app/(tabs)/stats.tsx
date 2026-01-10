@@ -1,12 +1,14 @@
+import { BarChart } from "@/components/charts/BarChart";
 import { PieChart, PieChartData } from "@/components/charts/PieChart";
+import { SpendingChart } from "@/components/charts/SpendingChart";
 import { Card } from "@/components/ui/GlassCard";
 import {
-  Categories,
-  CategoryKey,
-  Colors,
-  Shape,
-  Spacing,
-  Typography,
+    Categories,
+    CategoryKey,
+    Colors,
+    Shape,
+    Spacing,
+    Typography,
 } from "@/constants/theme";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
@@ -15,18 +17,18 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
-  Dimensions,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Dimensions,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeInUp,
+    FadeIn,
+    FadeInDown,
+    FadeInUp,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -34,6 +36,7 @@ const { width } = Dimensions.get("window");
 
 type TimeRange = "1W" | "1M" | "3M" | "6M" | "1Y" | "ALL";
 type ViewMode = "expenses" | "income" | "both";
+type AnalyticsTab = "overview" | "trends" | "categories" | "comparison";
 
 interface FilterState {
   categories: CategoryKey[];
@@ -53,6 +56,7 @@ export default function StatisticsScreen() {
     viewMode: "both",
     compareWithPrevious: false,
   });
+  const [activeTab, setActiveTab] = useState<AnalyticsTab>("overview");
 
   // Calculate time-filtered data
   const {
@@ -352,6 +356,48 @@ export default function StatisticsScreen() {
           </ScrollView>
         </Animated.View>
 
+        {/* Analytics Tab Selector */}
+        <Animated.View entering={FadeInDown.delay(120)}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.tabRow}
+          >
+            {(["overview", "trends", "categories", "comparison"] as AnalyticsTab[]).map((tab) => (
+              <TouchableOpacity
+                key={tab}
+                style={[
+                  styles.tabBtn,
+                  activeTab === tab && styles.tabBtnActive,
+                ]}
+                onPress={() => setActiveTab(tab)}
+              >
+                <Ionicons
+                  name={
+                    tab === "overview"
+                      ? "pie-chart"
+                      : tab === "trends"
+                      ? "trending-up"
+                      : tab === "categories"
+                      ? "bar-chart"
+                      : "git-compare"
+                  }
+                  size={16}
+                  color={activeTab === tab ? "#FFF" : Colors.text.muted}
+                />
+                <Text
+                  style={[
+                    styles.tabText,
+                    activeTab === tab && styles.tabTextActive,
+                  ]}
+                >
+                  {tab.charAt(0).toUpperCase() + tab.slice(1)}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </Animated.View>
+
         {/* Summary Cards */}
         <Animated.View
           entering={FadeInDown.delay(150)}
@@ -432,7 +478,7 @@ export default function StatisticsScreen() {
         {/* Pie Chart */}
         {pieChartData.length > 0 && (
           <Animated.View entering={FadeInDown.delay(250)}>
-            <Card variant="glass" style={styles.chartCard}>
+            <Card variant="filled" style={styles.chartCard}>
               <Text style={styles.sectionTitle}>Spending Distribution</Text>
               <View style={styles.pieContainer}>
                 <PieChart
@@ -441,6 +487,97 @@ export default function StatisticsScreen() {
                   innerRadius={width * 0.15}
                 />
               </View>
+            </Card>
+          </Animated.View>
+        )}
+
+        {/* Trends Tab - Spending Over Time */}
+        {activeTab === "trends" && dailyData.length > 0 && (
+          <Animated.View entering={FadeInDown.delay(250)}>
+            <Card variant="filled" style={styles.card}>
+              <Text style={styles.sectionTitle}>Spending Trend</Text>
+              <View style={{ marginTop: Spacing.md }}>
+                <SpendingChart
+                  data={dailyData.map((d) => d.expense)}
+                  labels={dailyData.map((d) => {
+                    const date = new Date(d.date);
+                    return date.getDate().toString();
+                  })}
+                  height={150}
+                />
+              </View>
+              <View style={styles.trendLegend}>
+                <View style={styles.trendLegendItem}>
+                  <View style={[styles.trendDot, { backgroundColor: Colors.primary.main }]} />
+                  <Text style={styles.trendLegendText}>Daily Expenses</Text>
+                </View>
+              </View>
+            </Card>
+          </Animated.View>
+        )}
+
+        {/* Categories Tab - Bar Chart Comparison */}
+        {activeTab === "categories" && categoryData.length > 0 && (
+          <Animated.View entering={FadeInDown.delay(250)}>
+            <Card variant="filled" style={styles.card}>
+              <Text style={styles.sectionTitle}>Category Comparison</Text>
+              <View style={{ marginTop: Spacing.md }}>
+                <BarChart
+                  data={categoryData.slice(0, 8).map((cat) => ({
+                    label: cat.label.length > 10 ? cat.label.slice(0, 8) + "..." : cat.label,
+                    value: cat.amount,
+                    color: cat.color,
+                  }))}
+                  height={250}
+                  horizontal
+                  formatValue={(v) => formatCurrency(v)}
+                />
+              </View>
+            </Card>
+          </Animated.View>
+        )}
+
+        {/* Comparison Tab */}
+        {activeTab === "comparison" && (
+          <Animated.View entering={FadeInDown.delay(250)}>
+            <Card variant="filled" style={styles.card}>
+              <Text style={styles.sectionTitle}>Period Comparison</Text>
+              
+              <View style={styles.comparisonGrid}>
+                <View style={styles.comparisonItem}>
+                  <Text style={styles.comparisonLabel}>Current Expenses</Text>
+                  <Text style={[styles.comparisonValue, { color: Colors.expense }]}>
+                    {formatCurrency(totalExpense)}
+                  </Text>
+                </View>
+                <View style={styles.comparisonItem}>
+                  <Text style={styles.comparisonLabel}>Previous Period</Text>
+                  <Text style={[styles.comparisonValue, { color: Colors.text.muted }]}>
+                    {formatCurrency(previousPeriodData.expense)}
+                  </Text>
+                </View>
+              </View>
+
+              {previousPeriodData.expense > 0 && (
+                <View style={styles.changeIndicator}>
+                  <Ionicons
+                    name={totalExpense > previousPeriodData.expense ? "arrow-up" : "arrow-down"}
+                    size={20}
+                    color={totalExpense > previousPeriodData.expense ? Colors.expense : Colors.income}
+                  />
+                  <Text
+                    style={[
+                      styles.changeText,
+                      { color: totalExpense > previousPeriodData.expense ? Colors.expense : Colors.income },
+                    ]}
+                  >
+                    {Math.abs(
+                      ((totalExpense - previousPeriodData.expense) / previousPeriodData.expense) * 100
+                    ).toFixed(1)}
+                    % {totalExpense > previousPeriodData.expense ? "more" : "less"} than last period
+                  </Text>
+                </View>
+              )}
             </Card>
           </Animated.View>
         )}
@@ -489,7 +626,11 @@ export default function StatisticsScreen() {
                         { backgroundColor: cat.color + "20" },
                       ]}
                     >
-                      <Text style={styles.emoji}>{cat.icon}</Text>
+                      <Ionicons
+                        name={cat.ionIcon as any}
+                        size={24}
+                        color={cat.color}
+                      />
                     </View>
 
                     <View style={styles.catInfo}>
@@ -668,7 +809,11 @@ export default function StatisticsScreen() {
                       ]}
                       onPress={() => toggleCategoryFilter(catKey)}
                     >
-                      <Text style={styles.categoryIcon}>{cat.icon}</Text>
+                      <Ionicons
+                        name={cat.ionIcon as any}
+                        size={16}
+                        color={isSelected ? cat.color : Colors.text.muted}
+                      />
                       <Text
                         style={[
                           styles.categoryLabel,
@@ -755,6 +900,93 @@ const styles = StyleSheet.create({
   },
   filterTextActive: {
     color: "#FFF",
+    fontWeight: "600",
+  },
+  tabRow: {
+    flexDirection: "row",
+    gap: Spacing.sm,
+    marginBottom: Spacing.lg,
+    paddingHorizontal: Spacing.xs,
+  },
+  tabBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    borderRadius: Shape.lg,
+    backgroundColor: Colors.surface.container,
+    borderWidth: 1,
+    borderColor: Colors.outline,
+  },
+  tabBtnActive: {
+    backgroundColor: Colors.primary.main,
+    borderColor: Colors.primary.main,
+  },
+  tabText: {
+    ...Typography.labelMedium,
+    color: Colors.text.muted,
+  },
+  tabTextActive: {
+    color: "#FFF",
+    fontWeight: "600",
+  },
+  // Trend chart styles
+  trendLegend: {
+    flexDirection: "row",
+    justifyContent: "center",
+    marginTop: Spacing.md,
+    gap: Spacing.lg,
+  },
+  trendLegendItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  trendDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  trendLegendText: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+  },
+  // Comparison tab styles
+  comparisonGrid: {
+    flexDirection: "row",
+    gap: Spacing.md,
+    marginTop: Spacing.lg,
+    marginBottom: Spacing.md,
+  },
+  comparisonItem: {
+    flex: 1,
+    backgroundColor: Colors.surface.containerHigh,
+    borderRadius: Shape.lg,
+    padding: Spacing.lg,
+    alignItems: "center",
+  },
+  comparisonLabel: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+    marginBottom: Spacing.xs,
+  },
+  comparisonValue: {
+    ...Typography.headlineMedium,
+    fontWeight: "700",
+  },
+  changeIndicator: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.xs,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.surface.containerHigh,
+    borderRadius: Shape.md,
+  },
+  changeText: {
+    ...Typography.bodyMedium,
     fontWeight: "600",
   },
   summaryRow: {

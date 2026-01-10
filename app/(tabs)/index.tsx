@@ -1,32 +1,37 @@
+import { TransactionCard } from "@/components/transaction/TransactionCard";
 import { Avatar } from "@/components/ui/Avatar";
-import { Card } from "@/components/ui/GlassCard";
 import {
-  Categories,
-  Colors,
-  Shape,
-  Spacing,
-  Typography,
+    Categories,
+    CategoryKey,
+    Colors,
+    Shape,
+    Spacing,
+    Typography,
 } from "@/constants/theme";
-import { useAccountStore } from "@/store/account-store";
+import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
+import { useCategoryStore } from "@/store/category-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useNotificationStore } from "@/store/notification-store";
+import { useQuickTransactionStore } from "@/store/quick-transaction-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
-  Dimensions,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Alert,
+    Dimensions,
+    Modal,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const { width } = Dimensions.get("window");
@@ -34,13 +39,16 @@ const { width } = Dimensions.get("window");
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
+  const [showQuickModal, setShowQuickModal] = useState(false);
 
-  const { transactions, settlements } = useTransactionStore();
+  const { transactions, settlements, addTransaction } = useTransactionStore();
   const { friends } = useFriendsStore();
   const { accounts } = useAccountStore();
   const { formatCurrency, getCurrencySymbol } = useSettingsStore();
   const { profile } = useUserStore();
   const { unreadCount } = useNotificationStore();
+  const { quickTransactions, recordUsage } = useQuickTransactionStore();
+  const { getCategoryById } = useCategoryStore();
 
   // Total account balance
   const totalAccountBalance = accounts.reduce((sum, a) => sum + a.balance, 0);
@@ -80,6 +88,41 @@ export default function DashboardScreen() {
     await new Promise((resolve) => setTimeout(resolve, 800));
     setRefreshing(false);
   }, []);
+
+  // Handle quick transaction selection
+  const handleQuickTransaction = async (
+    quickTx: (typeof quickTransactions)[0]
+  ) => {
+    try {
+      const accountId =
+        quickTx.accountId ||
+        accounts.find((a) => a.isDefault)?.id ||
+        accounts[0]?.id;
+      if (!accountId) {
+        Alert.alert("Error", "No account available");
+        return;
+      }
+
+      await addTransaction({
+        title: quickTx.title,
+        amount: quickTx.type === "expense" ? -quickTx.amount : quickTx.amount,
+        category: quickTx.category as CategoryKey,
+        date: new Date(),
+        createdBy: profile?.uid || "unknown",
+        createdByName: profile?.displayName || "You",
+        participants: [],
+        accountId,
+        type: quickTx.type,
+        note: quickTx.note || null,
+      });
+
+      recordUsage(quickTx.id);
+      setShowQuickModal(false);
+    } catch (error) {
+      console.error(error);
+      Alert.alert("Error", "Failed to add transaction");
+    }
+  };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -210,7 +253,7 @@ export default function DashboardScreen() {
             >
               <View style={styles.walletHeader}>
                 <View style={styles.walletIconGlass}>
-                  <Text style={{ fontSize: 24 }}>{acc.icon}</Text>
+                  <MaterialCommunityIcons name={getValidAccountIcon(acc.icon) as any} size={24} color="#FFF" />
                 </View>
                 <Text style={styles.walletType}>{acc.type.toUpperCase()}</Text>
               </View>
@@ -252,27 +295,27 @@ export default function DashboardScreen() {
             <View
               style={[
                 styles.quickActionIcon,
-                { backgroundColor: Colors.expense + "20" },
+                { backgroundColor: Colors.primary.main + "20" },
               ]}
             >
-              <Ionicons name="arrow-up" size={20} color={Colors.expense} />
+              <Ionicons name="add" size={20} color={Colors.primary.main} />
             </View>
-            <Text style={styles.quickActionText}>Expense</Text>
+            <Text style={styles.quickActionText}>New</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.quickAction}
-            onPress={() => router.push("/transaction/create")}
+            onPress={() => setShowQuickModal(true)}
           >
             <View
               style={[
                 styles.quickActionIcon,
-                { backgroundColor: Colors.income + "20" },
+                { backgroundColor: Colors.secondary.main + "20" },
               ]}
             >
-              <Ionicons name="arrow-down" size={20} color={Colors.income} />
+              <Ionicons name="flash" size={20} color={Colors.secondary.main} />
             </View>
-            <Text style={styles.quickActionText}>Income</Text>
+            <Text style={styles.quickActionText}>Quick</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -282,13 +325,13 @@ export default function DashboardScreen() {
             <View
               style={[
                 styles.quickActionIcon,
-                { backgroundColor: Colors.secondary.main + "20" },
+                { backgroundColor: Colors.income + "20" },
               ]}
             >
               <Ionicons
                 name="swap-horizontal"
                 size={20}
-                color={Colors.secondary.main}
+                color={Colors.income}
               />
             </View>
             <Text style={styles.quickActionText}>Settle</Text>
@@ -301,7 +344,7 @@ export default function DashboardScreen() {
             <View
               style={[
                 styles.quickActionIcon,
-                { backgroundColor: Colors.primary.main + "20" },
+                { backgroundColor: Colors.expense + "20" },
               ]}
             >
               <Ionicons
@@ -341,47 +384,16 @@ export default function DashboardScreen() {
                 })
               }
             >
-              <Card variant="filled" style={styles.transactionCard}>
-                <View
-                  style={[
-                    styles.catIcon,
-                    {
-                      backgroundColor:
-                        (
-                          Categories[t.category as keyof typeof Categories] ||
-                          Categories.other
-                        ).color + "20",
-                    },
-                  ]}
-                >
-                  <Text style={{ fontSize: 18 }}>
-                    {
-                      (
-                        Categories[t.category as keyof typeof Categories] ||
-                        Categories.other
-                      ).icon
-                    }
-                  </Text>
-                </View>
-                <View style={styles.transInfo}>
-                  <Text style={styles.transTitle}>{t.title}</Text>
-                  <Text style={styles.transDate}>
-                    {new Date(t.date).toLocaleDateString()}
-                  </Text>
-                </View>
-                <Text
-                  style={[
-                    styles.transAmount,
-                    {
-                      color:
-                        t.type === "expense" ? Colors.expense : Colors.income,
-                    },
-                  ]}
-                >
-                  {t.type === "expense" ? "-" : "+"}
-                  {formatCurrency(Math.abs(t.amount))}
-                </Text>
-              </Card>
+              <TransactionCard
+                title={t.title}
+                amount={t.amount}
+                category={t.category}
+                date={t.date}
+                isExpense={t.type === "expense" || t.amount < 0}
+                note={t.note}
+                participants={t.participants || []}
+                formatCurrency={formatCurrency}
+              />
             </TouchableOpacity>
           ))}
           {recentTransactions.length === 0 && (
@@ -389,6 +401,121 @@ export default function DashboardScreen() {
           )}
         </View>
       </ScrollView>
+
+      {/* Quick Transaction Modal */}
+      <Modal visible={showQuickModal} transparent animationType="fade">
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setShowQuickModal(false)}
+        >
+          <Animated.View
+            entering={FadeIn}
+            style={styles.quickModalContent}
+            onStartShouldSetResponder={() => true}
+          >
+            <View style={styles.quickModalHeader}>
+              <Text style={styles.quickModalTitle}>Quick Add</Text>
+              <TouchableOpacity onPress={() => setShowQuickModal(false)}>
+                <Ionicons name="close" size={24} color={Colors.text.primary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              style={styles.quickModalScroll}
+              showsVerticalScrollIndicator={false}
+            >
+              {quickTransactions.length === 0 ? (
+                <View style={styles.emptyQuick}>
+                  <Ionicons
+                    name="flash-outline"
+                    size={48}
+                    color={Colors.text.muted}
+                  />
+                  <Text style={styles.emptyQuickText}>
+                    No quick transactions
+                  </Text>
+                  <Text style={styles.emptyQuickSubtext}>
+                    Create presets in Settings → Quick Transactions
+                  </Text>
+                </View>
+              ) : (
+                quickTransactions.map((qt) => {
+                  const isCustomCat = qt.category.startsWith("custom_");
+                  const customCat = isCustomCat
+                    ? getCategoryById(qt.category)
+                    : null;
+                  const builtInCat = !isCustomCat
+                    ? Categories[qt.category as CategoryKey]
+                    : null;
+                  const catIcon =
+                    customCat?.icon || builtInCat?.ionIcon || "receipt-outline";
+                  const catColor =
+                    customCat?.color || builtInCat?.color || Colors.text.muted;
+                  const catLabel =
+                    customCat?.name || builtInCat?.label || "Other";
+
+                  return (
+                    <TouchableOpacity
+                      key={qt.id}
+                      style={styles.quickItem}
+                      onPress={() => handleQuickTransaction(qt)}
+                    >
+                      <View
+                        style={[
+                          styles.quickItemIcon,
+                          { backgroundColor: catColor + "20" },
+                        ]}
+                      >
+                        <Ionicons
+                          name={catIcon as any}
+                          size={22}
+                          color={catColor}
+                        />
+                      </View>
+                      <View style={styles.quickItemInfo}>
+                        <Text style={styles.quickItemTitle}>{qt.title}</Text>
+                        <Text style={styles.quickItemMeta}>{catLabel}</Text>
+                      </View>
+                      <Text
+                        style={[
+                          styles.quickItemAmount,
+                          {
+                            color:
+                              qt.type === "expense"
+                                ? Colors.expense
+                                : Colors.income,
+                          },
+                        ]}
+                      >
+                        {qt.type === "expense" ? "-" : "+"}
+                        {formatCurrency(qt.amount)}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </ScrollView>
+
+            <TouchableOpacity
+              style={styles.manageQuickBtn}
+              onPress={() => {
+                setShowQuickModal(false);
+                router.push("/settings/quick-transactions");
+              }}
+            >
+              <Ionicons
+                name="settings-outline"
+                size={18}
+                color={Colors.primary.main}
+              />
+              <Text style={styles.manageQuickText}>
+                Manage Quick Transactions
+              </Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -719,5 +846,98 @@ const styles = StyleSheet.create({
   quickActionText: {
     ...Typography.labelSmall,
     color: Colors.text.secondary,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "flex-end",
+  },
+  quickModalContent: {
+    backgroundColor: Colors.surface.background,
+    borderTopLeftRadius: Shape.xxl,
+    borderTopRightRadius: Shape.xxl,
+    maxHeight: "70%",
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xl,
+  },
+  quickModalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: Spacing.xl,
+    marginBottom: Spacing.md,
+  },
+  quickModalTitle: {
+    ...Typography.titleLarge,
+    color: Colors.text.primary,
+    fontWeight: "700",
+  },
+  quickModalScroll: {
+    paddingHorizontal: Spacing.xl,
+    maxHeight: 400,
+  },
+  emptyQuick: {
+    alignItems: "center",
+    paddingVertical: Spacing.xxl,
+  },
+  emptyQuickText: {
+    ...Typography.bodyMedium,
+    color: Colors.text.secondary,
+    marginTop: Spacing.md,
+  },
+  emptyQuickSubtext: {
+    ...Typography.bodySmall,
+    color: Colors.text.muted,
+    textAlign: "center",
+    marginTop: Spacing.xs,
+  },
+  quickItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.lg,
+    padding: Spacing.md,
+    marginBottom: Spacing.sm,
+  },
+  quickItemIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: Shape.lg,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: Spacing.md,
+  },
+  quickItemInfo: {
+    flex: 1,
+  },
+  quickItemTitle: {
+    ...Typography.bodyMedium,
+    color: Colors.text.primary,
+    fontWeight: "600",
+  },
+  quickItemMeta: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+    marginTop: 2,
+  },
+  quickItemAmount: {
+    ...Typography.titleMedium,
+    fontWeight: "700",
+  },
+  manageQuickBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.xs,
+    paddingVertical: Spacing.md,
+    marginHorizontal: Spacing.xl,
+    marginTop: Spacing.sm,
+    backgroundColor: Colors.primary.main + "15",
+    borderRadius: Shape.lg,
+  },
+  manageQuickText: {
+    ...Typography.labelMedium,
+    color: Colors.primary.main,
+    fontWeight: "600",
   },
 });

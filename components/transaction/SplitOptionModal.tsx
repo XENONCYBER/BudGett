@@ -1,20 +1,22 @@
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
+import { useSettingsStore } from "@/store/settings-store";
 import { useUserStore } from "@/store/user-store";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import {
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-export type SplitMode = "equal" | "exact" | "percent";
+export type SplitMode = "equal" | "exact";
 
 interface SplitOptionModalProps {
   visible: boolean;
@@ -37,19 +39,19 @@ export function SplitOptionModal({
   currentMode,
   currentAmounts,
 }: SplitOptionModalProps) {
+  const insets = useSafeAreaInsets();
   const { friends } = useFriendsStore();
   const { contacts } = useContactsStore();
   const { profile } = useUserStore();
+  const { getCurrencySymbol } = useSettingsStore();
+  const symbol = getCurrencySymbol();
 
   // Internal state
   const [mode, setMode] = useState<SplitMode>(currentMode);
-  // Map of uid -> amount (or percentage)
   const [values, setValues] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
 
-  // Prepare participants: Self + Selected Friends + Selected Contacts
+  // Prepare participants: Only Selected Friends + Selected Contacts (not self)
   const participants = [
-    { uid: "self", name: "You", avatar: null, type: "self" as const },
     ...selectedFriendIds.map((id) => {
       const f = friends.find((fr) => fr.uid === id);
       return {
@@ -70,93 +72,79 @@ export function SplitOptionModal({
     }),
   ];
 
+  // Calculate totals
+  const othersTotal = participants.reduce(
+    (sum, p) => sum + (parseFloat(values[p.uid] || "0") || 0),
+    0
+  );
+  const yourShare = Math.max(0, totalAmount - othersTotal);
+  const isOverBudget = othersTotal > totalAmount;
+
   // Reset state when opening
   useEffect(() => {
     if (visible) {
-      setMode(currentMode);
-      // Convert current numbers to strings for input
+      setMode(currentMode === "exact" ? "exact" : currentMode);
       const initValues: Record<string, string> = {};
       if (currentMode === "equal") {
-        const split = totalAmount / participants.length;
+        // Equal split among all (including self)
+        const split = totalAmount / (participants.length + 1);
         participants.forEach((p) => (initValues[p.uid] = split.toFixed(2)));
       } else {
+        // Custom mode - use empty string for cleaner UX (user can type directly)
         participants.forEach((p) => {
-          initValues[p.uid] = (currentAmounts[p.uid] || 0).toString();
+          const existing = currentAmounts[p.uid];
+          // Only show value if it was previously set and > 0
+          initValues[p.uid] = existing && existing > 0 ? existing.toString() : "";
         });
       }
       setValues(initValues);
-      setError(null);
     }
   }, [visible, totalAmount, selectedFriendIds, selectedContactIds]);
 
-  // Handle Equal Split
-  useEffect(() => {
-    if (mode === "equal") {
-      const split = totalAmount / participants.length;
+  // Handle mode change
+  const handleModeChange = (newMode: SplitMode) => {
+    setMode(newMode);
+    if (newMode === "equal") {
+      // Equal split among all (including self)
+      const split = totalAmount / (participants.length + 1);
       const newValues: Record<string, string> = {};
       participants.forEach((p) => (newValues[p.uid] = split.toFixed(2)));
       setValues(newValues);
-      setError(null);
+    } else {
+      // Custom mode - use empty string for cleaner UX
+      const newValues: Record<string, string> = {};
+      participants.forEach((p) => {
+        const existing = currentAmounts[p.uid];
+        newValues[p.uid] = existing && existing > 0 ? existing.toString() : "";
+      });
+      setValues(newValues);
     }
-  }, [mode, totalAmount, participants.length]);
+  };
 
   const handleValueChange = (uid: string, text: string) => {
-    // Allow only numbers and one decimal point
+    // Only allow valid decimal numbers
     if (!/^(\d*\.?\d*)$/.test(text)) return;
-
+    
+    // If user types something, just set directly - the input handles selection
     setValues((prev) => ({ ...prev, [uid]: text }));
   };
 
-  const validateAndConfirm = () => {
+  const handleConfirm = () => {
     let finalAmounts: Record<string, number> = {};
-    let sum = 0;
 
     if (mode === "equal") {
-      // Re-calculate to be safe
-      const split = totalAmount / participants.length;
+      const split = totalAmount / (participants.length + 1);
       participants.forEach((p) => (finalAmounts[p.uid] = split));
-    } else if (mode === "exact") {
+    } else {
+      // Custom mode - just use what they entered
       participants.forEach((p) => {
-        const val = parseFloat(values[p.uid] || "0");
-        finalAmounts[p.uid] = val;
-        sum += val;
+        finalAmounts[p.uid] = parseFloat(values[p.uid] || "0") || 0;
       });
-
-      // Tolerance for floating point
-      if (Math.abs(sum - totalAmount) > 0.05) {
-        setError(`Total must equal ${totalAmount}. Current: ${sum.toFixed(2)}`);
-        return;
-      }
-    } else if (mode === "percent") {
-      participants.forEach((p) => {
-        const pct = parseFloat(values[p.uid] || "0");
-        sum += pct;
-        finalAmounts[p.uid] = (pct / 100) * totalAmount;
-      });
-
-      if (Math.abs(sum - 100) > 0.1) {
-        setError(`Total percentage must be 100%. Current: ${sum.toFixed(1)}%`);
-        return;
-      }
     }
 
     onConfirm(mode, finalAmounts);
     onClose();
   };
-
-  // Remaining amount helper
-  const getRemaining = () => {
-    if (mode === "equal") return 0;
-    let sum = 0;
-    participants.forEach((p) => (sum += parseFloat(values[p.uid] || "0")));
-
-    if (mode === "percent") return 100 - sum;
-    return totalAmount - sum;
-  };
-
-  const remaining = getRemaining();
-  const remainingColor =
-    Math.abs(remaining) < 0.05 ? Colors.success : Colors.error;
 
   return (
     <Modal
@@ -166,97 +154,171 @@ export function SplitOptionModal({
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
-        <View style={[styles.container, { paddingBottom: Spacing.xl }]}>
+        <View
+          style={[
+            styles.container,
+            { paddingBottom: insets.bottom + Spacing.lg },
+          ]}
+        >
+          {/* Handle Bar */}
+          <View style={styles.handleBar} />
+
           {/* Header */}
           <View style={styles.header}>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
               <Ionicons name="close" size={24} color={Colors.text.primary} />
             </TouchableOpacity>
-            <Text style={styles.title}>Split Options</Text>
+            <Text style={styles.title}>Adjust Split</Text>
             <TouchableOpacity
-              onPress={validateAndConfirm}
-              style={styles.doneBtn}
+              onPress={handleConfirm}
+              style={[styles.doneBtn, !isOverBudget && styles.doneBtnActive]}
             >
-              <Text style={styles.doneText}>Done</Text>
+              <Text
+                style={[
+                  styles.doneText,
+                  !isOverBudget && styles.doneTextActive,
+                ]}
+              >
+                Done
+              </Text>
             </TouchableOpacity>
           </View>
 
-          {/* Tabs */}
-          <View style={styles.tabs}>
-            {(["equal", "exact", "percent"] as SplitMode[]).map((m) => (
-              <TouchableOpacity
-                key={m}
-                style={[styles.tab, mode === m && styles.activeTab]}
-                onPress={() => setMode(m)}
-              >
-                <Text
-                  style={[styles.tabText, mode === m && styles.activeTabText]}
-                >
-                  {m === "equal" ? "=" : m === "percent" ? "%" : "1.23"}
-                </Text>
-                <Text
-                  style={[styles.tabLabel, mode === m && styles.activeTabLabel]}
-                >
-                  {m.charAt(0).toUpperCase() + m.slice(1)}
-                </Text>
-              </TouchableOpacity>
-            ))}
+          {/* Total Amount Display */}
+          <View style={styles.totalDisplay}>
+            <Text style={styles.totalLabel}>Total Expense</Text>
+            <Text style={styles.totalValue}>
+              {symbol}
+              {totalAmount.toFixed(2)}
+            </Text>
           </View>
 
-          {/* Validation Status */}
-          {mode !== "equal" && (
-            <View style={styles.status}>
-              <Text style={[styles.statusText, { color: remainingColor }]}>
-                {mode === "percent"
-                  ? `${remaining.toFixed(1)}% remaining`
-                  : `${remaining > 0 ? "Left" : "Over"}: ${Math.abs(
-                      remaining
-                    ).toFixed(2)}`}
+          {/* Split Mode Toggle */}
+          <View style={styles.modeToggle}>
+            <TouchableOpacity
+              style={[styles.modeBtn, mode === "equal" && styles.modeBtnActive]}
+              onPress={() => handleModeChange("equal")}
+            >
+              <Ionicons
+                name="people"
+                size={18}
+                color={mode === "equal" ? "#FFF" : Colors.text.muted}
+              />
+              <Text
+                style={[
+                  styles.modeBtnText,
+                  mode === "equal" && styles.modeBtnTextActive,
+                ]}
+              >
+                Split Equally
               </Text>
-            </View>
-          )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.modeBtn, mode === "exact" && styles.modeBtnActive]}
+              onPress={() => handleModeChange("exact")}
+            >
+              <Ionicons
+                name="create"
+                size={18}
+                color={mode === "exact" ? "#FFF" : Colors.text.muted}
+              />
+              <Text
+                style={[
+                  styles.modeBtnText,
+                  mode === "exact" && styles.modeBtnTextActive,
+                ]}
+              >
+                Custom Amounts
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-          {error && (
-            <View style={styles.errorBox}>
-              <Ionicons name="alert-circle" size={16} color={Colors.error} />
-              <Text style={styles.errorText}>{error}</Text>
+          {/* Your Share Summary */}
+          <View
+            style={[
+              styles.yourShareBox,
+              isOverBudget && styles.yourShareBoxError,
+            ]}
+          >
+            <View style={styles.yourShareLeft}>
+              <View style={styles.yourAvatar}>
+                <Text style={styles.yourAvatarText}>Y</Text>
+              </View>
+              <View>
+                <Text style={styles.yourShareLabel}>You pay</Text>
+                <Text style={styles.yourShareSubtext}>
+                  {isOverBudget ? "Split exceeds total!" : "Remaining amount"}
+                </Text>
+              </View>
             </View>
-          )}
+            <Text
+              style={[
+                styles.yourShareAmount,
+                isOverBudget && styles.yourShareAmountError,
+              ]}
+            >
+              {symbol}
+              {yourShare.toFixed(2)}
+            </Text>
+          </View>
 
           {/* Participants List */}
-          <ScrollView style={styles.list}>
-            {participants.map((p) => (
-              <View key={p.uid} style={styles.row}>
-                <View style={styles.user}>
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>
-                      {p.name.charAt(0).toUpperCase()}
-                    </Text>
+          <Text style={styles.sectionLabel}>
+            {mode === "exact"
+              ? "Enter amount for each person:"
+              : "They owe you:"}
+          </Text>
+          <ScrollView
+            style={styles.list}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {participants.map((p) => {
+              const amount = parseFloat(values[p.uid] || "0") || 0;
+              return (
+                <View key={p.uid} style={styles.row}>
+                  <View style={styles.userInfo}>
+                    <View style={styles.avatar}>
+                      <Text style={styles.avatarText}>
+                        {p.name.charAt(0).toUpperCase()}
+                      </Text>
+                    </View>
+                    <View style={styles.userDetails}>
+                      <Text style={styles.userName}>{p.name}</Text>
+                      {p.type === "contact" && (
+                        <View style={styles.contactBadge}>
+                          <Text style={styles.contactBadgeText}>Contact</Text>
+                        </View>
+                      )}
+                    </View>
                   </View>
-                  <Text style={styles.userName}>
-                    {p.uid === "self" ? "You" : p.name}
-                  </Text>
-                </View>
 
-                {mode === "equal" ? (
-                  <Text style={styles.readOnlyAmount}>
-                    {(totalAmount / participants.length).toFixed(2)}
-                  </Text>
-                ) : (
-                  <View style={styles.inputWrap}>
-                    <TextInput
-                      style={styles.input}
-                      value={values[p.uid] || ""}
-                      onChangeText={(t) => handleValueChange(p.uid, t)}
-                      keyboardType="decimal-pad"
-                      placeholder="0"
-                      placeholderTextColor={Colors.text.muted}
-                    />
-                    {mode === "percent" && <Text style={styles.suffix}>%</Text>}
+                  <View style={styles.amountSection}>
+                    {mode === "equal" ? (
+                      <View style={styles.readOnlyWrap}>
+                        <Text style={styles.currencyPrefix}>{symbol}</Text>
+                        <Text style={styles.readOnlyAmount}>
+                          {(totalAmount / (participants.length + 1)).toFixed(2)}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={styles.inputWrap}>
+                        <Text style={styles.currencyPrefix}>{symbol}</Text>
+                        <TextInput
+                          style={styles.input}
+                          value={values[p.uid] || ""}
+                          onChangeText={(t) => handleValueChange(p.uid, t)}
+                          keyboardType="decimal-pad"
+                          placeholder="0"
+                          placeholderTextColor={Colors.text.muted}
+                        />
+                      </View>
+                    )}
                   </View>
-                )}
-              </View>
-            ))}
+                </View>
+              );
+            })}
           </ScrollView>
         </View>
       </View>
@@ -267,41 +329,258 @@ export function SplitOptionModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
+    backgroundColor: "rgba(0,0,0,0.6)",
     justifyContent: "flex-end",
   },
   container: {
     backgroundColor: Colors.surface.background,
-    borderTopLeftRadius: Shape.xl,
-    borderTopRightRadius: Shape.xl,
-    height: "80%",
+    borderTopLeftRadius: Shape.xxl,
+    borderTopRightRadius: Shape.xxl,
+    maxHeight: "90%",
+    flex: 1,
+    paddingHorizontal: Spacing.xl,
+  },
+  handleBar: {
+    width: 36,
+    height: 4,
+    backgroundColor: Colors.text.muted,
+    borderRadius: 2,
+    alignSelf: "center",
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.md,
+    opacity: 0.4,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: Spacing.lg,
+  },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.lg,
+  },
+  title: {
+    ...Typography.titleLarge,
+    color: Colors.text.primary,
+    fontWeight: "700",
+  },
+  doneBtn: {
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    borderRadius: Shape.lg,
+    backgroundColor: Colors.surface.container,
+  },
+  doneBtnActive: {
+    backgroundColor: Colors.primary.main,
+  },
+  doneText: {
+    ...Typography.labelLarge,
+    color: Colors.text.muted,
+    fontWeight: "600",
+  },
+  doneTextActive: {
+    color: "#FFFFFF",
+  },
+  totalDisplay: {
+    alignItems: "center",
+    paddingVertical: Spacing.lg,
+    marginBottom: Spacing.md,
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.xl,
+  },
+  totalLabel: {
+    ...Typography.labelMedium,
+    color: Colors.text.muted,
+    marginBottom: Spacing.xs,
+  },
+  totalValue: {
+    ...Typography.displaySmall,
+    color: Colors.text.primary,
+    fontWeight: "700",
+  },
+  // Mode Toggle
+  modeToggle: {
+    flexDirection: "row",
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.lg,
+    padding: Spacing.xs,
+    marginBottom: Spacing.lg,
+    gap: Spacing.xs,
+  },
+  modeBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: Spacing.md,
+    borderRadius: Shape.md,
+    gap: Spacing.sm,
+  },
+  modeBtnActive: {
+    backgroundColor: Colors.primary.main,
+  },
+  modeBtnText: {
+    ...Typography.labelMedium,
+    color: Colors.text.muted,
+  },
+  modeBtnTextActive: {
+    color: "#FFFFFF",
+    fontWeight: "600",
+  },
+  // Your Share Box
+  yourShareBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: Colors.primary.container,
+    borderRadius: Shape.lg,
     padding: Spacing.lg,
+    marginBottom: Spacing.lg,
   },
-  // ...
-  activeTab: {
-    backgroundColor: Colors.surface.container,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
+  yourShareBoxError: {
+    backgroundColor: Colors.error + "15",
   },
-  // ...
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.surface.container,
+  yourShareLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+  },
+  yourAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.primary.main,
     alignItems: "center",
     justifyContent: "center",
   },
-  // ...
-  input: {
+  yourAvatarText: {
+    ...Typography.titleMedium,
+    color: "#FFFFFF",
+    fontWeight: "600",
+  },
+  yourShareLabel: {
+    ...Typography.bodyLarge,
+    color: Colors.text.primary,
+    fontWeight: "600",
+  },
+  yourShareSubtext: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+  },
+  yourShareAmount: {
+    ...Typography.titleLarge,
+    color: Colors.primary.main,
+    fontWeight: "700",
+  },
+  yourShareAmountError: {
+    color: Colors.error,
+  },
+  // Section Label
+  sectionLabel: {
+    ...Typography.titleSmall,
+    color: Colors.text.primary,
+    marginBottom: Spacing.md,
+    fontWeight: "600",
+  },
+  // List
+  list: {
+    flex: 1,
+    minHeight: 150,
+  },
+  listContent: {
+    paddingBottom: Spacing.xl,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.outline,
+  },
+  userInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    flex: 1,
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.surface.containerHigh,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: {
+    ...Typography.titleMedium,
+    color: Colors.text.secondary,
+    fontWeight: "600",
+  },
+  userDetails: {
+    flex: 1,
+  },
+  userName: {
+    ...Typography.bodyLarge,
+    color: Colors.text.primary,
+    fontWeight: "500",
+  },
+  contactBadge: {
+    backgroundColor: Colors.income + "20",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: Shape.sm,
+    alignSelf: "flex-start",
+    marginTop: 2,
+  },
+  contactBadgeText: {
+    ...Typography.labelSmall,
+    color: Colors.income,
+    fontSize: 10,
+  },
+  amountSection: {
+    alignItems: "flex-end",
+  },
+  readOnlyWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.md,
+  },
+  currencyPrefix: {
+    ...Typography.bodyMedium,
+    color: Colors.text.muted,
+    marginRight: 2,
+  },
+  readOnlyAmount: {
     ...Typography.titleMedium,
     color: Colors.text.primary,
-    padding: Spacing.xs,
-    textAlign: "right",
-    minWidth: 40,
+    fontWeight: "600",
   },
-  // ...
+  inputWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.surface.background,
+    borderRadius: Shape.md,
+    paddingHorizontal: Spacing.md,
+    minWidth: 120,
+    borderWidth: 2,
+    borderColor: Colors.primary.main,
+  },
+  input: {
+    ...Typography.titleMedium,
+    color: Colors.primary.main,
+    fontWeight: "700",
+    paddingVertical: Spacing.sm,
+    textAlign: "right",
+    flex: 1,
+    minWidth: 60,
+  },
 });

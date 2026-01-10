@@ -1,30 +1,30 @@
 import { Avatar } from "@/components/ui/Avatar";
 import { GradientButton } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Card } from "@/components/ui/GlassCard";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import { useAuthStore } from "@/store/auth-store";
 import { ContactTransaction, useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useSettingsStore } from "@/store/settings-store";
+import { SharedTransaction, useSharedTransactionStore } from "@/store/shared-transaction-store";
 import { useTransactionStore } from "@/store/transaction-store";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Alert,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeInUp,
-} from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type PersonType = "friend" | "contact";
@@ -45,9 +45,20 @@ export default function PersonDetailScreen() {
   const { id, type } = useLocalSearchParams<{ id: string; type?: string }>();
 
   const { friends } = useFriendsStore();
-  const { contacts, addTransaction, markMultipleSettled } = useContactsStore();
+  const {
+    contacts,
+    addTransaction,
+    markMultipleSettled,
+    deleteMultipleTransactions,
+  } = useContactsStore();
   const { settlements } = useTransactionStore();
-  const { getCurrencySymbol } = useSettingsStore();
+  const { getCurrencySymbol, formatCurrency } = useSettingsStore();
+  const { user } = useAuthStore();
+  const { 
+    sharedTransactions, 
+    approveTransaction, 
+    declineTransaction 
+  } = useSharedTransactionStore();
 
   const symbol = getCurrencySymbol();
 
@@ -55,6 +66,7 @@ export default function PersonDetailScreen() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [showSettleConfirm, setShowSettleConfirm] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [transactionType, setTransactionType] = useState<"gave" | "received">(
     "gave"
   );
@@ -139,19 +151,19 @@ export default function PersonDetailScreen() {
         settledTransactions: contactTxs.filter((t) => t.settled),
       };
     }
-    // For friends, we'd need to filter from settlements or transaction store
-    const friendSettlements = settlements
-      .filter((s) => s.payerId === id || s.receiverId === id)
+    // For friends, use sharedTransactions
+    const friendSharedTxs = sharedTransactions
+      .filter((t) => t.creatorUid === id || t.participantUid === id)
       .sort(
         (a, b) =>
-          new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       );
 
     return {
-      activeTransactions: friendSettlements,
-      settledTransactions: [],
+      activeTransactions: friendSharedTxs.filter((t) => t.status === 'pending' || t.status === 'approved'),
+      settledTransactions: friendSharedTxs.filter((t) => t.status === 'declined'),
     };
-  }, [personData, id, contactTransactions, settlements]);
+  }, [personData, id, contactTransactions, sharedTransactions]);
 
   if (!personData) {
     return (
@@ -287,6 +299,22 @@ export default function PersonDetailScreen() {
     }
   };
 
+  const handleDeleteSelected = async () => {
+    if (selectedForSettle.length === 0) return;
+    setLoading(true);
+    try {
+      await deleteMultipleTransactions(selectedForSettle);
+      setSelectedForSettle([]);
+      setSelectionMode(false);
+      setShowDeleteConfirm(false);
+    } catch (error) {
+      console.error(error);
+      Alert.alert("Error", "Failed to delete transactions");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const toggleSelectForSettle = (txId: string) => {
     if (!selectionMode) return;
     setSelectedForSettle((prev) =>
@@ -325,6 +353,20 @@ export default function PersonDetailScreen() {
         confirmColor={Colors.success}
         onConfirm={confirmSettleUp}
         onCancel={() => setShowSettleConfirm(false)}
+        loading={loading}
+      />
+
+      {/* Delete Confirm Dialog */}
+      <ConfirmDialog
+        visible={showDeleteConfirm}
+        title="Delete Entries"
+        message={`Are you sure you want to delete ${selectedForSettle.length} entry(s)? This action cannot be undone.`}
+        icon="trash-outline"
+        iconColor={Colors.expense}
+        confirmText="Delete"
+        confirmColor={Colors.expense}
+        onConfirm={handleDeleteSelected}
+        onCancel={() => setShowDeleteConfirm(false)}
         loading={loading}
       />
 
@@ -526,21 +568,40 @@ export default function PersonDetailScreen() {
           style={styles.historySection}
         >
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Active Transactions</Text>
-            {selectionMode ? (
-              <View style={styles.selectionActions}>
+            <Text style={styles.sectionTitleLarge}>Active Transactions</Text>
+            {selectionMode && (
+              <Animated.View
+                entering={FadeIn.duration(200)}
+                style={styles.selectionActions}
+              >
                 {selectedForSettle.length > 0 && (
-                  <TouchableOpacity
-                    style={styles.markSettledBtn}
-                    onPress={async () => {
-                      await handleMarkSelectedAsSettled();
-                      setSelectionMode(false);
-                    }}
-                  >
-                    <Text style={styles.markSettledText}>
-                      Mark {selectedForSettle.length} Settled
-                    </Text>
-                  </TouchableOpacity>
+                  <>
+                    <TouchableOpacity
+                      style={styles.deleteSelectedBtn}
+                      onPress={() => setShowDeleteConfirm(true)}
+                    >
+                      <Ionicons
+                        name="trash-outline"
+                        size={16}
+                        color={Colors.expense}
+                      />
+                      <Text style={styles.deleteSelectedText}>Delete</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.markSettledBtn}
+                      onPress={async () => {
+                        await handleMarkSelectedAsSettled();
+                        setSelectionMode(false);
+                      }}
+                    >
+                      <Ionicons
+                        name="checkmark-done"
+                        size={16}
+                        color={Colors.success}
+                      />
+                      <Text style={styles.markSettledText}>Settle</Text>
+                    </TouchableOpacity>
+                  </>
                 )}
                 <TouchableOpacity
                   style={styles.cancelSelectionBtn}
@@ -552,12 +613,12 @@ export default function PersonDetailScreen() {
                     color={Colors.text.secondary}
                   />
                 </TouchableOpacity>
-              </View>
-            ) : null}
+              </Animated.View>
+            )}
           </View>
 
           {activeTransactions.length === 0 ? (
-            <View style={styles.emptyHistory}>
+            <Card variant="outlined" style={styles.emptyCard}>
               <Ionicons
                 name="receipt-outline"
                 size={48}
@@ -566,8 +627,122 @@ export default function PersonDetailScreen() {
               <Text style={styles.emptyHistoryText}>
                 No active transactions
               </Text>
-            </View>
+              {personData.type === "contact" && (
+                <TouchableOpacity
+                  style={styles.addFirstBtn}
+                  onPress={() => setShowAddModal(true)}
+                >
+                  <Text style={styles.addFirstBtnText}>
+                    Add your first entry
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </Card>
+          ) : personData.type === "friend" ? (
+            // Friend shared transactions
+            (activeTransactions as SharedTransaction[]).map(
+              (transaction, index) => {
+                const isCreator = transaction.creatorUid === user?.uid;
+                const isPending = transaction.status === 'pending';
+                const myAmount = isCreator ? transaction.participantAmount : transaction.participantAmount;
+                
+                return (
+                  <Card
+                    key={transaction.id}
+                    variant="filled"
+                    style={styles.transactionCard}
+                  >
+                    <View style={styles.transactionRow}>
+                      {/* Status Icon */}
+                      <View
+                        style={[
+                          styles.typeIcon,
+                          {
+                            backgroundColor: isCreator
+                              ? Colors.income + "20"
+                              : Colors.expense + "20",
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name={isCreator ? "arrow-up" : "arrow-down"}
+                          size={18}
+                          color={isCreator ? Colors.income : Colors.expense}
+                        />
+                      </View>
+
+                      {/* Content */}
+                      <View style={styles.transactionContent}>
+                        <Text
+                          style={styles.transactionTitle}
+                          numberOfLines={1}
+                        >
+                          {transaction.title}
+                        </Text>
+                        <View style={styles.transactionMeta}>
+                          <Text style={styles.transactionDate}>
+                            {new Date(transaction.createdAt).toLocaleDateString(
+                              "en-US",
+                              {
+                                month: "short",
+                                day: "numeric",
+                              }
+                            )}
+                          </Text>
+                          {isPending && (
+                            <>
+                              <Text style={styles.metaDot}>•</Text>
+                              <View style={[styles.statusBadge, { backgroundColor: Colors.warning + "20" }]}>
+                                <Text style={[styles.statusBadgeText, { color: Colors.warning }]}>
+                                  Pending
+                                </Text>
+                              </View>
+                            </>
+                          )}
+                        </View>
+                      </View>
+
+                      {/* Amount */}
+                      <Text
+                        style={[
+                          styles.transactionAmount,
+                          { color: isCreator ? Colors.income : Colors.expense },
+                        ]}
+                      >
+                        {isCreator ? "+" : "-"}
+                        {formatCurrency(myAmount)}
+                      </Text>
+                    </View>
+
+                    {/* Approve/Decline buttons for incoming pending transactions */}
+                    {!isCreator && isPending && (
+                      <View style={styles.approvalRow}>
+                        <TouchableOpacity
+                          style={[styles.approvalBtn, styles.declineBtn]}
+                          onPress={() => declineTransaction(transaction.id)}
+                        >
+                          <Ionicons name="close" size={16} color={Colors.expense} />
+                          <Text style={[styles.approvalBtnText, { color: Colors.expense }]}>
+                            Decline
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.approvalBtn, styles.approveBtn]}
+                          onPress={() => approveTransaction(transaction.id)}
+                        >
+                          <Ionicons name="checkmark" size={16} color={Colors.income} />
+                          <Text style={[styles.approvalBtnText, { color: Colors.income }]}>
+                            Approve
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </Card>
+                );
+              }
+            )
           ) : (
+            // Contact transactions
             (activeTransactions as ContactTransaction[]).map(
               (transaction, index) => {
                 const isGave = transaction.type === "gave";
@@ -581,71 +756,94 @@ export default function PersonDetailScreen() {
                     activeOpacity={0.7}
                     delayLongPress={300}
                   >
-                    <Animated.View
-                      entering={FadeInUp.delay(index * 50)}
+                    <Card
+                      variant="filled"
                       style={[
-                        styles.historyItem,
-                        isSelected && styles.historyItemSelected,
+                        styles.transactionCard,
+                        isSelected && styles.transactionCardSelected,
                       ]}
                     >
-                      {/* Selection checkbox - only show in selection mode */}
-                      {selectionMode && (
+                      <View style={styles.transactionRow}>
+                        {/* Selection checkbox */}
+                        {selectionMode && (
+                          <View
+                            style={[
+                              styles.checkbox,
+                              isSelected && styles.checkboxSelected,
+                            ]}
+                          >
+                            {isSelected && (
+                              <Ionicons
+                                name="checkmark"
+                                size={14}
+                                color="#FFF"
+                              />
+                            )}
+                          </View>
+                        )}
+
+                        {/* Type Icon - INVERTED: gave=green (they owe), received=red (you owe) */}
                         <View
                           style={[
-                            styles.checkbox,
-                            isSelected && styles.checkboxSelected,
+                            styles.typeIcon,
+                            {
+                              backgroundColor: isGave
+                                ? Colors.income + "20"
+                                : Colors.expense + "20",
+                            },
                           ]}
                         >
-                          {isSelected && (
-                            <Ionicons name="checkmark" size={14} color="#FFF" />
-                          )}
+                          <Ionicons
+                            name={isGave ? "arrow-up" : "arrow-down"}
+                            size={18}
+                            color={isGave ? Colors.income : Colors.expense}
+                          />
                         </View>
-                      )}
-                      <View
-                        style={[
-                          styles.historyIcon,
-                          {
-                            backgroundColor: isGave
-                              ? Colors.expense + "20"
-                              : Colors.income + "20",
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name={isGave ? "arrow-up" : "arrow-down"}
-                          size={16}
-                          color={isGave ? Colors.expense : Colors.income}
-                        />
-                      </View>
-                      <View style={styles.historyTextContainer}>
-                        {transaction.description ? (
-                          <Text style={styles.historyTitle} numberOfLines={1}>
-                            {transaction.description}
+
+                        {/* Content */}
+                        <View style={styles.transactionContent}>
+                          <Text
+                            style={styles.transactionTitle}
+                            numberOfLines={1}
+                          >
+                            {transaction.description ||
+                              (isGave ? "You gave" : "You received")}
                           </Text>
-                        ) : null}
-                        <Text style={styles.historyLabel}>
-                          {isGave ? "You gave" : "You received"}
-                        </Text>
-                        {transaction.note ? (
-                          <Text style={styles.historyNote} numberOfLines={1}>
-                            {transaction.note}
-                          </Text>
-                        ) : null}
-                        <Text style={styles.historyDate}>
-                          {new Date(transaction.date).toLocaleDateString()}
+                          <View style={styles.transactionMeta}>
+                            <Text style={styles.transactionDate}>
+                              {new Date(transaction.date).toLocaleDateString(
+                                "en-US",
+                                {
+                                  month: "short",
+                                  day: "numeric",
+                                }
+                              )}
+                            </Text>
+                            {transaction.note && (
+                              <>
+                                <Text style={styles.metaDot}>•</Text>
+                                <Ionicons
+                                  name="document-text"
+                                  size={12}
+                                  color={Colors.text.muted}
+                                />
+                              </>
+                            )}
+                          </View>
+                        </View>
+
+                        {/* Amount - INVERTED: gave=+/green, received=-/red */}
+                        <Text
+                          style={[
+                            styles.transactionAmount,
+                            { color: isGave ? Colors.income : Colors.expense },
+                          ]}
+                        >
+                          {isGave ? "+" : "-"}
+                          {formatCurrency(transaction.amount)}
                         </Text>
                       </View>
-                      <Text
-                        style={[
-                          styles.historyAmount,
-                          { color: isGave ? Colors.expense : Colors.income },
-                        ]}
-                      >
-                        {isGave ? "-" : "+"}
-                        {symbol}
-                        {transaction.amount.toFixed(2)}
-                      </Text>
-                    </Animated.View>
+                    </Card>
                   </TouchableOpacity>
                 );
               }
@@ -741,15 +939,15 @@ export default function PersonDetailScreen() {
                               styles.historyIcon,
                               {
                                 backgroundColor: isGave
-                                  ? Colors.expense + "20"
-                                  : Colors.income + "20",
+                                  ? Colors.income + "20"
+                                  : Colors.expense + "20",
                               },
                             ]}
                           >
                             <Ionicons
                               name={isGave ? "arrow-up" : "arrow-down"}
                               size={16}
-                              color={isGave ? Colors.expense : Colors.income}
+                              color={isGave ? Colors.income : Colors.expense}
                             />
                           </View>
                           <View style={styles.historyTextContainer}>
@@ -1062,6 +1260,11 @@ const styles = StyleSheet.create({
     ...Typography.titleMedium,
     color: Colors.text.primary,
   },
+  sectionTitleLarge: {
+    ...Typography.titleLarge,
+    color: Colors.text.primary,
+    fontWeight: "700",
+  },
   nameRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1098,20 +1301,41 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   markSettledBtn: {
-    backgroundColor: Colors.primary.main,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    backgroundColor: Colors.success + "20",
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
     borderRadius: Shape.lg,
   },
   markSettledText: {
     ...Typography.labelSmall,
-    color: "#FFF",
+    color: Colors.success,
+    fontWeight: "600",
+  },
+  deleteSelectedBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    backgroundColor: Colors.expense + "20",
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Shape.lg,
+  },
+  deleteSelectedText: {
+    ...Typography.labelSmall,
+    color: Colors.expense,
     fontWeight: "600",
   },
   selectionActions: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.sm,
+  },
+  sectionHint: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
   },
   cancelSelectionBtn: {
     width: 32,
@@ -1129,10 +1353,75 @@ const styles = StyleSheet.create({
     borderColor: Colors.outline,
     alignItems: "center",
     justifyContent: "center",
+    marginRight: Spacing.sm,
   },
   checkboxSelected: {
     backgroundColor: Colors.primary.main,
     borderColor: Colors.primary.main,
+  },
+  transactionCard: {
+    marginBottom: Spacing.sm,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+  },
+  transactionCardSelected: {
+    borderWidth: 1,
+    borderColor: Colors.primary.main,
+    backgroundColor: Colors.primary.main + "10",
+  },
+  transactionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  typeIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: Shape.md,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: Spacing.md,
+  },
+  transactionContent: {
+    flex: 1,
+  },
+  transactionTitle: {
+    ...Typography.bodyMedium,
+    color: Colors.text.primary,
+    fontWeight: "500",
+    marginBottom: 2,
+  },
+  transactionMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  transactionDate: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+  },
+  metaDot: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+  },
+  transactionAmount: {
+    ...Typography.titleMedium,
+    fontWeight: "700",
+  },
+  emptyCard: {
+    alignItems: "center",
+    paddingVertical: Spacing.xxl,
+    gap: Spacing.md,
+  },
+  addFirstBtn: {
+    marginTop: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.primary.main,
+    borderRadius: Shape.full,
+  },
+  addFirstBtnText: {
+    ...Typography.labelMedium,
+    color: "#FFF",
   },
   historyItemSelected: {
     backgroundColor: Colors.primary.main + "15",
@@ -1345,5 +1634,41 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     borderWidth: 1,
     borderColor: Colors.outline,
+  },
+  statusBadge: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: Shape.sm,
+  },
+  statusBadgeText: {
+    ...Typography.labelSmall,
+    fontWeight: "600",
+  },
+  approvalRow: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: Spacing.md,
+    marginTop: Spacing.md,
+    paddingTop: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.outline,
+  },
+  approvalBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Shape.md,
+  },
+  declineBtn: {
+    backgroundColor: Colors.expense + "15",
+  },
+  approveBtn: {
+    backgroundColor: Colors.income + "15",
+  },
+  approvalBtnText: {
+    ...Typography.labelMedium,
+    fontWeight: "600",
   },
 });

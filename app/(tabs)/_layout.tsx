@@ -29,7 +29,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="activity"
         options={{
-          title: "Activity",
+          title: "Transactions",
         }}
       />
       <Tabs.Screen

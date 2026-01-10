@@ -141,6 +141,12 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
     removeTransaction: async (id) => {
         set({ loading: true });
         try {
+            // Also delete any linked contact transactions
+            const { useContactsStore } = await import('./contacts-store');
+            const { deleteByLinkedTransactionId } = useContactsStore.getState();
+            await deleteByLinkedTransactionId(id);
+            
+            // Delete the main transaction
             await deleteDoc(doc(db, 'transactions', id));
             set({ loading: false });
         } catch (error: any) {
@@ -198,7 +204,7 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
                     createdBy: data.createdBy,
                     createdByName: data.createdByName,
                     version: data.version,
-                    participants: data.participants,
+                    participants: data.participants || [], // Ensure it's always an array
                     note: data.note || null,
                     type: data.type || (data.amount < 0 ? 'expense' : 'income'), // Fallback for old data
                     accountId: data.accountId || 'default', // Fallback
@@ -209,7 +215,7 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
 
             const filteredTransactions = transactions.filter((t) =>
                 t.createdBy === uid ||
-                t.participants.some((p: Participant) => p.uid === uid)
+                (t.participants && t.participants.some((p: Participant) => p.uid === uid))
             );
 
             set({ transactions: filteredTransactions });
