@@ -6,13 +6,15 @@ import { useUserStore } from "@/store/user-store";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import {
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -94,7 +96,8 @@ export function SplitOptionModal({
         participants.forEach((p) => {
           const existing = currentAmounts[p.uid];
           // Only show value if it was previously set and > 0
-          initValues[p.uid] = existing && existing > 0 ? existing.toString() : "";
+          initValues[p.uid] =
+            existing && existing > 0 ? existing.toString() : "";
         });
       }
       setValues(initValues);
@@ -124,7 +127,7 @@ export function SplitOptionModal({
   const handleValueChange = (uid: string, text: string) => {
     // Only allow valid decimal numbers
     if (!/^(\d*\.?\d*)$/.test(text)) return;
-    
+
     // If user types something, just set directly - the input handles selection
     setValues((prev) => ({ ...prev, [uid]: text }));
   };
@@ -153,175 +156,188 @@ export function SplitOptionModal({
       transparent
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
-        <View
-          style={[
-            styles.container,
-            { paddingBottom: insets.bottom + Spacing.lg },
-          ]}
-        >
-          {/* Handle Bar */}
-          <View style={styles.handleBar} />
-
-          {/* Header */}
-          <View style={styles.header}>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={24} color={Colors.text.primary} />
-            </TouchableOpacity>
-            <Text style={styles.title}>Adjust Split</Text>
-            <TouchableOpacity
-              onPress={handleConfirm}
-              style={[styles.doneBtn, !isOverBudget && styles.doneBtnActive]}
-            >
-              <Text
-                style={[
-                  styles.doneText,
-                  !isOverBudget && styles.doneTextActive,
-                ]}
-              >
-                Done
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Total Amount Display */}
-          <View style={styles.totalDisplay}>
-            <Text style={styles.totalLabel}>Total Expense</Text>
-            <Text style={styles.totalValue}>
-              {symbol}
-              {totalAmount.toFixed(2)}
-            </Text>
-          </View>
-
-          {/* Split Mode Toggle */}
-          <View style={styles.modeToggle}>
-            <TouchableOpacity
-              style={[styles.modeBtn, mode === "equal" && styles.modeBtnActive]}
-              onPress={() => handleModeChange("equal")}
-            >
-              <Ionicons
-                name="people"
-                size={18}
-                color={mode === "equal" ? "#FFF" : Colors.text.muted}
-              />
-              <Text
-                style={[
-                  styles.modeBtnText,
-                  mode === "equal" && styles.modeBtnTextActive,
-                ]}
-              >
-                Split Equally
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.modeBtn, mode === "exact" && styles.modeBtnActive]}
-              onPress={() => handleModeChange("exact")}
-            >
-              <Ionicons
-                name="create"
-                size={18}
-                color={mode === "exact" ? "#FFF" : Colors.text.muted}
-              />
-              <Text
-                style={[
-                  styles.modeBtnText,
-                  mode === "exact" && styles.modeBtnTextActive,
-                ]}
-              >
-                Custom Amounts
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Your Share Summary */}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+      >
+        <View style={styles.overlay}>
           <View
             style={[
-              styles.yourShareBox,
-              isOverBudget && styles.yourShareBoxError,
+              styles.container,
+              { paddingBottom: insets.bottom + Spacing.lg },
             ]}
           >
-            <View style={styles.yourShareLeft}>
-              <View style={styles.yourAvatar}>
-                <Text style={styles.yourAvatarText}>Y</Text>
-              </View>
-              <View>
-                <Text style={styles.yourShareLabel}>You pay</Text>
-                <Text style={styles.yourShareSubtext}>
-                  {isOverBudget ? "Split exceeds total!" : "Remaining amount"}
+            {/* Handle Bar */}
+            <View style={styles.handleBar} />
+
+            {/* Header */}
+            <View style={styles.header}>
+              <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+                <Ionicons name="close" size={24} color={Colors.text.primary} />
+              </TouchableOpacity>
+              <Text style={styles.title}>Adjust Split</Text>
+              <TouchableOpacity
+                onPress={handleConfirm}
+                style={[styles.doneBtn, !isOverBudget && styles.doneBtnActive]}
+              >
+                <Text
+                  style={[
+                    styles.doneText,
+                    !isOverBudget && styles.doneTextActive,
+                  ]}
+                >
+                  Done
                 </Text>
-              </View>
+              </TouchableOpacity>
             </View>
-            <Text
+
+            {/* Total Amount Display */}
+            <View style={styles.totalDisplay}>
+              <Text style={styles.totalLabel}>Total Expense</Text>
+              <Text style={styles.totalValue}>
+                {symbol}
+                {totalAmount.toFixed(2)}
+              </Text>
+            </View>
+
+            {/* Split Mode Toggle */}
+            <View style={styles.modeToggle}>
+              <TouchableOpacity
+                style={[
+                  styles.modeBtn,
+                  mode === "equal" && styles.modeBtnActive,
+                ]}
+                onPress={() => handleModeChange("equal")}
+              >
+                <Ionicons
+                  name="people"
+                  size={18}
+                  color={mode === "equal" ? "#FFF" : Colors.text.muted}
+                />
+                <Text
+                  style={[
+                    styles.modeBtnText,
+                    mode === "equal" && styles.modeBtnTextActive,
+                  ]}
+                >
+                  Split Equally
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.modeBtn,
+                  mode === "exact" && styles.modeBtnActive,
+                ]}
+                onPress={() => handleModeChange("exact")}
+              >
+                <Ionicons
+                  name="create"
+                  size={18}
+                  color={mode === "exact" ? "#FFF" : Colors.text.muted}
+                />
+                <Text
+                  style={[
+                    styles.modeBtnText,
+                    mode === "exact" && styles.modeBtnTextActive,
+                  ]}
+                >
+                  Custom Amounts
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Your Share Summary */}
+            <View
               style={[
-                styles.yourShareAmount,
-                isOverBudget && styles.yourShareAmountError,
+                styles.yourShareBox,
+                isOverBudget && styles.yourShareBoxError,
               ]}
             >
-              {symbol}
-              {yourShare.toFixed(2)}
-            </Text>
-          </View>
+              <View style={styles.yourShareLeft}>
+                <View style={styles.yourAvatar}>
+                  <Text style={styles.yourAvatarText}>Y</Text>
+                </View>
+                <View>
+                  <Text style={styles.yourShareLabel}>You pay</Text>
+                  <Text style={styles.yourShareSubtext}>
+                    {isOverBudget ? "Split exceeds total!" : "Remaining amount"}
+                  </Text>
+                </View>
+              </View>
+              <Text
+                style={[
+                  styles.yourShareAmount,
+                  isOverBudget && styles.yourShareAmountError,
+                ]}
+              >
+                {symbol}
+                {yourShare.toFixed(2)}
+              </Text>
+            </View>
 
-          {/* Participants List */}
-          <Text style={styles.sectionLabel}>
-            {mode === "exact"
-              ? "Enter amount for each person:"
-              : "They owe you:"}
-          </Text>
-          <ScrollView
-            style={styles.list}
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {participants.map((p) => {
-              const amount = parseFloat(values[p.uid] || "0") || 0;
-              return (
-                <View key={p.uid} style={styles.row}>
-                  <View style={styles.userInfo}>
-                    <View style={styles.avatar}>
-                      <Text style={styles.avatarText}>
-                        {p.name.charAt(0).toUpperCase()}
-                      </Text>
+            {/* Participants List */}
+            <Text style={styles.sectionLabel}>
+              {mode === "exact"
+                ? "Enter amount for each person:"
+                : "They owe you:"}
+            </Text>
+            <ScrollView
+              style={styles.list}
+              contentContainerStyle={styles.listContent}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              {participants.map((p) => {
+                const amount = parseFloat(values[p.uid] || "0") || 0;
+                return (
+                  <View key={p.uid} style={styles.row}>
+                    <View style={styles.userInfo}>
+                      <View style={styles.avatar}>
+                        <Text style={styles.avatarText}>
+                          {p.name.charAt(0).toUpperCase()}
+                        </Text>
+                      </View>
+                      <View style={styles.userDetails}>
+                        <Text style={styles.userName}>{p.name}</Text>
+                        {p.type === "contact" && (
+                          <View style={styles.contactBadge}>
+                            <Text style={styles.contactBadgeText}>Contact</Text>
+                          </View>
+                        )}
+                      </View>
                     </View>
-                    <View style={styles.userDetails}>
-                      <Text style={styles.userName}>{p.name}</Text>
-                      {p.type === "contact" && (
-                        <View style={styles.contactBadge}>
-                          <Text style={styles.contactBadgeText}>Contact</Text>
+
+                    <View style={styles.amountSection}>
+                      {mode === "equal" ? (
+                        <View style={styles.readOnlyWrap}>
+                          <Text style={styles.currencyPrefix}>{symbol}</Text>
+                          <Text style={styles.readOnlyAmount}>
+                            {(totalAmount / (participants.length + 1)).toFixed(
+                              2
+                            )}
+                          </Text>
+                        </View>
+                      ) : (
+                        <View style={styles.inputWrap}>
+                          <Text style={styles.currencyPrefix}>{symbol}</Text>
+                          <TextInput
+                            style={styles.input}
+                            value={values[p.uid] || ""}
+                            onChangeText={(t) => handleValueChange(p.uid, t)}
+                            keyboardType="decimal-pad"
+                            placeholder="0"
+                            placeholderTextColor={Colors.text.muted}
+                          />
                         </View>
                       )}
                     </View>
                   </View>
-
-                  <View style={styles.amountSection}>
-                    {mode === "equal" ? (
-                      <View style={styles.readOnlyWrap}>
-                        <Text style={styles.currencyPrefix}>{symbol}</Text>
-                        <Text style={styles.readOnlyAmount}>
-                          {(totalAmount / (participants.length + 1)).toFixed(2)}
-                        </Text>
-                      </View>
-                    ) : (
-                      <View style={styles.inputWrap}>
-                        <Text style={styles.currencyPrefix}>{symbol}</Text>
-                        <TextInput
-                          style={styles.input}
-                          value={values[p.uid] || ""}
-                          onChangeText={(t) => handleValueChange(p.uid, t)}
-                          keyboardType="decimal-pad"
-                          placeholder="0"
-                          placeholderTextColor={Colors.text.muted}
-                        />
-                      </View>
-                    )}
-                  </View>
-                </View>
-              );
-            })}
-          </ScrollView>
+                );
+              })}
+            </ScrollView>
+          </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

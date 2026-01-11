@@ -11,7 +11,9 @@ import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -174,87 +176,92 @@ function CategoryModal({
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
-      <View style={modalStyles.overlay}>
-        <View style={modalStyles.container}>
-          <View style={modalStyles.handle} />
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+      >
+        <View style={modalStyles.overlay}>
+          <View style={modalStyles.container}>
+            <View style={modalStyles.handle} />
 
-          <View style={modalStyles.header}>
-            <Text style={modalStyles.title}>
-              {categoryId ? "Edit Category" : "New Category"}
-            </Text>
-            <TouchableOpacity onPress={onClose}>
-              <Ionicons name="close" size={24} color={Colors.text.primary} />
+            <View style={modalStyles.header}>
+              <Text style={modalStyles.title}>
+                {categoryId ? "Edit Category" : "New Category"}
+              </Text>
+              <TouchableOpacity onPress={onClose}>
+                <Ionicons name="close" size={24} color={Colors.text.primary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={modalStyles.content}
+              showsVerticalScrollIndicator={false}
+            >
+              {/* Name Input */}
+              <Text style={modalStyles.label}>Name</Text>
+              <TextInput
+                style={modalStyles.input}
+                value={name}
+                onChangeText={setName}
+                placeholder="Category name"
+                placeholderTextColor={Colors.text.muted}
+                autoFocus
+              />
+
+              {/* Color Picker */}
+              <Text style={modalStyles.label}>Color</Text>
+              <View style={modalStyles.colorGrid}>
+                {CATEGORY_COLORS.map((c) => (
+                  <TouchableOpacity
+                    key={c}
+                    style={[
+                      modalStyles.colorItem,
+                      { backgroundColor: c },
+                      color === c && modalStyles.colorItemSelected,
+                    ]}
+                    onPress={() => setColor(c)}
+                  >
+                    {color === c && (
+                      <Ionicons name="checkmark" size={16} color="#FFF" />
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* Icon Picker */}
+              <Text style={modalStyles.label}>Icon</Text>
+              <View style={modalStyles.iconGrid}>
+                {CATEGORY_ICONS.slice(0, 60).map((iconName) => (
+                  <TouchableOpacity
+                    key={iconName}
+                    style={[
+                      modalStyles.iconItem,
+                      icon === iconName && {
+                        backgroundColor: color + "30",
+                        borderColor: color,
+                      },
+                    ]}
+                    onPress={() => setIcon(iconName)}
+                  >
+                    <Ionicons
+                      name={iconName as any}
+                      size={20}
+                      color={icon === iconName ? color : Colors.text.secondary}
+                    />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </ScrollView>
+
+            {/* Save Button */}
+            <TouchableOpacity style={modalStyles.saveBtn} onPress={handleSave}>
+              <Text style={modalStyles.saveBtnText}>
+                {categoryId ? "Update" : "Create"} Category
+              </Text>
             </TouchableOpacity>
           </View>
-
-          <ScrollView
-            contentContainerStyle={modalStyles.content}
-            showsVerticalScrollIndicator={false}
-          >
-            {/* Name Input */}
-            <Text style={modalStyles.label}>Name</Text>
-            <TextInput
-              style={modalStyles.input}
-              value={name}
-              onChangeText={setName}
-              placeholder="Category name"
-              placeholderTextColor={Colors.text.muted}
-              autoFocus
-            />
-
-            {/* Color Picker */}
-            <Text style={modalStyles.label}>Color</Text>
-            <View style={modalStyles.colorGrid}>
-              {CATEGORY_COLORS.map((c) => (
-                <TouchableOpacity
-                  key={c}
-                  style={[
-                    modalStyles.colorItem,
-                    { backgroundColor: c },
-                    color === c && modalStyles.colorItemSelected,
-                  ]}
-                  onPress={() => setColor(c)}
-                >
-                  {color === c && (
-                    <Ionicons name="checkmark" size={16} color="#FFF" />
-                  )}
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Icon Picker */}
-            <Text style={modalStyles.label}>Icon</Text>
-            <View style={modalStyles.iconGrid}>
-              {CATEGORY_ICONS.slice(0, 60).map((iconName) => (
-                <TouchableOpacity
-                  key={iconName}
-                  style={[
-                    modalStyles.iconItem,
-                    icon === iconName && {
-                      backgroundColor: color + "30",
-                      borderColor: color,
-                    },
-                  ]}
-                  onPress={() => setIcon(iconName)}
-                >
-                  <Ionicons
-                    name={iconName as any}
-                    size={20}
-                    color={icon === iconName ? color : Colors.text.secondary}
-                  />
-                </TouchableOpacity>
-              ))}
-            </View>
-          </ScrollView>
-
-          {/* Save Button */}
-          <TouchableOpacity style={modalStyles.saveBtn} onPress={handleSave}>
-            <Text style={modalStyles.saveBtnText}>
-              {categoryId ? "Update" : "Create"} Category
-            </Text>
-          </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

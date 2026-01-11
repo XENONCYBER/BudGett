@@ -20,7 +20,9 @@ import React, { useMemo, useState } from "react";
 import {
   Alert,
   Dimensions,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -637,26 +639,31 @@ function FilterModal({
       transparent
       onRequestClose={onClose}
     >
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
-          <View style={styles.modalHandle} />
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHandle} />
 
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Advanced Filters</Text>
-            <TouchableOpacity onPress={onClose}>
-              <Ionicons name="close" size={24} color={Colors.text.primary} />
-            </TouchableOpacity>
-          </View>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Advanced Filters</Text>
+              <TouchableOpacity onPress={onClose}>
+                <Ionicons name="close" size={24} color={Colors.text.primary} />
+              </TouchableOpacity>
+            </View>
 
-          <ScrollView
-            style={styles.modalScroll}
-            showsVerticalScrollIndicator={false}
-          >
-            {/* Time Period */}
-            <Text style={styles.filterSectionTitle}>Time Period</Text>
-            <View style={styles.filterGrid}>
-              {(["all", "today", "week", "month", "year"] as TimePeriod[]).map(
-                (period) => (
+            <ScrollView
+              style={styles.modalScroll}
+              showsVerticalScrollIndicator={false}
+            >
+              {/* Time Period */}
+              <Text style={styles.filterSectionTitle}>Time Period</Text>
+              <View style={styles.filterGrid}>
+                {(
+                  ["all", "today", "week", "month", "year"] as TimePeriod[]
+                ).map((period) => (
                   <TouchableOpacity
                     key={period}
                     style={[
@@ -680,101 +687,103 @@ function FilterModal({
                         : period.charAt(0).toUpperCase() + period.slice(1)}
                     </Text>
                   </TouchableOpacity>
-                )
-              )}
-            </View>
+                ))}
+              </View>
 
-            {/* Categories */}
-            <Text style={styles.filterSectionTitle}>Categories</Text>
-            <View style={styles.categoryGrid}>
-              {Object.entries(Categories).map(([key, cat]) => (
-                <TouchableOpacity
-                  key={key}
-                  style={[
-                    styles.categoryChip,
-                    localFilters.categories.includes(key as CategoryKey) && {
-                      backgroundColor: cat.color + "30",
-                      borderColor: cat.color,
-                    },
-                  ]}
-                  onPress={() => toggleCategory(key as CategoryKey)}
-                >
-                  <Ionicons
-                    name={cat.ionIcon as any}
-                    size={16}
-                    color={
-                      localFilters.categories.includes(key as CategoryKey)
-                        ? cat.color
-                        : Colors.text.secondary
-                    }
-                  />
-                  <Text
+              {/* Categories */}
+              <Text style={styles.filterSectionTitle}>Categories</Text>
+              <View style={styles.categoryGrid}>
+                {Object.entries(Categories).map(([key, cat]) => (
+                  <TouchableOpacity
+                    key={key}
                     style={[
-                      styles.categoryLabel,
+                      styles.categoryChip,
                       localFilters.categories.includes(key as CategoryKey) && {
-                        color: cat.color,
+                        backgroundColor: cat.color + "30",
+                        borderColor: cat.color,
                       },
                     ]}
+                    onPress={() => toggleCategory(key as CategoryKey)}
                   >
-                    {cat.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Amount Range */}
-            <Text style={styles.filterSectionTitle}>Amount Range</Text>
-            <View style={styles.amountRow}>
-              <View style={styles.amountInput}>
-                <Text style={styles.amountLabel}>Min</Text>
-                <TextInput
-                  style={styles.amountField}
-                  placeholder="0"
-                  placeholderTextColor={Colors.text.muted}
-                  keyboardType="numeric"
-                  value={localFilters.minAmount?.toString() || ""}
-                  onChangeText={(v) =>
-                    setLocalFilters((f) => ({
-                      ...f,
-                      minAmount: v ? parseFloat(v) : null,
-                    }))
-                  }
-                />
+                    <Ionicons
+                      name={cat.ionIcon as any}
+                      size={16}
+                      color={
+                        localFilters.categories.includes(key as CategoryKey)
+                          ? cat.color
+                          : Colors.text.secondary
+                      }
+                    />
+                    <Text
+                      style={[
+                        styles.categoryLabel,
+                        localFilters.categories.includes(
+                          key as CategoryKey
+                        ) && {
+                          color: cat.color,
+                        },
+                      ]}
+                    >
+                      {cat.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
               </View>
-              <Text style={styles.amountSeparator}>to</Text>
-              <View style={styles.amountInput}>
-                <Text style={styles.amountLabel}>Max</Text>
-                <TextInput
-                  style={styles.amountField}
-                  placeholder="∞"
-                  placeholderTextColor={Colors.text.muted}
-                  keyboardType="numeric"
-                  value={localFilters.maxAmount?.toString() || ""}
-                  onChangeText={(v) =>
-                    setLocalFilters((f) => ({
-                      ...f,
-                      maxAmount: v ? parseFloat(v) : null,
-                    }))
-                  }
-                />
-              </View>
-            </View>
-          </ScrollView>
 
-          {/* Actions */}
-          <View style={styles.modalActions}>
-            <TouchableOpacity style={styles.resetBtn} onPress={onReset}>
-              <Text style={styles.resetBtnText}>Reset All</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.applyBtn}
-              onPress={() => onApply(localFilters)}
-            >
-              <Text style={styles.applyBtnText}>Apply Filters</Text>
-            </TouchableOpacity>
+              {/* Amount Range */}
+              <Text style={styles.filterSectionTitle}>Amount Range</Text>
+              <View style={styles.amountRow}>
+                <View style={styles.amountInput}>
+                  <Text style={styles.amountLabel}>Min</Text>
+                  <TextInput
+                    style={styles.amountField}
+                    placeholder="0"
+                    placeholderTextColor={Colors.text.muted}
+                    keyboardType="numeric"
+                    value={localFilters.minAmount?.toString() || ""}
+                    onChangeText={(v) =>
+                      setLocalFilters((f) => ({
+                        ...f,
+                        minAmount: v ? parseFloat(v) : null,
+                      }))
+                    }
+                  />
+                </View>
+                <Text style={styles.amountSeparator}>to</Text>
+                <View style={styles.amountInput}>
+                  <Text style={styles.amountLabel}>Max</Text>
+                  <TextInput
+                    style={styles.amountField}
+                    placeholder="∞"
+                    placeholderTextColor={Colors.text.muted}
+                    keyboardType="numeric"
+                    value={localFilters.maxAmount?.toString() || ""}
+                    onChangeText={(v) =>
+                      setLocalFilters((f) => ({
+                        ...f,
+                        maxAmount: v ? parseFloat(v) : null,
+                      }))
+                    }
+                  />
+                </View>
+              </View>
+            </ScrollView>
+
+            {/* Actions */}
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.resetBtn} onPress={onReset}>
+                <Text style={styles.resetBtnText}>Reset All</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.applyBtn}
+                onPress={() => onApply(localFilters)}
+              >
+                <Text style={styles.applyBtnText}>Apply Filters</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -1,12 +1,12 @@
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Card } from "@/components/ui/GlassCard";
 import {
-    Categories,
-    CategoryKey,
-    Colors,
-    Shape,
-    Spacing,
-    Typography,
+  Categories,
+  CategoryKey,
+  Colors,
+  Shape,
+  Spacing,
+  Typography,
 } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
 import { useCategoryStore } from "@/store/category-store";
@@ -16,14 +16,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-    Alert,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -36,7 +38,11 @@ export default function QuickTransactionsScreen() {
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [deleteDialog, setDeleteDialog] = useState<{ visible: boolean; id: string; title: string }>({
+  const [deleteDialog, setDeleteDialog] = useState<{
+    visible: boolean;
+    id: string;
+    title: string;
+  }>({
     visible: false,
     id: "",
     title: "",
@@ -296,178 +302,187 @@ function QuickTransactionModal({
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
-      <View style={modalStyles.overlay}>
-        <View style={modalStyles.container}>
-          <View style={modalStyles.handle} />
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+      >
+        <View style={modalStyles.overlay}>
+          <View style={modalStyles.container}>
+            <View style={modalStyles.handle} />
 
-          <View style={modalStyles.header}>
-            <Text style={modalStyles.title}>
-              {editId ? "Edit Template" : "New Template"}
-            </Text>
-            <TouchableOpacity onPress={onClose}>
-              <Ionicons name="close" size={24} color={Colors.text.primary} />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView
-            contentContainerStyle={modalStyles.content}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {/* Type Toggle */}
-            <View style={modalStyles.typeToggle}>
-              <TouchableOpacity
-                style={[
-                  modalStyles.typeBtn,
-                  type === "expense" && modalStyles.typeBtnActiveExpense,
-                ]}
-                onPress={() => setType("expense")}
-              >
-                <Text
-                  style={[
-                    modalStyles.typeBtnText,
-                    type === "expense" && modalStyles.typeBtnTextActive,
-                  ]}
-                >
-                  Expense
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  modalStyles.typeBtn,
-                  type === "income" && modalStyles.typeBtnActiveIncome,
-                ]}
-                onPress={() => setType("income")}
-              >
-                <Text
-                  style={[
-                    modalStyles.typeBtnText,
-                    type === "income" && modalStyles.typeBtnTextActive,
-                  ]}
-                >
-                  Income
-                </Text>
+            <View style={modalStyles.header}>
+              <Text style={modalStyles.title}>
+                {editId ? "Edit Template" : "New Template"}
+              </Text>
+              <TouchableOpacity onPress={onClose}>
+                <Ionicons name="close" size={24} color={Colors.text.primary} />
               </TouchableOpacity>
             </View>
 
-            {/* Title */}
-            <Text style={modalStyles.label}>Title</Text>
-            <TextInput
-              style={modalStyles.input}
-              value={title}
-              onChangeText={setTitle}
-              placeholder="e.g., Biryani"
-              placeholderTextColor={Colors.text.muted}
-            />
-
-            {/* Amount */}
-            <Text style={modalStyles.label}>Amount</Text>
-            <TextInput
-              style={modalStyles.input}
-              value={amount}
-              onChangeText={setAmount}
-              placeholder="0"
-              placeholderTextColor={Colors.text.muted}
-              keyboardType="decimal-pad"
-            />
-
-            {/* Category */}
-            <Text style={modalStyles.label}>Category</Text>
-            <TouchableOpacity
-              style={modalStyles.selector}
-              onPress={() => setShowCategoryPicker(true)}
+            <ScrollView
+              contentContainerStyle={modalStyles.content}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
             >
-              <Ionicons
-                name={(selectedCategory?.ionIcon || "grid") as any}
-                size={20}
-                color={selectedCategory?.color || Colors.text.muted}
-              />
-              <Text style={modalStyles.selectorText}>
-                {selectedCategory?.name || "Select category"}
-              </Text>
-              <Ionicons
-                name="chevron-down"
-                size={20}
-                color={Colors.text.muted}
-              />
-            </TouchableOpacity>
-
-            {/* Category Picker Inline */}
-            {showCategoryPicker && (
-              <View style={modalStyles.categoryGrid}>
-                {allCategories.map((cat) => (
-                  <TouchableOpacity
-                    key={cat.id}
+              {/* Type Toggle */}
+              <View style={modalStyles.typeToggle}>
+                <TouchableOpacity
+                  style={[
+                    modalStyles.typeBtn,
+                    type === "expense" && modalStyles.typeBtnActiveExpense,
+                  ]}
+                  onPress={() => setType("expense")}
+                >
+                  <Text
                     style={[
-                      modalStyles.categoryChip,
-                      category === cat.id && {
-                        backgroundColor: cat.color + "30",
-                        borderColor: cat.color,
-                      },
+                      modalStyles.typeBtnText,
+                      type === "expense" && modalStyles.typeBtnTextActive,
                     ]}
-                    onPress={() => {
-                      setCategory(cat.id as CategoryKey);
-                      setShowCategoryPicker(false);
-                    }}
                   >
-                    <Ionicons
-                      name={cat.ionIcon as any}
-                      size={14}
-                      color={category === cat.id ? cat.color : Colors.text.secondary}
-                    />
-                    <Text
+                    Expense
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    modalStyles.typeBtn,
+                    type === "income" && modalStyles.typeBtnActiveIncome,
+                  ]}
+                  onPress={() => setType("income")}
+                >
+                  <Text
+                    style={[
+                      modalStyles.typeBtnText,
+                      type === "income" && modalStyles.typeBtnTextActive,
+                    ]}
+                  >
+                    Income
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Title */}
+              <Text style={modalStyles.label}>Title</Text>
+              <TextInput
+                style={modalStyles.input}
+                value={title}
+                onChangeText={setTitle}
+                placeholder="e.g., Biryani"
+                placeholderTextColor={Colors.text.muted}
+              />
+
+              {/* Amount */}
+              <Text style={modalStyles.label}>Amount</Text>
+              <TextInput
+                style={modalStyles.input}
+                value={amount}
+                onChangeText={setAmount}
+                placeholder="0"
+                placeholderTextColor={Colors.text.muted}
+                keyboardType="decimal-pad"
+              />
+
+              {/* Category */}
+              <Text style={modalStyles.label}>Category</Text>
+              <TouchableOpacity
+                style={modalStyles.selector}
+                onPress={() => setShowCategoryPicker(true)}
+              >
+                <Ionicons
+                  name={(selectedCategory?.ionIcon || "grid") as any}
+                  size={20}
+                  color={selectedCategory?.color || Colors.text.muted}
+                />
+                <Text style={modalStyles.selectorText}>
+                  {selectedCategory?.name || "Select category"}
+                </Text>
+                <Ionicons
+                  name="chevron-down"
+                  size={20}
+                  color={Colors.text.muted}
+                />
+              </TouchableOpacity>
+
+              {/* Category Picker Inline */}
+              {showCategoryPicker && (
+                <View style={modalStyles.categoryGrid}>
+                  {allCategories.map((cat) => (
+                    <TouchableOpacity
+                      key={cat.id}
                       style={[
-                        modalStyles.categoryChipText,
-                        category === cat.id && { color: cat.color },
+                        modalStyles.categoryChip,
+                        category === cat.id && {
+                          backgroundColor: cat.color + "30",
+                          borderColor: cat.color,
+                        },
                       ]}
+                      onPress={() => {
+                        setCategory(cat.id as CategoryKey);
+                        setShowCategoryPicker(false);
+                      }}
                     >
-                      {cat.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
+                      <Ionicons
+                        name={cat.ionIcon as any}
+                        size={14}
+                        color={
+                          category === cat.id
+                            ? cat.color
+                            : Colors.text.secondary
+                        }
+                      />
+                      <Text
+                        style={[
+                          modalStyles.categoryChipText,
+                          category === cat.id && { color: cat.color },
+                        ]}
+                      >
+                        {cat.name}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
 
-            {/* Account */}
-            <Text style={modalStyles.label}>Account</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={modalStyles.accountRow}>
-                {accounts.map((acc) => (
-                  <TouchableOpacity
-                    key={acc.id}
-                    style={[
-                      modalStyles.accountChip,
-                      accountId === acc.id && modalStyles.accountChipActive,
-                    ]}
-                    onPress={() => setAccountId(acc.id)}
-                  >
-                    <Text style={modalStyles.accountName}>{acc.name}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+              {/* Account */}
+              <Text style={modalStyles.label}>Account</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <View style={modalStyles.accountRow}>
+                  {accounts.map((acc) => (
+                    <TouchableOpacity
+                      key={acc.id}
+                      style={[
+                        modalStyles.accountChip,
+                        accountId === acc.id && modalStyles.accountChipActive,
+                      ]}
+                      onPress={() => setAccountId(acc.id)}
+                    >
+                      <Text style={modalStyles.accountName}>{acc.name}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </ScrollView>
+
+              {/* Note */}
+              <Text style={modalStyles.label}>Note (optional)</Text>
+              <TextInput
+                style={[modalStyles.input, { height: 60 }]}
+                value={note}
+                onChangeText={setNote}
+                placeholder="Add a note..."
+                placeholderTextColor={Colors.text.muted}
+                multiline
+              />
             </ScrollView>
 
-            {/* Note */}
-            <Text style={modalStyles.label}>Note (optional)</Text>
-            <TextInput
-              style={[modalStyles.input, { height: 60 }]}
-              value={note}
-              onChangeText={setNote}
-              placeholder="Add a note..."
-              placeholderTextColor={Colors.text.muted}
-              multiline
-            />
-          </ScrollView>
-
-          {/* Save Button */}
-          <TouchableOpacity style={modalStyles.saveBtn} onPress={handleSave}>
-            <Ionicons name="flash" size={20} color="#FFF" />
-            <Text style={modalStyles.saveBtnText}>
-              {editId ? "Update" : "Create"} Template
-            </Text>
-          </TouchableOpacity>
+            {/* Save Button */}
+            <TouchableOpacity style={modalStyles.saveBtn} onPress={handleSave}>
+              <Ionicons name="flash" size={20} color="#FFF" />
+              <Text style={modalStyles.saveBtnText}>
+                {editId ? "Update" : "Create"} Template
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

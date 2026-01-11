@@ -7,6 +7,7 @@ import { useUserStore } from "@/store/user-store";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
+import { getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -56,6 +57,26 @@ export default function EditProfileScreen() {
       setAvatarUrl(profile.avatarUrl || "");
     }
   }, [profile]);
+
+  // Upload image to Firebase Storage and return download URL
+  const uploadImageToStorage = async (uri: string): Promise<string> => {
+    if (!user?.uid) throw new Error("User not authenticated");
+
+    // Fetch the image as blob
+    const response = await fetch(uri);
+    const blob = await response.blob();
+
+    // Create a reference in Firebase Storage
+    const storage = getStorage();
+    const imageRef = ref(storage, `avatars/${user.uid}/profile.jpg`);
+
+    // Upload the image
+    await uploadBytes(imageRef, blob);
+
+    // Get the download URL
+    const downloadUrl = await getDownloadURL(imageRef);
+    return downloadUrl;
+  };
 
   const handleDisplayNameChange = (text: string) => {
     setDisplayName(text);
@@ -110,9 +131,19 @@ export default function EditProfileScreen() {
         displayName: displayName.trim(),
       };
 
-      // Include avatar URL if changed
-      if (avatarUrl !== profile?.avatarUrl) {
-        updates.avatarUrl = avatarUrl;
+      // Upload image to Firebase Storage if changed and it's a local file
+      if (avatarUrl && avatarUrl !== profile?.avatarUrl) {
+        // Check if it's a local file URI (not already a Firebase URL)
+        if (
+          avatarUrl.startsWith("file://") ||
+          avatarUrl.startsWith("content://")
+        ) {
+          const uploadedUrl = await uploadImageToStorage(avatarUrl);
+          updates.avatarUrl = uploadedUrl;
+          setAvatarUrl(uploadedUrl); // Update local state with Firebase URL
+        } else {
+          updates.avatarUrl = avatarUrl;
+        }
       }
 
       await updateProfile(updates);

@@ -2,6 +2,7 @@ import { db } from '@/config/firebase';
 import {
     addDoc,
     collection,
+    deleteDoc,
     doc,
     onSnapshot,
     orderBy,
@@ -56,7 +57,7 @@ interface SharedTransactionState {
     // Actions
     createSharedTransaction: (data: Omit<SharedTransaction, 'id' | 'createdAt' | 'expiresAt' | 'status' | 'autoApproved'>) => Promise<string>;
     approveTransaction: (id: string) => Promise<void>;
-    declineTransaction: (id: string) => Promise<void>;
+    deleteTransaction: (id: string, creatorUid: string) => Promise<void>;
     autoApproveExpired: () => Promise<void>;
 
     // Getters
@@ -164,8 +165,8 @@ export const useSharedTransactionStore = create<SharedTransactionState>((set, ge
         }
     },
 
-    // Participant declines the transaction - revert balances
-    declineTransaction: async (id) => {
+    // Delete transaction - only creator can delete, reverts balances and removes from both sides
+    deleteTransaction: async (id, creatorUid) => {
         set({ loading: true });
         try {
             const transaction = get().sharedTransactions.find((t) => t.id === id);
@@ -173,7 +174,12 @@ export const useSharedTransactionStore = create<SharedTransactionState>((set, ge
                 throw new Error('Transaction not found');
             }
 
-            // Revert the balance on creator's side
+            // Verify that only the creator can delete
+            if (transaction.creatorUid !== creatorUid) {
+                throw new Error('Only the transaction creator can delete this transaction');
+            }
+
+            // Revert the balance - undo what was added when transaction was created
             const { updateFriendBalance, friends } = useFriendsStore.getState();
             const friend = friends.find((f) => f.uid === transaction.participantUid);
             if (friend) {
@@ -182,10 +188,8 @@ export const useSharedTransactionStore = create<SharedTransactionState>((set, ge
                 await updateFriendBalance(transaction.participantUid, newBalance);
             }
 
-            // Update status to declined
-            await updateDoc(doc(db, 'sharedTransactions', id), {
-                status: 'declined',
-            });
+            // Delete from Firestore - this removes it from BOTH sides since they share the same document
+            await deleteDoc(doc(db, 'sharedTransactions', id));
 
             set({ loading: false });
         } catch (error: any) {

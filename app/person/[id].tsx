@@ -62,7 +62,7 @@ export default function PersonDetailScreen() {
   const {
     sharedTransactions,
     approveTransaction,
-    declineTransaction,
+    deleteTransaction,
     createSharedTransaction,
   } = useSharedTransactionStore();
 
@@ -698,9 +698,13 @@ export default function PersonDetailScreen() {
               (transaction, index) => {
                 const isCreator = transaction.creatorUid === user?.uid;
                 const isPending = transaction.status === "pending";
-                // Amount from my perspective: positive = they owe me, negative = I owe them
+                // Amount from my perspective:
+                // If I'm the creator: participantAmount > 0 means they owe me (positive/green)
+                // If I'm the participant: participantAmount > 0 means I owe them (negative/red)
                 const myAmount = Math.abs(transaction.participantAmount);
-                const theyOweMe = transaction.participantAmount > 0;
+                const theyOweMe = isCreator
+                  ? transaction.participantAmount > 0
+                  : transaction.participantAmount < 0;
 
                 return (
                   <Card
@@ -775,6 +779,22 @@ export default function PersonDetailScreen() {
                         {theyOweMe ? "+" : "-"}
                         {formatCurrency(myAmount)}
                       </Text>
+
+                      {/* Delete button - only visible to creator */}
+                      {isCreator && (
+                        <TouchableOpacity
+                          style={styles.deleteTransactionBtn}
+                          onPress={() => {
+                            deleteTransaction(transaction.id, user?.uid || "");
+                          }}
+                        >
+                          <Ionicons
+                            name="trash-outline"
+                            size={18}
+                            color={Colors.expense}
+                          />
+                        </TouchableOpacity>
+                      )}
                     </View>
                   </Card>
                 );
@@ -1036,13 +1056,14 @@ export default function PersonDetailScreen() {
 
       {/* Add Transaction Modal (for contacts and friends) */}
       <Modal visible={showAddModal} transparent animationType="fade">
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setShowAddModal(false)}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={{ flex: 1 }}
         >
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
+          <TouchableOpacity
+            style={styles.modalOverlay}
+            activeOpacity={1}
+            onPress={() => setShowAddModal(false)}
           >
             <Animated.View
               entering={FadeInDown}
@@ -1058,14 +1079,14 @@ export default function PersonDetailScreen() {
                 <TouchableOpacity
                   style={[
                     styles.toggleBtn,
-                    transactionType === "gave" && styles.toggleBtnActive,
+                    transactionType === "gave" && styles.toggleBtnActiveGreen,
                   ]}
                   onPress={() => setTransactionType("gave")}
                 >
                   <Ionicons
                     name="arrow-up"
                     size={18}
-                    color={transactionType === "gave" ? "#FFF" : Colors.expense}
+                    color={transactionType === "gave" ? "#FFF" : Colors.income}
                   />
                   <Text
                     style={[
@@ -1080,8 +1101,7 @@ export default function PersonDetailScreen() {
                 <TouchableOpacity
                   style={[
                     styles.toggleBtn,
-                    transactionType === "received" &&
-                      styles.toggleBtnActiveGreen,
+                    transactionType === "received" && styles.toggleBtnActive,
                   ]}
                   onPress={() => setTransactionType("received")}
                 >
@@ -1089,7 +1109,7 @@ export default function PersonDetailScreen() {
                     name="arrow-down"
                     size={18}
                     color={
-                      transactionType === "received" ? "#FFF" : Colors.income
+                      transactionType === "received" ? "#FFF" : Colors.expense
                     }
                   />
                   <Text
@@ -1152,8 +1172,8 @@ export default function PersonDetailScreen() {
                 disabled={loading || !amount || !description.trim()}
               />
             </Animated.View>
-          </KeyboardAvoidingView>
-        </TouchableOpacity>
+          </TouchableOpacity>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -1448,6 +1468,10 @@ const styles = StyleSheet.create({
   transactionAmount: {
     ...Typography.titleMedium,
     fontWeight: "700",
+  },
+  deleteTransactionBtn: {
+    padding: Spacing.xs,
+    marginLeft: Spacing.sm,
   },
   emptyCard: {
     alignItems: "center",

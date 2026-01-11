@@ -86,7 +86,8 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
             ),
         }));
 
-        // Persist to Firestore
+        // Persist to Firestore - update BOTH sides of the friendship
+        // My balance = X means friend's balance = -X
         try {
             const currentUser = useAuthStore.getState().user;
             if (!currentUser) return;
@@ -101,9 +102,11 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
             for (const docSnap of snapshot.docs) {
                 const data = docSnap.data();
                 if (data.users.includes(uid)) {
-                    // Found the friendship, update the balance
+                    // Found the friendship, update BOTH balances
+                    // My balance is positive (they owe me) = their balance is negative (they owe me)
                     await updateDoc(doc(db, 'friendships', docSnap.id), {
                         [`balances.${currentUser.uid}`]: balance,
+                        [`balances.${uid}`]: -balance, // Opposite for the friend
                     });
                     break;
                 }

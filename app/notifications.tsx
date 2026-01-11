@@ -2,12 +2,10 @@ import { Card } from "@/components/ui/GlassCard";
 import { Toast } from "@/components/ui/Toast";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { Notification, useNotificationStore } from "@/store/notification-store";
-import { useSharedTransactionStore } from "@/store/shared-transaction-store";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -37,15 +35,11 @@ function NotificationItem({
   notification,
   onPress,
   onDelete,
-  onApprove,
-  onDecline,
   loading,
 }: {
   notification: Notification;
   onPress: () => void;
   onDelete: () => void;
-  onApprove?: () => void;
-  onDecline?: () => void;
   loading?: boolean;
 }) {
   const timeAgo = getTimeAgo(new Date(notification.createdAt));
@@ -53,18 +47,10 @@ function NotificationItem({
     NOTIFICATION_COLORS[notification.type] || Colors.text.secondary;
 
   // Check if this is a pending transaction notification that needs approval
-  const showApprovalButtons =
+  const isPendingTransaction =
     notification.type === "transaction" &&
     notification.status === "pending" &&
     notification.relatedTransactionId;
-
-  // Calculate days remaining until expiry
-  const daysRemaining = notification.expiresAt
-    ? Math.ceil(
-        (new Date(notification.expiresAt).getTime() - Date.now()) /
-          (1000 * 60 * 60 * 24)
-      )
-    : 0;
 
   return (
     <Animated.View entering={FadeInDown} exiting={FadeOutRight}>
@@ -101,55 +87,19 @@ function NotificationItem({
             </Text>
             <View style={styles.metaRow}>
               <Text style={styles.time}>{timeAgo}</Text>
-              {showApprovalButtons && daysRemaining > 0 && (
-                <Text style={styles.expiryText}>
-                  {daysRemaining}d left to decline
-                </Text>
+              {isPendingTransaction && (
+                <Text style={styles.pendingText}>Pending approval</Text>
               )}
             </View>
 
-            {/* Approval Buttons */}
-            {showApprovalButtons && (
-              <View style={styles.approvalRow}>
-                {loading ? (
-                  <ActivityIndicator size="small" color={Colors.primary.main} />
-                ) : (
-                  <>
-                    <TouchableOpacity
-                      style={[styles.approvalBtn, styles.declineBtn]}
-                      onPress={onDecline}
-                    >
-                      <Ionicons name="close" size={16} color={Colors.expense} />
-                      <Text
-                        style={[
-                          styles.approvalBtnText,
-                          { color: Colors.expense },
-                        ]}
-                      >
-                        Decline
-                      </Text>
-                    </TouchableOpacity>
-                    <Text style={styles.approvalHint}>
-                      Auto-approved if not declined
-                    </Text>
-                  </>
-                )}
-              </View>
-            )}
-
-            {/* Show approved/declined status */}
+            {/* Show approved status */}
             {notification.type === "transaction" &&
-              notification.status !== "pending" && (
+              notification.status === "approved" && (
                 <View
                   style={[
                     styles.statusBadge,
                     {
-                      backgroundColor:
-                        notification.status === "approved"
-                          ? Colors.income + "20"
-                          : notification.status === "declined"
-                          ? Colors.expense + "20"
-                          : Colors.warning + "20",
+                      backgroundColor: Colors.income + "20",
                     },
                   ]}
                 >
@@ -157,20 +107,11 @@ function NotificationItem({
                     style={[
                       styles.statusText,
                       {
-                        color:
-                          notification.status === "approved"
-                            ? Colors.income
-                            : notification.status === "declined"
-                            ? Colors.expense
-                            : Colors.warning,
+                        color: Colors.income,
                       },
                     ]}
                   >
-                    {notification.status === "approved"
-                      ? "✓ Approved"
-                      : notification.status === "declined"
-                      ? "✗ Declined"
-                      : "Expired"}
+                    ✓ Approved
                   </Text>
                 </View>
               )}
@@ -198,7 +139,6 @@ function getTimeAgo(date: Date): string {
 
 export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
-  const [loadingId, setLoadingId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"transactions" | "settlements">(
     "transactions"
   );
@@ -215,36 +155,13 @@ export default function NotificationsScreen() {
     markAllAsRead,
     removeNotification,
     clearAll,
-    declineNotification,
   } = useNotificationStore();
-
-  const { declineTransaction } = useSharedTransactionStore();
 
   const showToast = (
     message: string,
     type: "success" | "error" | "warning" | "info" = "info"
   ) => {
     setToast({ visible: true, message, type });
-  };
-
-  const handleDecline = async (notification: Notification) => {
-    if (!notification.relatedTransactionId) return;
-
-    setLoadingId(notification.id);
-    try {
-      // Decline the shared transaction
-      await declineTransaction(notification.relatedTransactionId);
-
-      // Update notification status
-      await declineNotification(notification.id);
-
-      showToast("Transaction declined", "success");
-    } catch (error) {
-      console.error("Failed to decline:", error);
-      showToast("Failed to decline transaction", "error");
-    } finally {
-      setLoadingId(null);
-    }
   };
 
   const handleNotificationPress = (notification: Notification) => {
@@ -390,8 +307,6 @@ export default function NotificationsScreen() {
                 notification={notification}
                 onPress={() => handleNotificationPress(notification)}
                 onDelete={() => removeNotification(notification.id)}
-                onDecline={() => handleDecline(notification)}
-                loading={loadingId === notification.id}
               />
             ))}
 
@@ -542,34 +457,9 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
     gap: Spacing.md,
   },
-  expiryText: {
+  pendingText: {
     ...Typography.labelSmall,
     color: Colors.warning,
-  },
-  approvalRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: Spacing.sm,
-    gap: Spacing.sm,
-  },
-  approvalBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: Shape.sm,
-  },
-  declineBtn: {
-    backgroundColor: Colors.expense + "15",
-  },
-  approvalBtnText: {
-    ...Typography.labelSmall,
-    fontWeight: "600",
-  },
-  approvalHint: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
     fontStyle: "italic",
   },
   statusBadge: {
