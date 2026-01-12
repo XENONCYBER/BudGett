@@ -2,24 +2,26 @@ import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
-  Modal,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  View,
+    Modal,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    TouchableWithoutFeedback,
+    View,
 } from "react-native";
 import Animated, {
-  FadeIn,
-  FadeOut,
-  SlideInDown,
-  SlideOutDown,
+    FadeIn,
+    FadeOut,
+    SlideInDown,
+    SlideOutDown,
 } from "react-native-reanimated";
 
 export interface DialogButton {
   text: string;
   onPress: () => void;
   variant?: "primary" | "secondary" | "danger" | "ghost";
+  backgroundColor?: string;
+  textColor?: string;
 }
 
 interface CustomDialogProps {
@@ -103,9 +105,9 @@ export function CustomDialog({
               {/* Buttons */}
               <View style={styles.buttonContainer}>
                 {buttons.map((button, index) => {
-                  const { backgroundColor, textColor } = getButtonStyle(
-                    button.variant
-                  );
+                  const style = getButtonStyle(button.variant);
+                  const backgroundColor = button.backgroundColor || style.backgroundColor;
+                  const textColor = button.textColor || style.textColor;
                   return (
                     <TouchableOpacity
                       key={index}
@@ -135,13 +137,19 @@ export function CustomDialog({
 // Confirmation dialog helper
 interface ConfirmDialogProps {
   visible: boolean;
-  onClose: () => void;
+  onClose?: () => void;
   onConfirm: () => void;
   title: string;
   message?: string;
   confirmText?: string;
   cancelText?: string;
+
   variant?: "danger" | "primary";
+  confirmColor?: string;
+  icon?: any;
+  iconColor?: string;
+  onCancel?: () => void;
+  loading?: boolean;
 }
 
 export function ConfirmDialog({
@@ -153,21 +161,29 @@ export function ConfirmDialog({
   confirmText = "Confirm",
   cancelText = "Cancel",
   variant = "primary",
+  confirmColor,
+  icon,
+  iconColor,
+  onCancel,
+  loading,
 }: ConfirmDialogProps) {
+  const handleClose = onCancel || onClose || (() => {});
+  
   return (
     <CustomDialog
       visible={visible}
-      onClose={onClose}
+      onClose={handleClose}
       title={title}
       message={message}
-      icon={variant === "danger" ? "warning-outline" : "help-circle-outline"}
-      iconColor={variant === "danger" ? Colors.error : Colors.primary.main}
+      icon={icon || (variant === "danger" ? "warning-outline" : "help-circle-outline")}
+      iconColor={iconColor || (variant === "danger" ? Colors.error : Colors.primary.main)}
       buttons={[
-        { text: cancelText, onPress: onClose, variant: "ghost" },
+        { text: cancelText, onPress: handleClose, variant: "ghost" },
         {
-          text: confirmText,
+          text: loading ? "Please wait..." : confirmText,
           onPress: onConfirm,
           variant: variant === "danger" ? "danger" : "primary",
+          backgroundColor: confirmColor,
         },
       ]}
     />

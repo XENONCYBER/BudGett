@@ -1,5 +1,5 @@
 import { GradientButton } from "@/components/ui/Button";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useSettingsStore } from "@/store/settings-store";

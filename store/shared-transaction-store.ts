@@ -14,7 +14,7 @@ import { create } from 'zustand';
 import { useFriendsStore } from './friends-store';
 import { useNotificationStore } from './notification-store';
 
-export type SharedTransactionStatus = 'pending' | 'approved' | 'declined';
+export type SharedTransactionStatus = 'pending' | 'approved';
 
 export interface SharedTransaction {
     id: string;
@@ -88,19 +88,19 @@ export const useSharedTransactionStore = create<SharedTransactionState>((set, ge
                 // Transaction info visible to participant
                 title: data.title,
                 category: data.category,
-                
+
                 // Creator info
                 creatorUid: data.creatorUid,
                 creatorName: data.creatorName,
-                
+
                 // Participant info - the main data they care about
                 participantUid: data.participantUid,
                 participantName: data.participantName,
                 participantAmount: data.participantAmount, // Only their specific share
-                
+
                 // For Firestore queries
                 users: [data.creatorUid, data.participantUid],
-                
+
                 // Status tracking
                 status: 'pending',
                 autoApproved: false,

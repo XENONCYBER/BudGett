@@ -1,6 +1,6 @@
 import { Avatar } from "@/components/ui/Avatar";
 import { GradientButton } from "@/components/ui/Button";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Card } from "@/components/ui/GlassCard";
 import { Toast } from "@/components/ui/Toast";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
@@ -9,8 +9,8 @@ import { ContactTransaction, useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useSettingsStore } from "@/store/settings-store";
 import {
-  SharedTransaction,
-  useSharedTransactionStore,
+    SharedTransaction,
+    useSharedTransactionStore,
 } from "@/store/shared-transaction-store";
 import { useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
@@ -18,15 +18,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Alert,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -181,9 +182,7 @@ export default function PersonDetailScreen() {
       activeTransactions: friendSharedTxs.filter(
         (t) => t.status === "pending" || t.status === "approved"
       ),
-      settledTransactions: friendSharedTxs.filter(
-        (t) => t.status === "declined"
-      ),
+      settledTransactions: [], // Declined feature removed
     };
   }, [personData, id, contactTransactions, sharedTransactions]);
 
@@ -1723,32 +1722,5 @@ const styles = StyleSheet.create({
     ...Typography.labelSmall,
     color: Colors.warning,
     fontStyle: "italic",
-  },
-  approvalRow: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: Spacing.md,
-    marginTop: Spacing.md,
-    paddingTop: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: Colors.outline,
-  },
-  approvalBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: Shape.md,
-  },
-  declineBtn: {
-    backgroundColor: Colors.expense + "15",
-  },
-  approveBtn: {
-    backgroundColor: Colors.income + "15",
-  },
-  approvalBtnText: {
-    ...Typography.labelMedium,
-    fontWeight: "600",
   },
 });

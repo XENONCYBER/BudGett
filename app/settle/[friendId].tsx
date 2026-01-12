@@ -12,16 +12,16 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
 import {
-  Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Alert,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -140,7 +140,7 @@ export default function SettleUpScreen() {
       const settleAmount = parseFloat(amount);
 
       // Create settlement that syncs to both users
-      // Status is "pending" - auto-accepted unless friend declines within 15 days
+      // Status is "pending" - auto-accepted after 15 days
       const newSettlement: Settlement = {
         id: "settle-" + Date.now(),
         payerId: myUid, // I am paying
@@ -148,7 +148,7 @@ export default function SettleUpScreen() {
         receiverId: selectedFriendId,
         receiverName: selectedFriend.displayName,
         amount: settleAmount,
-        status: "pending", // Auto-accepted unless declined
+        status: "pending", // Auto-accepted after 15 days
         note: note.trim() || undefined,
         timestamp: new Date(),
         accountId: selectedAccountId || undefined,
@@ -167,7 +167,7 @@ export default function SettleUpScreen() {
       }
 
       // Send notification to friend about the payment
-      // This payment is auto-accepted - they can decline within 15 days
+      // This payment is auto-accepted after 15 days
       addNotification({
         type: "settlement",
         title: "Payment Received",
@@ -188,7 +188,7 @@ export default function SettleUpScreen() {
         "Payment Recorded",
         `Payment of ${symbol}${settleAmount.toFixed(2)} recorded and sent to ${
           selectedFriend.displayName
-        }. Auto-accepted unless declined.`,
+        }. Auto-accepted after 15 days.`,
         [{ text: "OK", onPress: () => router.back() }]
       );
     } catch (error) {

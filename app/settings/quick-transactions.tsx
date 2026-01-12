@@ -1,12 +1,12 @@
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Card } from "@/components/ui/GlassCard";
 import {
-  Categories,
-  CategoryKey,
-  Colors,
-  Shape,
-  Spacing,
-  Typography,
+    Categories,
+    CategoryKey,
+    Colors,
+    Shape,
+    Spacing,
+    Typography,
 } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
 import { useCategoryStore } from "@/store/category-store";
@@ -16,16 +16,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-  Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Alert,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

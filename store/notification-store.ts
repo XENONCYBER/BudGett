@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-export type NotificationStatus = 'pending' | 'approved' | 'declined' | 'expired';
+export type NotificationStatus = 'pending' | 'approved' | 'expired';
 
 export interface Notification {
   id: string;
@@ -33,7 +33,6 @@ interface NotificationState {
 
   // New approval actions
   approveNotification: (id: string) => void;
-  declineNotification: (id: string) => Promise<void>;
   archiveExpired: () => void;
   getActiveNotifications: () => Notification[];
   getHiddenNotifications: () => Notification[];
@@ -117,28 +116,7 @@ export const useNotificationStore = create<NotificationState>()(
         }));
       },
 
-      // Decline a transaction notification (will need to revert balances)
-      declineNotification: async (id) => {
-        const notification = get().notifications.find((n) => n.id === id);
-        if (!notification) return;
 
-        // If there's a related transaction, we need to handle balance reversion
-        // This will be handled by the shared-transaction-store
-        if (notification.relatedTransactionId) {
-          // Import and call the revert function from shared-transaction-store
-          // This will be connected when we create that store
-          console.log('Declining transaction:', notification.relatedTransactionId);
-        }
-
-        set((state) => ({
-          notifications: state.notifications.map((n) =>
-            n.id === id ? { ...n, status: 'declined' as NotificationStatus, read: true } : n
-          ),
-          unreadCount: state.notifications.find((n) => n.id === id && !n.read)
-            ? Math.max(0, state.unreadCount - 1)
-            : state.unreadCount,
-        }));
-      },
 
       // Archive notifications older than 15 days
       archiveExpired: () => {
