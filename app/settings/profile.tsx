@@ -10,16 +10,16 @@ import { router } from "expo-router";
 import { getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -31,6 +31,7 @@ export default function EditProfileScreen() {
     profile,
     updateProfile,
     fetchProfile,
+    checkUsernameAvailable,
     loading: storeLoading,
   } = useUserStore();
 
@@ -38,9 +39,12 @@ export default function EditProfileScreen() {
     profile?.displayName || user?.displayName || ""
   );
   const [username, setUsername] = useState(profile?.username || "");
+  const [originalUsername, setOriginalUsername] = useState(profile?.username || "");
   const [loading, setLoading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(profile?.avatarUrl || "");
+  const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
+  const [checkingUsername, setCheckingUsername] = useState(false);
 
   // Fetch profile on mount if not loaded
   useEffect(() => {
@@ -54,9 +58,39 @@ export default function EditProfileScreen() {
     if (profile) {
       setDisplayName(profile.displayName);
       setUsername(profile.username);
+      setOriginalUsername(profile.username);
       setAvatarUrl(profile.avatarUrl || "");
     }
   }, [profile]);
+
+  // Debounced username availability check
+  useEffect(() => {
+    if (!username || username === originalUsername) {
+      setUsernameAvailable(null);
+      return;
+    }
+
+    // Validate username format
+    const usernameRegex = /^[a-z0-9_]{3,20}$/;
+    if (!usernameRegex.test(username.toLowerCase())) {
+      setUsernameAvailable(false);
+      return;
+    }
+
+    const timeoutId = setTimeout(async () => {
+      setCheckingUsername(true);
+      try {
+        const available = await checkUsernameAvailable(username.toLowerCase());
+        setUsernameAvailable(available);
+      } catch (_) {
+        setUsernameAvailable(false);
+      } finally {
+        setCheckingUsername(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(timeoutId);
+  }, [username, originalUsername, checkUsernameAvailable]);
 
   // Upload image to Firebase Storage and return download URL
   const uploadImageToStorage = async (uri: string): Promise<string> => {
@@ -80,7 +114,13 @@ export default function EditProfileScreen() {
 
   const handleDisplayNameChange = (text: string) => {
     setDisplayName(text);
-    setHasChanges(text !== (profile?.displayName || ""));
+    setHasChanges(text !== (profile?.displayName || "") || username !== originalUsername);
+  };
+
+  const handleUsernameChange = (text: string) => {
+    const sanitized = text.toLowerCase().replace(/[^a-z0-9_]/g, "");
+    setUsername(sanitized);
+    setHasChanges(displayName !== (profile?.displayName || "") || sanitized !== originalUsername);
   };
 
   const handleChangePhoto = async () => {
@@ -127,9 +167,14 @@ export default function EditProfileScreen() {
 
     setLoading(true);
     try {
-      const updates: { displayName?: string; avatarUrl?: string } = {
+      const updates: { displayName?: string; avatarUrl?: string; username?: string } = {
         displayName: displayName.trim(),
       };
+
+      // Include username if changed
+      if (username !== originalUsername) {
+        updates.username = username.toLowerCase();
+      }
 
       // Upload image to Firebase Storage if changed and it's a local file
       if (avatarUrl && avatarUrl !== profile?.avatarUrl) {
@@ -158,7 +203,8 @@ export default function EditProfileScreen() {
   };
 
   const isLoading = loading || storeLoading;
-  const canSave = hasChanges && displayName.trim().length >= 2 && !isLoading;
+  const usernameValid = username === originalUsername || usernameAvailable === true;
+  const canSave = hasChanges && displayName.trim().length >= 2 && usernameValid && !isLoading && !checkingUsername;
 
   return (
     <KeyboardAvoidingView
@@ -233,17 +279,36 @@ export default function EditProfileScreen() {
 
             <View style={styles.divider} />
 
-            {/* Username (read-only) */}
+            {/* Username (editable with availability check) */}
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Username</Text>
-              <View style={styles.readOnlyContainer}>
-                <Text style={styles.readOnlyText}>@{username}</Text>
-                <Ionicons
-                  name="lock-closed-outline"
-                  size={16}
-                  color={Colors.text.muted}
+              <View style={styles.usernameInputContainer}>
+                <Text style={styles.usernamePrefix}>@</Text>
+                <TextInput
+                  style={styles.usernameInput}
+                  value={username}
+                  onChangeText={handleUsernameChange}
+                  placeholder="username"
+                  placeholderTextColor={Colors.text.muted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  maxLength={20}
                 />
+                {checkingUsername ? (
+                  <ActivityIndicator size="small" color={Colors.primary.main} />
+                ) : username !== originalUsername && usernameAvailable !== null ? (
+                  <Ionicons
+                    name={usernameAvailable ? "checkmark-circle" : "close-circle"}
+                    size={20}
+                    color={usernameAvailable ? Colors.income : Colors.expense}
+                  />
+                ) : null}
               </View>
+              {username !== originalUsername && !checkingUsername && usernameAvailable === false && (
+                <Text style={styles.usernameError}>
+                  Username taken or invalid (3-20 chars, a-z, 0-9, _)
+                </Text>
+              )}
             </View>
 
             <View style={styles.divider} />
@@ -265,8 +330,8 @@ export default function EditProfileScreen() {
           </Card>
 
           <Text style={styles.hint}>
-            Your display name will be visible to friends when splitting
-            expenses. Username and email cannot be changed.
+            Your display name and username will be visible to friends.
+            Username must be 3-20 characters (a-z, 0-9, underscore).
           </Text>
         </Animated.View>
       </ScrollView>
@@ -376,5 +441,27 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingHorizontal: Spacing.lg,
     lineHeight: 18,
+  },
+  // Username input styles
+  usernameInputContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: Spacing.xs,
+  },
+  usernamePrefix: {
+    ...Typography.bodyLarge,
+    color: Colors.text.muted,
+    marginRight: Spacing.xs,
+  },
+  usernameInput: {
+    ...Typography.bodyLarge,
+    color: Colors.text.primary,
+    flex: 1,
+    paddingVertical: Spacing.sm,
+  },
+  usernameError: {
+    ...Typography.labelSmall,
+    color: Colors.expense,
+    marginTop: Spacing.xs,
   },
 });

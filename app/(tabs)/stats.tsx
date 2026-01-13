@@ -2,12 +2,12 @@ import { PieChart, PieChartData } from "@/components/charts/PieChart";
 import { SpendingChart } from "@/components/charts/SpendingChart";
 import { Card } from "@/components/ui/GlassCard";
 import {
-  Categories,
-  CategoryKey,
-  Colors,
-  Shape,
-  Spacing,
-  Typography,
+    Categories,
+    CategoryKey,
+    Colors,
+    Shape,
+    Spacing,
+    Typography,
 } from "@/constants/theme";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
@@ -15,13 +15,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
-  Dimensions,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Dimensions,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -265,7 +265,7 @@ export default function StatisticsScreen() {
             </Animated.View>
 
             {/* Spending Chart */}
-            {dailyData.length > 0 && (
+            {dailyData.length > 0 ? (
               <Animated.View entering={FadeInDown.delay(250)}>
                 <Card variant="filled" style={styles.chartCard}>
                   <SpendingChart 
@@ -273,6 +273,14 @@ export default function StatisticsScreen() {
                     labels={dailyData.map(d => d.date.slice(5))}
                     height={180} 
                   />
+                </Card>
+              </Animated.View>
+            ) : (
+              <Animated.View entering={FadeInDown.delay(250)}>
+                <Card variant="outlined" style={styles.emptyChartCard}>
+                  <Ionicons name="bar-chart-outline" size={48} color={Colors.text.muted} />
+                  <Text style={styles.emptyChartText}>No spending data for this period</Text>
+                  <Text style={styles.emptyChartSubtext}>Add transactions to see your trends</Text>
                 </Card>
               </Animated.View>
             )}
@@ -356,9 +364,76 @@ export default function StatisticsScreen() {
           </>
         ) : (
           // History Tab - Monthly breakdown
-          <Animated.View entering={FadeIn}>
+          <Animated.View entering={FadeIn} style={styles.historyContainer}>
             <Text style={styles.historyTitle}>Monthly History</Text>
-            <Text style={styles.historySubtitle}>Coming soon...</Text>
+            {(() => {
+              // Calculate monthly totals from all transactions
+              const monthlyData: Record<string, { income: number; expense: number; count: number }> = {};
+              
+              transactions.forEach((t) => {
+                const date = new Date(t.date);
+                const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+                
+                if (!monthlyData[monthKey]) {
+                  monthlyData[monthKey] = { income: 0, expense: 0, count: 0 };
+                }
+                
+                if (t.amount < 0) {
+                  monthlyData[monthKey].expense += Math.abs(t.amount);
+                } else {
+                  monthlyData[monthKey].income += t.amount;
+                }
+                monthlyData[monthKey].count++;
+              });
+              
+              const months = Object.entries(monthlyData)
+                .sort(([a], [b]) => b.localeCompare(a)) // Sort newest first
+                .slice(0, 12); // Last 12 months
+              
+              if (months.length === 0) {
+                return (
+                  <Card variant="outlined" style={styles.emptyHistoryCard}>
+                    <Ionicons name="calendar-outline" size={48} color={Colors.text.muted} />
+                    <Text style={styles.emptyHistoryText}>No transaction history yet</Text>
+                  </Card>
+                );
+              }
+              
+              return months.map(([monthKey, data]) => {
+                const [year, month] = monthKey.split('-');
+                const date = new Date(parseInt(year), parseInt(month) - 1);
+                const monthName = date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+                const net = data.income - data.expense;
+                
+                return (
+                  <Card key={monthKey} variant="filled" style={styles.monthCard}>
+                    <View style={styles.monthHeader}>
+                      <Text style={styles.monthName}>{monthName}</Text>
+                      <Text style={styles.monthCount}>{data.count} transactions</Text>
+                    </View>
+                    <View style={styles.monthStats}>
+                      <View style={styles.monthStat}>
+                        <Ionicons name="arrow-down" size={14} color={Colors.income} />
+                        <Text style={[styles.monthAmount, { color: Colors.income }]}>
+                          ₹{data.income.toLocaleString()}
+                        </Text>
+                      </View>
+                      <View style={styles.monthStat}>
+                        <Ionicons name="arrow-up" size={14} color={Colors.expense} />
+                        <Text style={[styles.monthAmount, { color: Colors.expense }]}>
+                          ₹{data.expense.toLocaleString()}
+                        </Text>
+                      </View>
+                      <View style={styles.monthStat}>
+                        <Text style={[styles.monthNet, { color: net >= 0 ? Colors.income : Colors.expense }]}>
+                          {net >= 0 ? '+' : ''}₹{net.toLocaleString()}
+                        </Text>
+                      </View>
+                    </View>
+                  </Card>
+                );
+              });
+            })()}
           </Animated.View>
         )}
       </ScrollView>
@@ -672,5 +747,73 @@ const styles = StyleSheet.create({
   modalOptionTextActive: {
     color: Colors.primary.main,
     fontWeight: "600",
+  },
+  // History Tab Styles
+  historyContainer: {
+    paddingBottom: Spacing.xl,
+  },
+  monthCard: {
+    marginBottom: Spacing.md,
+    padding: Spacing.lg,
+  },
+  monthHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: Spacing.md,
+  },
+  monthName: {
+    ...Typography.titleMedium,
+    color: Colors.text.primary,
+    fontWeight: "600",
+  },
+  monthCount: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+  },
+  monthStats: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  monthStat: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  monthAmount: {
+    ...Typography.bodyMedium,
+    fontWeight: "600",
+  },
+  monthNet: {
+    ...Typography.titleSmall,
+    fontWeight: "700",
+  },
+  emptyHistoryCard: {
+    alignItems: "center",
+    paddingVertical: Spacing.xxl,
+  },
+  emptyHistoryText: {
+    ...Typography.bodyMedium,
+    color: Colors.text.muted,
+    marginTop: Spacing.md,
+  },
+  // Empty chart styles
+  emptyChartCard: {
+    alignItems: "center",
+    paddingVertical: Spacing.xxl,
+    marginBottom: Spacing.md,
+  },
+  emptyChartText: {
+    ...Typography.bodyMedium,
+    color: Colors.text.muted,
+    marginTop: Spacing.md,
+    textAlign: "center",
+  },
+  emptyChartSubtext: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+    marginTop: Spacing.xs,
+    textAlign: "center",
   },
 });

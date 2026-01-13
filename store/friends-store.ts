@@ -44,6 +44,7 @@ interface FriendsState {
     setFriends: (friends: Friend[]) => void;
     addFriend: (friend: Friend) => void;
     removeFriend: (uid: string) => void;
+    deleteFriend: (uid: string) => Promise<void>;
     updateFriendBalance: (uid: string, balance: number) => Promise<void>;
 
     // Request actions
@@ -77,6 +78,37 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
         set((state) => ({
             friends: state.friends.filter((f) => f.uid !== uid),
         })),
+
+    deleteFriend: async (uid: string) => {
+        try {
+            const currentUser = useAuthStore.getState().user;
+            if (!currentUser) throw new Error('Not authenticated');
+
+            // Find the friendship document
+            const q = query(
+                collection(db, 'friendships'),
+                where('users', 'array-contains', currentUser.uid)
+            );
+            const snapshot = await getDocs(q);
+
+            for (const docSnap of snapshot.docs) {
+                const data = docSnap.data();
+                if (data.users.includes(uid)) {
+                    // Found the friendship, delete it
+                    await deleteDoc(doc(db, 'friendships', docSnap.id));
+                    break;
+                }
+            }
+
+            // Update local state
+            set((state) => ({
+                friends: state.friends.filter((f) => f.uid !== uid),
+            }));
+        } catch (error) {
+            console.error('Failed to delete friend:', error);
+            throw error;
+        }
+    },
 
     updateFriendBalance: async (uid, balance) => {
         // Update local state first

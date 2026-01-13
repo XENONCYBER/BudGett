@@ -1,11 +1,11 @@
 import { Card } from "@/components/ui/GlassCard";
 import {
-  Categories,
-  CategoryKey,
-  Colors,
-  Shape,
-  Spacing,
-  Typography,
+    Categories,
+    CategoryKey,
+    Colors,
+    Shape,
+    Spacing,
+    Typography,
 } from "@/constants/theme";
 import { useCategoryStore } from "@/store/category-store";
 import { Ionicons } from "@expo/vector-icons";
@@ -78,10 +78,11 @@ export function TransactionCard({
     hour12: true,
   });
 
-  // People involved (max 3 shown)
+  // People involved (max 2 shown, then +n for remaining)
   const hasParticipants = participants.length > 0;
-  const visibleParticipants = participants.slice(0, 3);
-  const extraCount = participants.length - 3;
+  const maxVisible = participants.length > 2 ? 2 : participants.length;
+  const visibleParticipants = participants.slice(0, maxVisible);
+  const extraCount = participants.length - maxVisible;
 
   return (
     <Card variant="filled" style={styles.card}>

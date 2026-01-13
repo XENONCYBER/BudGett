@@ -1,5 +1,6 @@
 import { db } from '@/config/firebase';
 import {
+    deleteDoc,
     doc,
     getDoc,
     setDoc,
@@ -116,6 +117,29 @@ export const useUserStore = create<UserState>((set, get) => ({
         try {
             const currentProfile = get().profile;
             if (!currentProfile) throw new Error('No profile to update');
+
+            // Handle username change with uniqueness check
+            if (updates.username && updates.username !== currentProfile.username) {
+                const newUsername = updates.username.toLowerCase();
+
+                // Check if new username is available
+                const isAvailable = await get().checkUsernameAvailable(newUsername);
+                if (!isAvailable) {
+                    set({ loading: false });
+                    throw new Error('Username is already taken');
+                }
+
+                // Delete old username document
+                await deleteDoc(doc(db, 'usernames', currentProfile.username.toLowerCase()));
+
+                // Create new username document
+                await setDoc(doc(db, 'usernames', newUsername), {
+                    uid: currentProfile.uid,
+                });
+
+                // Ensure username is lowercase
+                updates.username = newUsername;
+            }
 
             // Update in Firestore
             await updateDoc(doc(db, 'users', currentProfile.uid), updates);

@@ -89,6 +89,14 @@ export default function PersonDetailScreen() {
     message: string;
     type: "success" | "error" | "warning" | "info";
   }>({ visible: false, message: "", type: "info" });
+  
+  // Transaction detail popup state
+  const [selectedTransaction, setSelectedTransaction] = useState<ContactTransaction | SharedTransaction | null>(null);
+  const [showDetailModal, setShowDetailModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editAmount, setEditAmount] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editNote, setEditNote] = useState("");
 
   const showToast = (
     message: string,
@@ -224,7 +232,7 @@ export default function PersonDetailScreen() {
         return result;
       }
       return null;
-    } catch {
+    } catch (_) {
       return null;
     }
   };
@@ -401,6 +409,45 @@ export default function PersonDetailScreen() {
     setSelectedFromHistory((prev) =>
       prev.includes(txId) ? prev.filter((id) => id !== txId) : [...prev, txId]
     );
+  };
+
+  // Open transaction detail popup
+  const openTransactionDetail = (transaction: ContactTransaction | SharedTransaction) => {
+    setSelectedTransaction(transaction);
+    setShowDetailModal(true);
+  };
+
+  // Open edit modal with transaction data
+  const openEditModal = () => {
+    if (!selectedTransaction) return;
+    if ('description' in selectedTransaction) {
+      // Contact transaction
+      const tx = selectedTransaction as ContactTransaction;
+      setEditAmount(tx.amount.toString());
+      setEditDescription(tx.description || "");
+      setEditNote(tx.note || "");
+    } else {
+      // Shared transaction
+      const tx = selectedTransaction as SharedTransaction;
+      setEditAmount(Math.abs(tx.participantAmount).toString());
+      setEditDescription(tx.title || "");
+      setEditNote(tx.note || "");
+    }
+    setShowDetailModal(false);
+    setShowEditModal(true);
+  };
+
+  // Handle transaction card press
+  const handleTransactionPress = (transaction: ContactTransaction | SharedTransaction) => {
+    if (selectionMode) {
+      // In selection mode, toggle selection
+      if ('description' in transaction) {
+        toggleSelectForSettle(transaction.id);
+      }
+    } else {
+      // Not in selection mode, show detail popup
+      openTransactionDetail(transaction);
+    }
   };
 
   return (
@@ -809,7 +856,7 @@ export default function PersonDetailScreen() {
                 return (
                   <TouchableOpacity
                     key={transaction.id}
-                    onPress={() => toggleSelectForSettle(transaction.id)}
+                    onPress={() => handleTransactionPress(transaction)}
                     onLongPress={() => handleLongPress(transaction.id)}
                     activeOpacity={0.7}
                     delayLongPress={300}
@@ -1171,6 +1218,122 @@ export default function PersonDetailScreen() {
                 disabled={loading || !amount || !description.trim()}
               />
             </Animated.View>
+          </TouchableOpacity>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Transaction Detail Popup Modal */}
+      <Modal visible={showDetailModal} transparent animationType="fade">
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={{ flex: 1 }}
+        >
+          <TouchableOpacity
+            style={styles.modalOverlay}
+            activeOpacity={1}
+            onPress={() => setShowDetailModal(false)}
+          >
+          <TouchableOpacity activeOpacity={1} style={styles.detailModalContent}>
+            {selectedTransaction && (
+              <>
+                {/* Header */}
+                <View style={styles.detailModalHeader}>
+                  <Text style={styles.detailModalTitle}>Transaction Details</Text>
+                  <TouchableOpacity onPress={() => setShowDetailModal(false)}>
+                    <Ionicons name="close" size={24} color={Colors.text.primary} />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Details */}
+                <View style={styles.detailRow}>
+                  <Ionicons name="document-text-outline" size={20} color={Colors.text.muted} />
+                  <View style={styles.detailTextContainer}>
+                    <Text style={styles.detailLabel}>Description</Text>
+                    <Text style={styles.detailValue}>
+                      {'description' in selectedTransaction 
+                        ? selectedTransaction.description || 'No description'
+                        : (selectedTransaction as SharedTransaction).title}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.detailRow}>
+                  <Ionicons name="cash-outline" size={20} color={Colors.text.muted} />
+                  <View style={styles.detailTextContainer}>
+                    <Text style={styles.detailLabel}>Amount</Text>
+                    <Text style={[styles.detailValue, { color: 
+                      ('type' in selectedTransaction && selectedTransaction.type === 'gave') || 
+                      ('participantAmount' in selectedTransaction && (selectedTransaction as SharedTransaction).participantAmount > 0)
+                        ? Colors.income : Colors.expense 
+                    }]}>
+                      {symbol}{'amount' in selectedTransaction 
+                        ? (selectedTransaction.amount || 0).toFixed(2)
+                        : Math.abs((selectedTransaction as SharedTransaction).participantAmount).toFixed(2)}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.detailRow}>
+                  <Ionicons name="calendar-outline" size={20} color={Colors.text.muted} />
+                  <View style={styles.detailTextContainer}>
+                    <Text style={styles.detailLabel}>Date & Time</Text>
+                    <Text style={styles.detailValue}>
+                      {new Date('date' in selectedTransaction 
+                        ? selectedTransaction.date 
+                        : (selectedTransaction as SharedTransaction).createdAt
+                      ).toLocaleString('en-US', {
+                        month: 'long',
+                        day: 'numeric',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.detailRow}>
+                  <Ionicons 
+                    name={
+                      ('type' in selectedTransaction && selectedTransaction.type === 'gave') ||
+                      ('participantAmount' in selectedTransaction && (selectedTransaction as SharedTransaction).participantAmount > 0)
+                        ? "arrow-up-circle" : "arrow-down-circle"
+                    } 
+                    size={20} 
+                    color={Colors.text.muted} 
+                  />
+                  <View style={styles.detailTextContainer}>
+                    <Text style={styles.detailLabel}>Type</Text>
+                    <Text style={styles.detailValue}>
+                      {'type' in selectedTransaction 
+                        ? (selectedTransaction.type === 'gave' ? 'You Gave' : 'You Received')
+                        : ((selectedTransaction as SharedTransaction).participantAmount > 0 ? 'They Owe You' : 'You Owe Them')}
+                    </Text>
+                  </View>
+                </View>
+
+                {'note' in selectedTransaction && selectedTransaction.note && (
+                  <View style={styles.detailRow}>
+                    <Ionicons name="create-outline" size={20} color={Colors.text.muted} />
+                    <View style={styles.detailTextContainer}>
+                      <Text style={styles.detailLabel}>Note</Text>
+                      <Text style={styles.detailValue}>{selectedTransaction.note}</Text>
+                    </View>
+                  </View>
+                )}
+
+                {/* Edit Button - only for contacts */}
+                {personData?.type === "contact" && (
+                  <GradientButton
+                    title="Edit Transaction"
+                    size="md"
+                    onPress={openEditModal}
+                    style={{ marginTop: Spacing.lg }}
+                  />
+                )}
+              </>
+            )}
+          </TouchableOpacity>
           </TouchableOpacity>
         </KeyboardAvoidingView>
       </Modal>
@@ -1722,5 +1885,48 @@ const styles = StyleSheet.create({
     ...Typography.labelSmall,
     color: Colors.warning,
     fontStyle: "italic",
+  },
+  // Transaction Detail Modal Styles
+  detailModalContent: {
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.xl,
+    padding: Spacing.lg,
+    width: "90%",
+    maxWidth: 400,
+  },
+  detailModalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: Spacing.lg,
+    paddingBottom: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.outline,
+  },
+  detailModalTitle: {
+    ...Typography.titleLarge,
+    color: Colors.text.primary,
+    fontWeight: "600",
+  },
+  detailRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: Spacing.md,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.outline + "40",
+  },
+  detailTextContainer: {
+    flex: 1,
+  },
+  detailLabel: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+    marginBottom: Spacing.xs,
+  },
+  detailValue: {
+    ...Typography.bodyMedium,
+    color: Colors.text.primary,
+    fontWeight: "500",
   },
 });

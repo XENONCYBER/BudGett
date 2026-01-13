@@ -157,12 +157,16 @@ const styles = StyleSheet.create({
   labels: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: Spacing.lg,
+    paddingHorizontal: Spacing.sm,
     marginTop: Spacing.xs,
   },
   label: {
     ...Typography.labelSmall,
     color: Colors.text.muted,
+    fontSize: 9,
+    textAlign: 'center',
+    flex: 1,
+    maxWidth: 40,
   },
   ringLabel: {
     ...Typography.titleMedium,

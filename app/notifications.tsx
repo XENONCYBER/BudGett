@@ -1,4 +1,5 @@
 import { Card } from "@/components/ui/GlassCard";
+import { SearchInput } from "@/components/ui/Input";
 import { Toast } from "@/components/ui/Toast";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { Notification, useNotificationStore } from "@/store/notification-store";
@@ -6,11 +7,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeInDown, FadeOutRight } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -142,6 +143,7 @@ export default function NotificationsScreen() {
   const [activeTab, setActiveTab] = useState<"transactions" | "settlements">(
     "transactions"
   );
+  const [searchQuery, setSearchQuery] = useState("");
   const [toast, setToast] = useState<{
     visible: boolean;
     message: string;
@@ -192,12 +194,24 @@ export default function NotificationsScreen() {
     }
   };
 
-  // Filter notifications by tab
-  const transactionNotifications = notifications.filter(
-    (n) => n.type === "transaction" || n.type === "friend_request"
+  // Filter notifications by tab and search
+  const filterBySearch = (notifications: Notification[]) => {
+    if (!searchQuery.trim()) return notifications;
+    const query = searchQuery.toLowerCase();
+    return notifications.filter(
+      (n) =>
+        n.title.toLowerCase().includes(query) ||
+        n.message.toLowerCase().includes(query)
+    );
+  };
+
+  const transactionNotifications = filterBySearch(
+    notifications.filter(
+      (n) => n.type === "transaction" || n.type === "friend_request"
+    )
   );
-  const settlementNotifications = notifications.filter(
-    (n) => n.type === "settlement"
+  const settlementNotifications = filterBySearch(
+    notifications.filter((n) => n.type === "settlement")
   );
   const displayedNotifications =
     activeTab === "transactions"
@@ -234,6 +248,16 @@ export default function NotificationsScreen() {
         ) : (
           <View style={{ width: 80 }} />
         )}
+      </View>
+
+      {/* Search */}
+      <View style={styles.searchContainer}>
+        <SearchInput
+          placeholder="Search notifications..."
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          onClear={() => setSearchQuery("")}
+        />
       </View>
 
       {/* Tabs */}
@@ -333,6 +357,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
+  },
+  searchContainer: {
+    paddingHorizontal: Spacing.lg,
+    marginBottom: Spacing.sm,
   },
   backBtn: {
     width: 40,

@@ -3,14 +3,14 @@ import { GradientButton } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Card } from "@/components/ui/GlassCard";
 import {
-  Categories,
-  CategoryKey,
-  Colors,
-  Shape,
-  Spacing,
-  Typography,
+    Categories,
+    CategoryKey,
+    Colors,
+    Shape,
+    Spacing,
+    Typography,
 } from "@/constants/theme";
-import { useAccountStore } from "@/store/account-store";
+import { ACCOUNT_ICONS, useAccountStore } from "@/store/account-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,15 +18,15 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -380,7 +380,7 @@ export default function TransactionDetailScreen() {
                   <Text style={styles.detailLabel}>Account</Text>
                   <View style={styles.accountDisplay}>
                     <Ionicons
-                      name={(account?.icon || "card") as any}
+                      name={(account?.icon || ACCOUNT_ICONS[account?.type || 'custom'] || "card") as any}
                       size={16}
                       color={account?.color || Colors.text.secondary}
                     />

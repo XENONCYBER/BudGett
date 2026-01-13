@@ -1,5 +1,6 @@
 import { Avatar } from "@/components/ui/Avatar";
 import { GradientButton } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Card } from "@/components/ui/GlassCard";
 import { SearchInput } from "@/components/ui/Input";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
@@ -47,6 +48,11 @@ export default function PeopleScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showAddContactModal, setShowAddContactModal] = useState(false);
+  // Selection mode state
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   const {
     friends,
@@ -59,9 +65,10 @@ export default function PeopleScreen() {
     acceptRequest,
     rejectRequest,
     sendFriendRequest,
+    deleteFriend,
   } = useFriendsStore();
 
-  const { contacts, addContact, loading: contactsLoading } = useContactsStore();
+  const { contacts, addContact, deleteContact, loading: contactsLoading } = useContactsStore();
   const { formatCurrency } = useSettingsStore();
 
   const onRefresh = async () => {
@@ -133,24 +140,87 @@ export default function PeopleScreen() {
   }, [allPeople, activeTab, searchQuery]);
 
   const handlePersonPress = (person: Person) => {
-    router.push({
-      pathname: "/person/[id]",
-      params: { id: person.id, type: person.type },
-    });
+    if (selectionMode) {
+      // Toggle selection in selection mode
+      const newSelected = new Set(selectedIds);
+      if (newSelected.has(person.id)) {
+        newSelected.delete(person.id);
+      } else {
+        newSelected.add(person.id);
+      }
+      setSelectedIds(newSelected);
+      // Exit selection mode if nothing selected
+      if (newSelected.size === 0) {
+        setSelectionMode(false);
+      }
+    } else {
+      router.push({
+        pathname: "/person/[id]",
+        params: { id: person.id, type: person.type },
+      });
+    }
+  };
+
+  const handleLongPress = (person: Person) => {
+    if (!selectionMode) {
+      setSelectionMode(true);
+      setSelectedIds(new Set([person.id]));
+    }
+  };
+
+  const cancelSelection = () => {
+    setSelectionMode(false);
+    setSelectedIds(new Set());
+  };
+
+  const handleDeleteSelected = async () => {
+    setDeleteLoading(true);
+    try {
+      for (const id of Array.from(selectedIds)) {
+        const person = allPeople.find((p) => p.id === id);
+        if (person?.type === "contact") {
+          await deleteContact(id);
+        } else if (person?.type === "friend") {
+          await deleteFriend(id);
+        }
+      }
+      cancelSelection();
+    } catch (error) {
+      console.error("Delete failed:", error);
+      Alert.alert("Error", "Failed to delete some items");
+    } finally {
+      setDeleteLoading(false);
+      setShowDeleteConfirm(false);
+    }
   };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <Animated.View entering={FadeInDown.delay(100)} style={styles.header}>
-        <Text style={styles.title}>People</Text>
-        <TouchableOpacity
-          style={styles.addBtn}
-          onPress={() => setShowAddModal(true)}
-        >
-          <Ionicons name="add" size={24} color={Colors.text.primary} />
-        </TouchableOpacity>
-      </Animated.View>
+      {/* Header - Normal or Selection Mode */}
+      {selectionMode ? (
+        <Animated.View entering={FadeInDown} style={styles.selectionHeader}>
+          <TouchableOpacity onPress={cancelSelection} style={styles.cancelBtn}>
+            <Ionicons name="close" size={24} color={Colors.text.primary} />
+          </TouchableOpacity>
+          <Text style={styles.selectionText}>{selectedIds.size} selected</Text>
+          <TouchableOpacity
+            onPress={() => setShowDeleteConfirm(true)}
+            style={styles.deleteBtn}
+          >
+            <Ionicons name="trash" size={20} color={Colors.expense} />
+          </TouchableOpacity>
+        </Animated.View>
+      ) : (
+        <Animated.View entering={FadeInDown.delay(100)} style={styles.header}>
+          <Text style={styles.title}>People</Text>
+          <TouchableOpacity
+            style={styles.addBtnRed}
+            onPress={() => setShowAddContactModal(true)}
+          >
+            <Ionicons name="add" size={24} color="#FFF" />
+          </TouchableOpacity>
+        </Animated.View>
+      )}
 
       {/* Search */}
       <View style={styles.searchContainer}>
@@ -410,10 +480,25 @@ export default function PeopleScreen() {
               person={person}
               formatCurrency={formatCurrency}
               onPress={() => handlePersonPress(person)}
+              onLongPress={() => handleLongPress(person)}
+              isSelected={selectedIds.has(person.id)}
+              selectionMode={selectionMode}
             />
           ))
         )}
       </ScrollView>
+
+      {/* Delete Confirmation Dialog */}
+      <ConfirmDialog
+        visible={showDeleteConfirm}
+        title="Delete Selected?"
+        message={`Delete ${selectedIds.size} selected ${selectedIds.size === 1 ? 'person' : 'people'}? This cannot be undone.`}
+        confirmText="Delete"
+        confirmColor={Colors.expense}
+        onConfirm={handleDeleteSelected}
+        onCancel={() => setShowDeleteConfirm(false)}
+        loading={deleteLoading}
+      />
 
       {/* Add Modal */}
       <Modal visible={showAddModal} transparent animationType="fade">
@@ -500,17 +585,23 @@ function PersonCard({
   person,
   formatCurrency,
   onPress,
+  onLongPress,
+  isSelected,
+  selectionMode,
 }: {
   person: Person;
   formatCurrency: (n: number) => string;
   onPress: () => void;
+  onLongPress?: () => void;
+  isSelected?: boolean;
+  selectionMode?: boolean;
 }) {
   const isPositive = person.balance > 0;
   const isNegative = person.balance < 0;
 
   return (
-    <TouchableOpacity onPress={onPress}>
-      <Card variant="filled" style={styles.card}>
+    <TouchableOpacity onPress={onPress} onLongPress={onLongPress} delayLongPress={400}>
+      <Card variant="filled" style={[styles.card, isSelected && styles.cardSelected]}>
         <View style={styles.cardRow}>
           <View style={styles.userInfo}>
             <Avatar
@@ -681,6 +772,28 @@ const styles = StyleSheet.create({
     ...Typography.headlineLarge,
     color: Colors.text.primary,
   },
+  // Selection mode styles
+  selectionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    backgroundColor: Colors.surface.container,
+  },
+  cancelBtn: {
+    padding: Spacing.xs,
+  },
+  selectionText: {
+    ...Typography.titleMedium,
+    color: Colors.text.primary,
+    fontWeight: "600",
+  },
+  deleteBtn: {
+    padding: Spacing.sm,
+    backgroundColor: Colors.expense + "20",
+    borderRadius: Shape.md,
+  },
   addBtn: {
     width: 44,
     height: 44,
@@ -688,6 +801,22 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface.container,
     alignItems: "center",
     justifyContent: "center",
+  },
+  addBtnRed: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(255, 0, 84, 0.8)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 0, 84, 0.4)",
+    alignItems: "center",
+    justifyContent: "center",
+    // Glassmorphic shadow
+    shadowColor: "#FF0054",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
   },
   searchContainer: {
     paddingHorizontal: Spacing.lg,
@@ -758,6 +887,11 @@ const styles = StyleSheet.create({
   },
   card: {
     marginBottom: Spacing.sm,
+  },
+  cardSelected: {
+    borderWidth: 2,
+    borderColor: Colors.primary.main,
+    backgroundColor: Colors.primary.main + "10",
   },
   cardRow: {
     flexDirection: "row",
