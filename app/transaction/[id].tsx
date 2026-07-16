@@ -1,20 +1,22 @@
 import { Avatar } from "@/components/ui/Avatar";
 import { GradientButton } from "@/components/ui/Button";
+import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
-import { Card } from "@/components/ui/GlassCard";
 import {
     Categories,
     CategoryKey,
     Colors,
+    Group,
     Shape,
     Spacing,
     Typography,
+    groupedCorners,
 } from "@/constants/theme";
-import { ACCOUNT_ICONS, useAccountStore } from "@/store/account-store";
+import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
-import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -86,6 +88,7 @@ export default function TransactionDetailScreen() {
   const selectedCategory = Categories[editCategory];
   const isExpense = transaction.type === "expense" || transaction.amount < 0;
   const account = accounts.find((a) => a.id === transaction.accountId);
+  const heroCat = isEditing ? selectedCategory : category;
 
   const handleSave = async () => {
     if (!editTitle.trim() || !editAmount) return;
@@ -123,6 +126,10 @@ export default function TransactionDetailScreen() {
       hour12: true,
     });
   };
+
+  // On-colors for the hero tonal block
+  const heroBg = isExpense ? Colors.errorContainer : Colors.successContainer;
+  const heroOn = isExpense ? Colors.expense : Colors.income;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -164,18 +171,13 @@ export default function TransactionDetailScreen() {
                       setShowCategoryPicker(false);
                     }}
                   >
-                    <View
-                      style={[
-                        styles.categoryIconBox,
-                        { backgroundColor: cat.color + "20" },
-                      ]}
-                    >
-                      <Ionicons
-                        name={cat.ionIcon as any}
-                        size={22}
-                        color={cat.color}
-                      />
-                    </View>
+                    <CategoryIcon
+                      name={cat.ionIcon}
+                      color={cat.color}
+                      size={22}
+                      contained
+                      containerSize={44}
+                    />
                     <Text style={styles.categoryOptionLabel}>{cat.label}</Text>
                     {isSelected && (
                       <Ionicons
@@ -193,7 +195,7 @@ export default function TransactionDetailScreen() {
       </Modal>
 
       {/* Header */}
-      <Animated.View entering={FadeInDown.delay(100)} style={styles.header}>
+      <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.header}>
         <TouchableOpacity
           onPress={() => router.back()}
           style={styles.headerBtn}
@@ -203,12 +205,14 @@ export default function TransactionDetailScreen() {
         <Text style={styles.headerTitle}>Transaction</Text>
         <TouchableOpacity
           onPress={() => (isEditing ? handleSave() : setIsEditing(true))}
-          style={styles.headerBtn}
+          style={[styles.headerBtn, isEditing && styles.headerBtnSave]}
         >
-          <Ionicons
-            name={isEditing ? "checkmark" : "create-outline"}
-            size={24}
-            color={isEditing ? Colors.income : Colors.text.primary}
+          <MaterialCommunityIcons
+            name={isEditing ? "check" : "pencil-outline"}
+            size={22}
+            color={
+              isEditing ? Colors.secondary.onContainer : Colors.text.primary
+            }
           />
         </TouchableOpacity>
       </Animated.View>
@@ -222,72 +226,54 @@ export default function TransactionDetailScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* Amount Hero Section */}
-          <Animated.View entering={FadeInDown.delay(150)}>
-            <LinearGradient
-              colors={[
-                isExpense
-                  ? "rgba(255, 0, 84, 0.15)"
-                  : "rgba(74, 222, 128, 0.15)",
-                isExpense
-                  ? "rgba(255, 0, 84, 0.05)"
-                  : "rgba(74, 222, 128, 0.05)",
+          {/* Hero — connected group: category chip + amount block */}
+          <Animated.View
+            entering={FadeInDown.delay(150).springify()}
+            style={styles.heroGroup}
+          >
+            {/* Category strip */}
+            <TouchableOpacity
+              disabled={!isEditing}
+              onPress={() => setShowCategoryPicker(true)}
+              style={[
+                styles.heroCategoryStrip,
+                groupedCorners("first", Shape.xxl),
+                { backgroundColor: Colors.surface.containerHigh },
               ]}
-              style={styles.amountCard}
             >
-              {/* Category Icon */}
-              <TouchableOpacity
-                disabled={!isEditing}
-                onPress={() => setShowCategoryPicker(true)}
-                style={[
-                  styles.categoryBadge,
-                  {
-                    backgroundColor:
-                      (isEditing ? selectedCategory : category).color + "20",
-                  },
-                ]}
-              >
-                <Ionicons
-                  name={
-                    (isEditing
-                      ? selectedCategory.ionIcon
-                      : category.ionIcon) as any
-                  }
-                  size={32}
-                  color={(isEditing ? selectedCategory : category).color}
+              <CategoryIcon
+                name={heroCat.ionIcon}
+                color={heroCat.color}
+                size={22}
+                contained
+                containerSize={40}
+              />
+              <Text style={styles.heroCategoryLabel}>{heroCat.label}</Text>
+              {isEditing && (
+                <MaterialCommunityIcons
+                  name="chevron-down"
+                  size={20}
+                  color={Colors.text.secondary}
                 />
-                {isEditing && (
-                  <View style={styles.editBadge}>
-                    <Ionicons
-                      name="chevron-down"
-                      size={12}
-                      color={Colors.text.primary}
-                    />
-                  </View>
-                )}
-              </TouchableOpacity>
+              )}
+            </TouchableOpacity>
 
-              <Text style={styles.categoryLabel}>
-                {isEditing ? selectedCategory.label : category.label}
-              </Text>
-
-              {/* Amount */}
+            {/* Amount block */}
+            <View
+              style={[
+                styles.heroAmountBlock,
+                groupedCorners("last", Shape.xxl),
+                { backgroundColor: heroBg },
+              ]}
+            >
               {isEditing ? (
                 <View style={styles.amountInputContainer}>
-                  <Text
-                    style={[
-                      styles.currencySymbol,
-                      { color: isExpense ? Colors.expense : Colors.income },
-                    ]}
-                  >
-                    {isExpense ? "-" : "+"}
+                  <Text style={[styles.currencySymbol, { color: heroOn }]}>
+                    {isExpense ? "−" : "+"}
                     {getCurrencySymbol()}
                   </Text>
                   <TextInput
-                    style={[
-                      styles.amountInput,
-                      { color: isExpense ? Colors.expense : Colors.income },
-                    ]}
+                    style={[styles.amountInput, { color: heroOn }]}
                     value={editAmount}
                     onChangeText={setEditAmount}
                     keyboardType="decimal-pad"
@@ -296,18 +282,12 @@ export default function TransactionDetailScreen() {
                   />
                 </View>
               ) : (
-                <Text
-                  style={[
-                    styles.amount,
-                    { color: isExpense ? Colors.expense : Colors.income },
-                  ]}
-                >
-                  {isExpense ? "-" : "+"}
+                <Text style={[styles.amount, { color: heroOn }]}>
+                  {isExpense ? "−" : "+"}
                   {formatCurrency(Math.abs(transaction.amount))}
                 </Text>
               )}
 
-              {/* Title */}
               {isEditing ? (
                 <TextInput
                   style={styles.titleInput}
@@ -319,21 +299,21 @@ export default function TransactionDetailScreen() {
               ) : (
                 <Text style={styles.title}>{transaction.title}</Text>
               )}
-            </LinearGradient>
+            </View>
           </Animated.View>
 
-          {/* Details Card */}
+          {/* Details — vertical connected group */}
           <Animated.View
-            entering={FadeInDown.delay(200)}
+            entering={FadeInDown.delay(200).springify()}
             style={styles.section}
           >
             <Text style={styles.sectionTitle}>Details</Text>
-            <Card variant="filled" style={styles.detailsCard}>
+            <View style={styles.detailsGroup}>
               {/* Date */}
-              <View style={styles.detailRow}>
+              <View style={[styles.detailRow, groupedCorners("first")]}>
                 <View style={styles.detailIcon}>
-                  <Ionicons
-                    name="calendar-outline"
+                  <MaterialCommunityIcons
+                    name="calendar-month"
                     size={20}
                     color={Colors.text.secondary}
                   />
@@ -346,13 +326,11 @@ export default function TransactionDetailScreen() {
                 </View>
               </View>
 
-              <View style={styles.detailDivider} />
-
               {/* Time */}
-              <View style={styles.detailRow}>
+              <View style={[styles.detailRow, groupedCorners("middle")]}>
                 <View style={styles.detailIcon}>
-                  <Ionicons
-                    name="time-outline"
+                  <MaterialCommunityIcons
+                    name="clock-outline"
                     size={20}
                     color={Colors.text.secondary}
                   />
@@ -365,43 +343,38 @@ export default function TransactionDetailScreen() {
                 </View>
               </View>
 
-              <View style={styles.detailDivider} />
-
-              {/* Account */}
-              <View style={styles.detailRow}>
-                <View style={styles.detailIcon}>
-                  <Ionicons
-                    name="wallet-outline"
-                    size={20}
-                    color={Colors.text.secondary}
-                  />
-                </View>
+              {/* Account — icon resolved via glyph-safe CategoryIcon (never "?") */}
+              <View style={[styles.detailRow, groupedCorners("middle")]}>
+                <CategoryIcon
+                  name={getValidAccountIcon(account?.icon)}
+                  color={account?.color || Colors.text.secondary}
+                  size={20}
+                  contained
+                  containerSize={40}
+                  style={{ marginRight: Spacing.md }}
+                />
                 <View style={styles.detailContent}>
                   <Text style={styles.detailLabel}>Account</Text>
-                  <View style={styles.accountDisplay}>
-                    <Ionicons
-                      name={(account?.icon || ACCOUNT_ICONS[account?.type || 'custom'] || "card") as any}
-                      size={16}
-                      color={account?.color || Colors.text.secondary}
-                    />
-                    <Text style={styles.detailValue}>
-                      {account?.name || "Unknown"}
-                    </Text>
-                  </View>
+                  <Text style={styles.detailValue}>
+                    {account?.name || "Unknown"}
+                  </Text>
                 </View>
               </View>
 
-              <View style={styles.detailDivider} />
-
               {/* Type */}
-              <View style={styles.detailRow}>
-                <View style={styles.detailIcon}>
-                  <Ionicons
-                    name={
-                      isExpense
-                        ? "arrow-up-circle-outline"
-                        : "arrow-down-circle-outline"
-                    }
+              <View style={[styles.detailRow, groupedCorners("last")]}>
+                <View
+                  style={[
+                    styles.detailIcon,
+                    {
+                      backgroundColor: isExpense
+                        ? Colors.errorContainer
+                        : Colors.successContainer,
+                    },
+                  ]}
+                >
+                  <MaterialCommunityIcons
+                    name={isExpense ? "arrow-top-right" : "arrow-bottom-left"}
                     size={20}
                     color={isExpense ? Colors.expense : Colors.income}
                   />
@@ -418,16 +391,25 @@ export default function TransactionDetailScreen() {
                   </Text>
                 </View>
               </View>
-            </Card>
+            </View>
           </Animated.View>
 
           {/* Note Section */}
           <Animated.View
-            entering={FadeInDown.delay(300)}
+            entering={FadeInDown.delay(300).springify()}
             style={styles.section}
           >
             <Text style={styles.sectionTitle}>Note</Text>
-            <Card variant="filled" style={styles.noteCard}>
+            <View style={styles.noteCard}>
+              <MaterialCommunityIcons
+                name="note-text"
+                size={20}
+                color={
+                  transaction.note || isEditing
+                    ? Colors.tertiary.main
+                    : Colors.text.muted
+                }
+              />
               {isEditing ? (
                 <TextInput
                   style={styles.noteInput}
@@ -439,23 +421,42 @@ export default function TransactionDetailScreen() {
                   numberOfLines={3}
                 />
               ) : (
-                <Text style={styles.noteText}>
+                <Text
+                  style={[
+                    styles.noteText,
+                    !transaction.note && { color: Colors.text.muted },
+                  ]}
+                >
                   {transaction.note || "No note added"}
                 </Text>
               )}
-            </Card>
+            </View>
           </Animated.View>
 
           {/* Participants - if split */}
           {transaction.participants && transaction.participants.length > 0 && (
             <Animated.View
-              entering={FadeInDown.delay(350)}
+              entering={FadeInDown.delay(350).springify()}
               style={styles.section}
             >
               <Text style={styles.sectionTitle}>Split With</Text>
-              <Card variant="filled" style={styles.participantsCard}>
+              <View style={styles.detailsGroup}>
                 {transaction.participants.map((p, index) => (
-                  <View key={p.uid || index} style={styles.participantRow}>
+                  <View
+                    key={p.uid || index}
+                    style={[
+                      styles.participantRow,
+                      groupedCorners(
+                        transaction.participants!.length === 1
+                          ? "single"
+                          : index === 0
+                          ? "first"
+                          : index === transaction.participants!.length - 1
+                          ? "last"
+                          : "middle"
+                      ),
+                    ]}
+                  >
                     <Avatar name={p.displayName || "User"} size="sm" />
                     <View style={styles.participantInfo}>
                       <Text style={styles.participantName}>
@@ -472,20 +473,24 @@ export default function TransactionDetailScreen() {
                     </Text>
                   </View>
                 ))}
-              </Card>
+              </View>
             </Animated.View>
           )}
 
           {/* Delete Button */}
           <Animated.View
-            entering={FadeInUp.delay(400)}
+            entering={FadeInUp.delay(400).springify()}
             style={styles.deleteSection}
           >
             <TouchableOpacity
               style={styles.deleteButton}
               onPress={() => setShowDeleteDialog(true)}
             >
-              <Ionicons name="trash-outline" size={20} color={Colors.expense} />
+              <MaterialCommunityIcons
+                name="trash-can-outline"
+                size={20}
+                color={Colors.expense}
+              />
               <Text style={styles.deleteText}>Delete Transaction</Text>
             </TouchableOpacity>
           </Animated.View>
@@ -507,7 +512,7 @@ const styles = StyleSheet.create({
   emptyIconContainer: {
     width: 120,
     height: 120,
-    borderRadius: 60,
+    borderRadius: Shape.xl,
     backgroundColor: Colors.surface.container,
     alignItems: "center",
     justifyContent: "center",
@@ -532,10 +537,13 @@ const styles = StyleSheet.create({
   headerBtn: {
     width: 44,
     height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
+  },
+  headerBtnSave: {
+    backgroundColor: Colors.secondary.container,
   },
   headerTitle: {
     ...Typography.titleLarge,
@@ -547,65 +555,48 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: 100,
   },
-  amountCard: {
+  // Hero — connected group
+  heroGroup: {
     marginHorizontal: Spacing.lg,
-    padding: Spacing.xl,
-    borderRadius: Shape.xl,
+    gap: Group.gap,
+  },
+  heroCategoryStrip: {
+    flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
   },
-  categoryBadge: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+  heroCategoryLabel: {
+    ...Typography.titleMedium,
+    color: Colors.text.primary,
+    fontWeight: "700",
+    flex: 1,
+  },
+  heroAmountBlock: {
     alignItems: "center",
-    justifyContent: "center",
-    marginBottom: Spacing.md,
-  },
-  categoryIcon: {
-    fontSize: 36,
-  },
-  editBadge: {
-    position: "absolute",
-    bottom: 0,
-    right: 0,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: Colors.surface.container,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: Colors.surface.background,
-  },
-  categoryLabel: {
-    ...Typography.bodyMedium,
-    color: Colors.text.secondary,
-    marginBottom: Spacing.sm,
+    paddingVertical: Spacing.xxl,
+    paddingHorizontal: Spacing.xl,
   },
   amountInputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
   },
   currencySymbol: {
-    ...Typography.displaySmall,
-    fontWeight: "700",
+    ...Typography.amountMedium,
   },
   amountInput: {
-    ...Typography.displaySmall,
-    fontWeight: "700",
+    ...Typography.amountMedium,
     minWidth: 100,
     textAlign: "center",
   },
   amount: {
-    ...Typography.displayMedium,
-    fontWeight: "700",
+    ...Typography.amountLarge,
     marginBottom: Spacing.sm,
   },
   titleInput: {
-    ...Typography.titleLarge,
+    ...Typography.titleMedium,
     color: Colors.text.primary,
     textAlign: "center",
     borderBottomWidth: 1,
@@ -614,33 +605,34 @@ const styles = StyleSheet.create({
     minWidth: 200,
   },
   title: {
-    ...Typography.titleLarge,
+    ...Typography.titleMedium,
     color: Colors.text.primary,
+    fontWeight: "600",
   },
   section: {
     marginTop: Spacing.xl,
     paddingHorizontal: Spacing.lg,
   },
   sectionTitle: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
+    ...Typography.titleLarge,
+    color: Colors.text.primary,
+    fontWeight: "700",
     marginBottom: Spacing.sm,
-    textTransform: "uppercase",
-    letterSpacing: 1,
   },
-  detailsCard: {
-    padding: 0,
-    overflow: "hidden",
+  // Details — vertical connected group
+  detailsGroup: {
+    gap: Group.gap,
   },
   detailRow: {
     flexDirection: "row",
     alignItems: "center",
     padding: Spacing.lg,
+    backgroundColor: Colors.surface.container,
   },
   detailIcon: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: Shape.md,
     backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
@@ -655,43 +647,35 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   detailValue: {
-    ...Typography.bodyMedium,
+    ...Typography.titleSmall,
     color: Colors.text.primary,
-    fontWeight: "500",
-  },
-  accountDisplay: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-  },
-  detailDivider: {
-    height: 1,
-    backgroundColor: Colors.outline,
-    marginHorizontal: Spacing.lg,
+    fontWeight: "600",
   },
   noteCard: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: Spacing.md,
     padding: Spacing.lg,
+    borderRadius: Shape.lg,
+    backgroundColor: Colors.surface.container,
   },
   noteInput: {
     ...Typography.bodyMedium,
     color: Colors.text.primary,
+    flex: 1,
     minHeight: 80,
     textAlignVertical: "top",
   },
   noteText: {
     ...Typography.bodyMedium,
     color: Colors.text.secondary,
-    fontStyle: "italic",
-  },
-  participantsCard: {
-    padding: Spacing.md,
+    flex: 1,
   },
   participantRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.outline,
+    padding: Spacing.md,
+    backgroundColor: Colors.surface.container,
   },
   participantInfo: {
     flex: 1,
@@ -709,21 +693,8 @@ const styles = StyleSheet.create({
   },
   participantAmount: {
     ...Typography.titleMedium,
-    color: Colors.expense,
-    fontWeight: "600",
-  },
-  participantShare: {
-    ...Typography.bodySmall,
-    color: Colors.text.muted,
-  },
-  participantStatus: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: Shape.full,
-  },
-  participantStatusText: {
-    ...Typography.labelSmall,
-    fontWeight: "600",
+    color: Colors.text.primary,
+    fontWeight: "700",
   },
   deleteSection: {
     marginTop: Spacing.xxl,
@@ -736,14 +707,13 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.xl,
-    borderRadius: Shape.md,
-    borderWidth: 1,
-    borderColor: Colors.expense + "40",
-    backgroundColor: Colors.expense + "10",
+    borderRadius: Shape.full,
+    backgroundColor: Colors.errorContainer,
   },
   deleteText: {
     ...Typography.labelLarge,
     color: Colors.expense,
+    fontWeight: "700",
   },
   // Modal styles
   modalOverlay: {
@@ -753,8 +723,8 @@ const styles = StyleSheet.create({
   },
   categoryPickerContainer: {
     backgroundColor: Colors.surface.container,
-    borderTopLeftRadius: Shape.xl,
-    borderTopRightRadius: Shape.xl,
+    borderTopLeftRadius: Shape.xxl,
+    borderTopRightRadius: Shape.xxl,
     maxHeight: "70%",
   },
   categoryPickerHeader: {
@@ -763,7 +733,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     padding: Spacing.lg,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.outline,
+    borderBottomColor: Colors.outlineVariant,
   },
   categoryPickerTitle: {
     ...Typography.titleMedium,
@@ -775,23 +745,13 @@ const styles = StyleSheet.create({
   categoryOption: {
     flexDirection: "row",
     alignItems: "center",
+    gap: Spacing.md,
     padding: Spacing.md,
-    borderRadius: Shape.md,
+    borderRadius: Shape.lg,
     marginBottom: Spacing.xs,
   },
   categoryOptionSelected: {
-    backgroundColor: Colors.primary.container + "30",
-  },
-  categoryIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: Spacing.md,
-  },
-  categoryEmoji: {
-    fontSize: 22,
+    backgroundColor: Colors.primary.container,
   },
   categoryOptionLabel: {
     ...Typography.bodyMedium,

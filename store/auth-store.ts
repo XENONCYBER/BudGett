@@ -1,10 +1,14 @@
 import { auth } from '@/config/firebase';
 import {
     createUserWithEmailAndPassword,
+    EmailAuthProvider,
     signOut as firebaseSignOut,
     User as FirebaseUser,
     onAuthStateChanged,
+    reauthenticateWithCredential,
+    sendPasswordResetEmail,
     signInWithEmailAndPassword,
+    updatePassword,
 } from 'firebase/auth';
 import { create } from 'zustand';
 
@@ -29,6 +33,8 @@ interface AuthState {
     signIn: (email: string, password: string) => Promise<void>;
     signUp: (email: string, password: string) => Promise<void>;
     signOut: () => Promise<void>;
+    resetPassword: (email: string) => Promise<void>;
+    changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
     initializeAuth: () => () => void;
 }
 
@@ -98,23 +104,83 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
     },
 
+    resetPassword: async (email: string) => {
+        set({ loading: true, error: null });
+        try {
+            await sendPasswordResetEmail(auth, email);
+            set({ loading: false });
+        } catch (error: any) {
+            let errorMessage = 'Failed to send reset email';
+            if (error.code === 'auth/user-not-found') {
+                errorMessage = 'No account found with this email';
+            } else if (error.code === 'auth/invalid-email') {
+                errorMessage = 'Invalid email address';
+            } else if (error.code === 'auth/too-many-requests') {
+                errorMessage = 'Too many attempts. Please try again later';
+            }
+            set({ error: errorMessage, loading: false });
+            throw new Error(errorMessage);
+        }
+    },
+
+    changePassword: async (currentPassword: string, newPassword: string) => {
+        set({ loading: true, error: null });
+        try {
+            const currentUser = auth.currentUser;
+            if (!currentUser || !currentUser.email) {
+                throw new Error('Not signed in');
+            }
+            // Re-authenticate before the sensitive operation (Firebase requirement)
+            const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
+            await reauthenticateWithCredential(currentUser, credential);
+            await updatePassword(currentUser, newPassword);
+            set({ loading: false });
+        } catch (error: any) {
+            let errorMessage = 'Failed to change password';
+            if (error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
+                errorMessage = 'Current password is incorrect';
+            } else if (error.code === 'auth/weak-password') {
+                errorMessage = 'New password should be at least 6 characters';
+            } else if (error.code === 'auth/too-many-requests') {
+                errorMessage = 'Too many attempts. Please try again later';
+            }
+            set({ error: errorMessage, loading: false });
+            throw new Error(errorMessage);
+        }
+    },
+
     signOut: async () => {
         set({ loading: true });
         try {
             await firebaseSignOut(auth);
 
-            // Clear all user-related stores
-            const { useUserStore } = await import('./user-store');
-            const { useTransactionStore } = await import('./transaction-store');
-            const { useAccountStore } = await import('./account-store');
-            const { useFriendsStore } = await import('./friends-store');
-            const { useContactsStore } = await import('./contacts-store');
+            // Clear all user-related stores so the next account on this
+            // device doesn't inherit the previous user's data
+            const [
+                { useUserStore },
+                { useTransactionStore },
+                { useAccountStore },
+                { useFriendsStore },
+                { useContactsStore },
+                { useSharedTransactionStore },
+                { useNotificationStore },
+            ] = await Promise.all([
+                import('./user-store'),
+                import('./transaction-store'),
+                import('./account-store'),
+                import('./friends-store'),
+                import('./contacts-store'),
+                import('./shared-transaction-store'),
+                import('./notification-store'),
+            ]);
 
             useUserStore.getState().setProfile(null);
             useTransactionStore.setState({ transactions: [], settlements: [] });
             useAccountStore.setState({ accounts: [] });
             useFriendsStore.setState({ friends: [], incomingRequests: [], outgoingRequests: [] });
             useContactsStore.setState({ contacts: [], transactions: [] });
+            useSharedTransactionStore.setState({ sharedTransactions: [] });
+            useNotificationStore.setState({ notifications: [] });
 
             set({ user: null, loading: false });
         } catch (error: any) {

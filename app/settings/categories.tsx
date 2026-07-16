@@ -6,7 +6,7 @@ import {
   CategoryIconName,
   useCategoryStore,
 } from "@/store/category-store";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -64,7 +64,7 @@ export default function CustomCategoriesScreen() {
         showsVerticalScrollIndicator={false}
       >
         {customCategories.length === 0 ? (
-          <Card variant="outlined" style={styles.emptyCard}>
+          <Card variant="filled" style={styles.emptyCard}>
             <Ionicons name="grid-outline" size={48} color={Colors.text.muted} />
             <Text style={styles.emptyText}>No custom categories</Text>
             <Text style={styles.emptySubtext}>
@@ -79,18 +79,18 @@ export default function CustomCategoriesScreen() {
           </Card>
         ) : (
           customCategories.map((cat, index) => (
-            <Animated.View key={cat.id} entering={FadeInDown.delay(index * 50)}>
+            <Animated.View key={cat.id} entering={FadeInDown.delay(index * 50).springify()}>
               <Card variant="filled" style={styles.categoryCard}>
                 <View
                   style={[
                     styles.categoryIcon,
-                    { backgroundColor: cat.color + "20" },
+                    { backgroundColor: cat.color },
                   ]}
                 >
                   <Ionicons
                     name={cat.icon as any}
                     size={24}
-                    color={cat.color}
+                    color={Colors.surface.background}
                   />
                 </View>
                 <View style={styles.categoryInfo}>
@@ -222,7 +222,7 @@ function CategoryModal({
                     onPress={() => setColor(c)}
                   >
                     {color === c && (
-                      <Ionicons name="checkmark" size={16} color="#FFF" />
+                      <Ionicons name="checkmark" size={16} color={Colors.text.inverse} />
                     )}
                   </TouchableOpacity>
                 ))}
@@ -237,7 +237,7 @@ function CategoryModal({
                     style={[
                       modalStyles.iconItem,
                       icon === iconName && {
-                        backgroundColor: color + "30",
+                        backgroundColor: color,
                         borderColor: color,
                       },
                     ]}
@@ -246,7 +246,11 @@ function CategoryModal({
                     <Ionicons
                       name={iconName as any}
                       size={20}
-                      color={icon === iconName ? color : Colors.text.secondary}
+                      color={
+                        icon === iconName
+                          ? Colors.surface.background
+                          : Colors.text.secondary
+                      }
                     />
                   </TouchableOpacity>
                 ))}
@@ -279,21 +283,22 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.surface.container,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
   },
   title: {
     ...Typography.titleLarge,
+    fontWeight: "700",
     color: Colors.text.primary,
   },
   addBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
     backgroundColor: Colors.primary.container,
     alignItems: "center",
     justifyContent: "center",
@@ -325,7 +330,7 @@ const styles = StyleSheet.create({
   },
   createBtnText: {
     ...Typography.labelLarge,
-    color: "#FFF",
+    color: Colors.primary.onMain,
     fontWeight: "600",
   },
   categoryCard: {
@@ -333,11 +338,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: Spacing.sm,
     padding: Spacing.md,
+    borderRadius: Shape.lg,
   },
   categoryIcon: {
     width: 48,
     height: 48,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -404,14 +410,12 @@ const modalStyles = StyleSheet.create({
     marginTop: Spacing.lg,
   },
   input: {
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
     borderRadius: Shape.lg,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
     ...Typography.bodyLarge,
     color: Colors.text.primary,
-    borderWidth: 1,
-    borderColor: Colors.outline,
   },
   colorGrid: {
     flexDirection: "row",
@@ -441,20 +445,20 @@ const modalStyles = StyleSheet.create({
     borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
     borderWidth: 2,
     borderColor: "transparent",
   },
   saveBtn: {
     backgroundColor: Colors.primary.main,
     paddingVertical: Spacing.md,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.full,
     alignItems: "center",
     marginTop: Spacing.md,
   },
   saveBtnText: {
     ...Typography.labelLarge,
-    color: "#FFF",
+    color: Colors.primary.onMain,
     fontWeight: "700",
   },
 });

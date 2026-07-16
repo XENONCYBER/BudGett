@@ -1,3 +1,4 @@
+import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Card } from "@/components/ui/GlassCard";
 import {
@@ -12,7 +13,7 @@ import { useAccountStore } from "@/store/account-store";
 import { useCategoryStore } from "@/store/category-store";
 import { useQuickTransactionStore } from "@/store/quick-transaction-store";
 import { useSettingsStore } from "@/store/settings-store";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -78,18 +79,18 @@ export default function QuickTransactionsScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Info Card */}
-        <Card variant="outlined" style={styles.infoCard}>
-          <Ionicons name="flash" size={24} color={Colors.primary.main} />
+        <View style={styles.infoCard}>
+          <Ionicons name="flash" size={24} color={Colors.primary.onContainer} />
           <View style={styles.infoContent}>
             <Text style={styles.infoTitle}>One-tap expenses</Text>
             <Text style={styles.infoText}>
               Create templates for frequent expenses. Tap to add instantly.
             </Text>
           </View>
-        </Card>
+        </View>
 
         {quickTransactions.length === 0 ? (
-          <Card variant="outlined" style={styles.emptyCard}>
+          <Card variant="filled" style={styles.emptyCard}>
             <Ionicons
               name="flash-outline"
               size={48}
@@ -113,21 +114,16 @@ export default function QuickTransactionsScreen() {
             return (
               <Animated.View
                 key={qt.id}
-                entering={FadeInDown.delay(index * 50)}
+                entering={FadeInDown.delay(index * 50).springify()}
               >
                 <Card variant="filled" style={styles.templateCard}>
-                  <View
-                    style={[
-                      styles.templateIcon,
-                      { backgroundColor: cat.color + "20" },
-                    ]}
-                  >
-                    <Ionicons
-                      name={cat.ionIcon as any}
-                      size={22}
-                      color={cat.color}
-                    />
-                  </View>
+                  <CategoryIcon
+                    name={cat.ionIcon}
+                    color={cat.color}
+                    size={22}
+                    contained
+                    style={styles.templateIcon}
+                  />
                   <View style={styles.templateInfo}>
                     <Text style={styles.templateTitle}>{qt.title}</Text>
                     <Text style={styles.templateMeta}>
@@ -387,8 +383,8 @@ function QuickTransactionModal({
                 style={modalStyles.selector}
                 onPress={() => setShowCategoryPicker(true)}
               >
-                <Ionicons
-                  name={(selectedCategory?.ionIcon || "grid") as any}
+                <CategoryIcon
+                  name={selectedCategory?.ionIcon || "dots-hexagon"}
                   size={20}
                   color={selectedCategory?.color || Colors.text.muted}
                 />
@@ -411,7 +407,7 @@ function QuickTransactionModal({
                       style={[
                         modalStyles.categoryChip,
                         category === cat.id && {
-                          backgroundColor: cat.color + "30",
+                          backgroundColor: Colors.surface.containerHighest,
                           borderColor: cat.color,
                         },
                       ]}
@@ -420,8 +416,8 @@ function QuickTransactionModal({
                         setShowCategoryPicker(false);
                       }}
                     >
-                      <Ionicons
-                        name={cat.ionIcon as any}
+                      <CategoryIcon
+                        name={cat.ionIcon}
                         size={14}
                         color={
                           category === cat.id
@@ -475,7 +471,7 @@ function QuickTransactionModal({
 
             {/* Save Button */}
             <TouchableOpacity style={modalStyles.saveBtn} onPress={handleSave}>
-              <Ionicons name="flash" size={20} color="#FFF" />
+              <Ionicons name="flash" size={20} color={Colors.primary.onMain} />
               <Text style={modalStyles.saveBtnText}>
                 {editId ? "Update" : "Create"} Template
               </Text>
@@ -500,21 +496,22 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.surface.container,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
   },
   title: {
     ...Typography.titleLarge,
+    fontWeight: "700",
     color: Colors.text.primary,
   },
   addBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
     backgroundColor: Colors.primary.container,
     alignItems: "center",
     justifyContent: "center",
@@ -528,18 +525,21 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     marginBottom: Spacing.lg,
     padding: Spacing.lg,
+    backgroundColor: Colors.primary.container,
+    borderRadius: Shape.xl,
   },
   infoContent: {
     flex: 1,
   },
   infoTitle: {
     ...Typography.titleMedium,
-    color: Colors.text.primary,
+    color: Colors.primary.onContainer,
     fontWeight: "600",
   },
   infoText: {
     ...Typography.bodySmall,
-    color: Colors.text.muted,
+    color: Colors.primary.onContainer,
+    opacity: 0.8,
     marginTop: 2,
   },
   emptyCard: {
@@ -566,7 +566,7 @@ const styles = StyleSheet.create({
   },
   createBtnText: {
     ...Typography.labelLarge,
-    color: "#FFF",
+    color: Colors.primary.onMain,
     fontWeight: "600",
   },
   templateCard: {
@@ -574,11 +574,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: Spacing.sm,
     padding: Spacing.md,
+    borderRadius: Shape.lg,
   },
   templateIcon: {
     width: 48,
     height: 48,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -654,7 +655,7 @@ const modalStyles = StyleSheet.create({
   typeToggle: {
     flexDirection: "row",
     backgroundColor: Colors.surface.container,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.full,
     padding: Spacing.xs,
     marginBottom: Spacing.lg,
   },
@@ -662,21 +663,21 @@ const modalStyles = StyleSheet.create({
     flex: 1,
     paddingVertical: Spacing.md,
     alignItems: "center",
-    borderRadius: Shape.md,
+    borderRadius: Shape.full,
   },
   typeBtnActiveExpense: {
-    backgroundColor: Colors.expense,
+    backgroundColor: Colors.errorContainer,
   },
   typeBtnActiveIncome: {
-    backgroundColor: Colors.income,
+    backgroundColor: Colors.successContainer,
   },
   typeBtnText: {
     ...Typography.labelMedium,
     color: Colors.text.muted,
   },
   typeBtnTextActive: {
-    color: "#FFF",
-    fontWeight: "600",
+    color: Colors.text.primary,
+    fontWeight: "700",
   },
   label: {
     ...Typography.labelMedium,
@@ -685,24 +686,20 @@ const modalStyles = StyleSheet.create({
     marginTop: Spacing.md,
   },
   input: {
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
     borderRadius: Shape.lg,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
     ...Typography.bodyLarge,
     color: Colors.text.primary,
-    borderWidth: 1,
-    borderColor: Colors.outline,
   },
   selector: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
     borderRadius: Shape.lg,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.outline,
     gap: Spacing.sm,
   },
   selectorIcon: {
@@ -731,7 +728,7 @@ const modalStyles = StyleSheet.create({
     borderRadius: Shape.full,
     backgroundColor: Colors.surface.containerHigh,
     borderWidth: 1,
-    borderColor: Colors.outline,
+    borderColor: "transparent",
   },
   categoryChipIcon: {
     fontSize: 14,
@@ -748,13 +745,10 @@ const modalStyles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderRadius: Shape.full,
-    backgroundColor: Colors.surface.container,
-    borderWidth: 1,
-    borderColor: Colors.outline,
+    backgroundColor: Colors.surface.containerHigh,
   },
   accountChipActive: {
     backgroundColor: Colors.primary.main,
-    borderColor: Colors.primary.main,
   },
   accountName: {
     ...Typography.labelMedium,
@@ -767,12 +761,12 @@ const modalStyles = StyleSheet.create({
     gap: Spacing.sm,
     backgroundColor: Colors.primary.main,
     paddingVertical: Spacing.md,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.full,
     marginTop: Spacing.md,
   },
   saveBtnText: {
     ...Typography.labelLarge,
-    color: "#FFF",
+    color: Colors.primary.onMain,
     fontWeight: "700",
   },
 });

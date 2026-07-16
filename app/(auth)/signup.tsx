@@ -1,8 +1,8 @@
 import { GradientButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Colors, Spacing, Typography } from "@/constants/theme";
+import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -79,7 +79,7 @@ export default function SignUpScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <Animated.View
-            entering={FadeInDown.delay(100)}
+            entering={FadeInDown.delay(100).springify()}
             style={styles.formContainer}
           >
             {/* Back Button */}
@@ -199,10 +199,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xl,
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.surface.container,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: Spacing.xl,

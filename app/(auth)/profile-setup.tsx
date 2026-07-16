@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/Input';
 import { Colors, Shape, Spacing, Typography } from '@/constants/theme';
 import { useAuthStore } from '@/store/auth-store';
 import { useUserStore } from '@/store/user-store';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
@@ -117,9 +117,9 @@ export default function ProfileSetupScreen() {
 
             {/* Info */}
             <View style={styles.infoCard}>
-              <Ionicons name="information-circle-outline" size={20} color={Colors.secondary.main} />
+              <Ionicons name="information-circle-outline" size={20} color={Colors.secondary.onContainer} />
               <Text style={styles.infoText}>
-                Your username is how friends will find you. Choose wisely—it can't be changed easily!
+                Your username is how friends will find you. Choose wisely—it can&apos;t be changed easily!
               </Text>
             </View>
 
@@ -177,14 +177,14 @@ const styles = StyleSheet.create({
   infoCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.lg,
+    backgroundColor: Colors.secondary.container,
+    borderRadius: Shape.xl,
     padding: Spacing.lg,
     marginTop: Spacing.lg,
   },
   infoText: {
     ...Typography.bodySmall,
-    color: Colors.text.secondary,
+    color: Colors.secondary.onContainer,
     marginLeft: Spacing.md,
     flex: 1,
   },

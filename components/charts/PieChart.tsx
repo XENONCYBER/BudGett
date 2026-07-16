@@ -1,5 +1,5 @@
+import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { Colors, Spacing, Typography } from "@/constants/theme";
-import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, G, Path } from "react-native-svg";
@@ -35,7 +35,11 @@ export function PieChart({
   const radius = size / 2;
   const center = size / 2;
   const actualInnerRadius = radius * innerRadius;
-  const iconDistance = radius + 24; // Distance from center for icons
+  const ICON_SIZE = 36; // floating badge diameter
+  const iconDistance = radius + 26; // distance from center for icon centers
+  // Container must fully contain the icon badges: icon centers sit at
+  // radius+26, so the container needs radius+26+ICON_SIZE/2 per side.
+  const containerPad = 26 + ICON_SIZE / 2 + 4;
 
   const { segments, total } = useMemo(() => {
     const total = data.reduce((sum, item) => sum + item.value, 0);
@@ -132,7 +136,7 @@ export function PieChart({
   }
 
   // Container size needs to accommodate icons
-  const containerSize = size + 80;
+  const containerSize = size + containerPad * 2;
 
   return (
     <View style={styles.wrapper}>
@@ -186,6 +190,9 @@ export function PieChart({
                       actualInnerRadius
                     )}
                     fill={segment.color}
+                    // M3E: thin surface-colored seams between slices
+                    stroke={Colors.surface.background}
+                    strokeWidth={2}
                   />
                 );
               })}
@@ -207,20 +214,25 @@ export function PieChart({
                 <Text style={styles.centerLabel}>{centerLabel}</Text>
               )}
               {centerValue && (
-                <Text style={styles.centerValue}>{centerValue}</Text>
+                <Text
+                  style={styles.centerValue}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {centerValue}
+                </Text>
               )}
             </View>
           )}
         </View>
 
-        {/* Floating Icons */}
+        {/* Floating Icons — centered on their slice's mid-angle */}
         {showIcons &&
           iconPositions.map((segment, index) => {
-            // Adjust position for container offset
             const adjustedX =
-              segment.iconX + (containerSize - size) / 2 - 20;
+              segment.iconX + (containerSize - size) / 2 - ICON_SIZE / 2;
             const adjustedY =
-              segment.iconY + (containerSize - size) / 2 - 20;
+              segment.iconY + (containerSize - size) / 2 - ICON_SIZE / 2;
 
             return (
               <View
@@ -228,16 +240,19 @@ export function PieChart({
                 style={[
                   styles.floatingIcon,
                   {
+                    width: ICON_SIZE,
+                    height: ICON_SIZE,
+                    borderRadius: ICON_SIZE / 2,
                     left: adjustedX,
                     top: adjustedY,
                     backgroundColor: segment.color,
                   },
                 ]}
               >
-                <Ionicons
-                  name={(segment.icon || "ellipse") as any}
+                <CategoryIcon
+                  name={segment.icon || "circle"}
                   size={18}
-                  color="#FFFFFF"
+                  color={Colors.surface.background}
                 />
               </View>
             );
@@ -313,9 +328,9 @@ const styles = StyleSheet.create({
     color: Colors.text.muted,
   },
   centerValue: {
-    ...Typography.headlineMedium,
+    ...Typography.headlineSmall,
     color: Colors.text.primary,
-    fontWeight: "700",
+    fontWeight: "800",
   },
   emptyText: {
     ...Typography.bodySmall,
@@ -323,16 +338,11 @@ const styles = StyleSheet.create({
   },
   floatingIcon: {
     position: "absolute",
-    width: 40,
-    height: 40,
-    borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 5,
+    // M3E: flat tonal badge with a surface ring, no glow shadows
+    borderWidth: 3,
+    borderColor: Colors.surface.background,
   },
   legend: {
     marginTop: Spacing.lg,

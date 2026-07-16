@@ -1,5 +1,5 @@
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import React from "react";
 import {
     Modal,
@@ -89,7 +89,7 @@ export function CustomDialog({
                 <View
                   style={[
                     styles.iconContainer,
-                    { backgroundColor: iconColor + "20" },
+                    { backgroundColor: Colors.surface.containerHighest },
                   ]}
                 >
                   <Ionicons name={icon} size={28} color={iconColor} />
@@ -201,12 +201,10 @@ const styles = StyleSheet.create({
   dialog: {
     width: "100%",
     maxWidth: 340,
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.xl,
+    backgroundColor: Colors.surface.containerHigh,
+    borderRadius: Shape.xxl,
     padding: Spacing.xl,
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: Colors.outline,
     // Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 10 },
@@ -215,9 +213,9 @@ const styles = StyleSheet.create({
     elevation: 20,
   },
   iconContainer: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 64,
+    height: 64,
+    borderRadius: Shape.lg,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: Spacing.lg,
@@ -242,9 +240,9 @@ const styles = StyleSheet.create({
   },
   button: {
     flex: 1,
-    paddingVertical: Spacing.md,
+    paddingVertical: Spacing.md + 2,
     paddingHorizontal: Spacing.lg,
-    borderRadius: Shape.md,
+    borderRadius: Shape.full,
     alignItems: "center",
     justifyContent: "center",
   },

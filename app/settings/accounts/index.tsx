@@ -3,8 +3,8 @@ import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useSettingsStore } from "@/store/settings-store";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -26,27 +26,6 @@ const { width } = Dimensions.get("window");
 const CARD_WIDTH = width - 48;
 const CARD_HEIGHT = 180;
 
-// Generate gradient from any color
-const getGradientFromColor = (color: string): [string, string] => {
-  // Lighten the color for the second gradient stop
-  const lightenColor = (hex: string, percent: number): string => {
-    const num = parseInt(hex.replace("#", ""), 16);
-    const amt = Math.round(2.55 * percent);
-    const R = Math.min(255, (num >> 16) + amt);
-    const G = Math.min(255, ((num >> 8) & 0x00ff) + amt);
-    const B = Math.min(255, (num & 0x0000ff) + amt);
-    return `#${(0x1000000 + R * 0x10000 + G * 0x100 + B)
-      .toString(16)
-      .slice(1)}`;
-  };
-
-  if (!color || color === "#888888") {
-    return ["#424242", "#616161"];
-  }
-
-  return [color, lightenColor(color, 20)];
-};
-
 function AccountCard({
   account,
   index,
@@ -64,9 +43,7 @@ function AccountCard({
   onDelete: () => void;
   formatCurrency: (n: number) => string;
 }) {
-  const gradient = getGradientFromColor(account.color);
-
-  // Stack offset when collapsed - cards stack from top, lower cards visible at bottom
+  // Stack offset when collapsed
   const stackOffset = isExpanded ? index * (CARD_HEIGHT + 16) : index * 40;
   const scale = isExpanded ? 1 : 1 - index * 0.02;
   // Lower cards (higher index) should be on top to be visible
@@ -86,29 +63,30 @@ function AccountCard({
         onPress={onPress}
         onLongPress={onDelete}
       >
-        <LinearGradient
-          colors={gradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.card}
-        >
-          {/* Card Pattern */}
-          <View style={styles.cardPattern}>
-            <View style={[styles.patternCircle, styles.patternCircle1]} />
-            <View style={[styles.patternCircle, styles.patternCircle2]} />
-          </View>
-
-          {/* Card Content */}
+        {/* M3E wallet card — solid tonal surface, accent-colored icon block */}
+        <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <View style={styles.cardIconContainer}>
-              <MaterialCommunityIcons name={getValidAccountIcon(account.icon) as any} size={24} color="#FFF" />
+            <View
+              style={[styles.cardIconContainer, { backgroundColor: account.color }]}
+            >
+              <MaterialCommunityIcons
+                name={getValidAccountIcon(account.icon) as any}
+                size={26}
+                color={Colors.surface.background}
+              />
             </View>
-            <Text style={styles.cardType}>{account.type.toUpperCase()}</Text>
+            <View style={styles.cardTypeChip}>
+              <Text style={styles.cardType}>{account.type.toUpperCase()}</Text>
+            </View>
           </View>
 
           <View style={styles.cardBody}>
             <Text style={styles.cardName}>{account.name}</Text>
-            <Text style={styles.cardBalance}>
+            <Text
+              style={[styles.cardBalance, { color: account.color }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
               {formatCurrency(account.balance)}
             </Text>
           </View>
@@ -118,7 +96,7 @@ function AccountCard({
               Tap to edit • Long press to delete
             </Text>
           </View>
-        </LinearGradient>
+        </View>
       </TouchableOpacity>
     </Animated.View>
   );
@@ -224,7 +202,7 @@ export default function AccountsListScreen() {
 
       {/* Total Balance */}
       <Animated.View
-        entering={FadeInDown.delay(100)}
+        entering={FadeInDown.delay(100).springify()}
         style={styles.totalSection}
       >
         <Text style={styles.totalLabel}>Total Balance</Text>
@@ -287,7 +265,7 @@ export default function AccountsListScreen() {
 
         {/* Tap hint when collapsed */}
         {!isExpanded && accounts.length > 1 && (
-          <Animated.View entering={FadeInDown} style={styles.tapHint}>
+          <Animated.View entering={FadeInDown.springify()} style={styles.tapHint}>
             <Ionicons
               name="hand-left-outline"
               size={16}
@@ -307,7 +285,7 @@ export default function AccountsListScreen() {
       >
         <GradientButton
           title="Add New Account"
-          icon={<Ionicons name="add" size={24} color="#FFF" />}
+          icon={<Ionicons name="add" size={24} color={Colors.primary.onMain} />}
           onPress={() =>
             router.push({
               pathname: "/settings/accounts/[id]",
@@ -333,12 +311,12 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     justifyContent: "center",
     alignItems: "center",
-    borderRadius: 20,
-    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
   },
   title: {
     ...Typography.headlineSmall,
@@ -384,47 +362,33 @@ const styles = StyleSheet.create({
     borderRadius: Shape.xl,
     padding: Spacing.lg,
     overflow: "hidden",
-  },
-  cardPattern: {
-    ...StyleSheet.absoluteFillObject,
-    overflow: "hidden",
-  },
-  patternCircle: {
-    position: "absolute",
-    borderRadius: 999,
-    backgroundColor: "rgba(255, 255, 255, 0.1)",
-  },
-  patternCircle1: {
-    width: 200,
-    height: 200,
-    top: -80,
-    right: -60,
-  },
-  patternCircle2: {
-    width: 150,
-    height: 150,
-    bottom: -60,
-    left: -40,
+    backgroundColor: Colors.surface.container,
+    // Hairline so stacked cards stay distinguishable when collapsed
+    borderWidth: 1,
+    borderColor: Colors.outlineVariant,
   },
   cardHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "flex-start",
   },
   cardIconContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
+    width: 48,
+    height: 48,
+    borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",
   },
-  cardIcon: {
-    fontSize: 22,
+  cardTypeChip: {
+    backgroundColor: Colors.surface.containerHighest,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Shape.full,
   },
   cardType: {
     ...Typography.labelSmall,
-    color: "rgba(255, 255, 255, 0.7)",
+    color: Colors.text.secondary,
+    fontWeight: "700",
     letterSpacing: 1,
   },
   cardBody: {
@@ -432,22 +396,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   cardName: {
-    ...Typography.titleMedium,
-    color: "#FFFFFF",
-    fontWeight: "600",
+    ...Typography.labelMedium,
+    color: Colors.text.secondary,
   },
   cardBalance: {
-    ...Typography.headlineLarge,
-    color: "#FFFFFF",
-    fontWeight: "700",
-    marginTop: Spacing.xs,
+    ...Typography.amountMedium,
+    marginTop: 2,
   },
   cardFooter: {
     alignItems: "center",
   },
   cardHint: {
     ...Typography.labelSmall,
-    color: "rgba(255, 255, 255, 0.5)",
+    color: Colors.text.muted,
   },
   emptyState: {
     alignItems: "center",

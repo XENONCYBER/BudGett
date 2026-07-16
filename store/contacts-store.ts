@@ -4,10 +4,12 @@ import {
     collection,
     deleteDoc,
     doc,
+    increment,
     onSnapshot,
     query,
     updateDoc,
     where,
+    writeBatch,
 } from "firebase/firestore";
 import { create } from "zustand";
 import { useAuthStore } from "./auth-store";
@@ -52,6 +54,10 @@ interface ContactsState {
         contactId: string,
         data: { type: "gave" | "received"; amount: number; description?: string; note?: string; linkedTransactionId?: string }
     ) => Promise<string>;
+    updateTransaction: (
+        transactionId: string,
+        data: { type?: "gave" | "received"; amount?: number; description?: string; note?: string }
+    ) => Promise<void>;
     deleteTransaction: (transactionId: string) => Promise<void>;
     deleteMultipleTransactions: (transactionIds: string[]) => Promise<void>;
     deleteByLinkedTransactionId: (linkedTransactionId: string) => Promise<void>;
@@ -111,14 +117,14 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
     },
 
     deleteContact: async (id) => {
-        // Delete all transactions for this contact first
+        // Delete contact + all its transactions in one atomic batch
         const { transactions } = get();
-        const contactTxs = transactions.filter((t) => t.contactId === id);
-        for (const tx of contactTxs) {
-            await deleteDoc(doc(db, "contactTransactions", tx.id));
-        }
-        // Delete contact
-        await deleteDoc(doc(db, "contacts", id));
+        const batch = writeBatch(db);
+        transactions
+            .filter((t) => t.contactId === id)
+            .forEach((tx) => batch.delete(doc(db, "contactTransactions", tx.id)));
+        batch.delete(doc(db, "contacts", id));
+        await batch.commit();
     },
 
     addTransaction: async (contactId, data) => {
@@ -143,179 +149,167 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
             ...(data.linkedTransactionId && { linkedTransactionId: data.linkedTransactionId }),
         });
 
-        // Update contact balance
-        const contact = get().contacts.find((c) => c.id === contactId);
-        if (contact) {
-            const newBalance = contact.balance + balanceChange;
-            await updateDoc(doc(db, "contacts", contactId), {
-                balance: newBalance,
-                updatedAt: new Date().toISOString(),
-            });
-        }
+        // Update contact balance atomically (avoids stale-state races)
+        await updateDoc(doc(db, "contacts", contactId), {
+            balance: increment(balanceChange),
+            updatedAt: new Date().toISOString(),
+        });
 
         return docRef.id;
     },
 
-    deleteTransaction: async (transactionId) => {
-        const { transactions, contacts } = get();
+    updateTransaction: async (transactionId, data) => {
+        const { transactions } = get();
         const tx = transactions.find((t) => t.id === transactionId);
-        
-        if (tx && !tx.settled) {
-            // Reverse the balance effect before deleting
-            const txBalanceValue = tx.type === "gave" ? tx.amount : -tx.amount;
-            const contact = contacts.find((c) => c.id === tx.contactId);
-            if (contact) {
-                const newBalance = contact.balance - txBalanceValue;
-                await updateDoc(doc(db, "contacts", tx.contactId), {
-                    balance: newBalance,
+        if (!tx) throw new Error("Transaction not found");
+
+        const newType = data.type ?? tx.type;
+        const newAmount = data.amount ?? tx.amount;
+
+        // Adjust the contact balance for the delta (only unsettled entries count)
+        const batch = writeBatch(db);
+        if (!tx.settled) {
+            const oldValue = tx.type === "gave" ? tx.amount : -tx.amount;
+            const newValue = newType === "gave" ? newAmount : -newAmount;
+            const delta = newValue - oldValue;
+            if (delta !== 0) {
+                batch.update(doc(db, "contacts", tx.contactId), {
+                    balance: increment(delta),
                     updatedAt: new Date().toISOString(),
                 });
             }
         }
-        
+
+        const updates: Record<string, any> = {};
+        if (data.type !== undefined) updates.type = data.type;
+        if (data.amount !== undefined) updates.amount = data.amount;
+        if (data.description !== undefined) updates.description = data.description;
+        if (data.note !== undefined) updates.note = data.note;
+        batch.update(doc(db, "contactTransactions", transactionId), updates);
+        await batch.commit();
+    },
+
+    deleteTransaction: async (transactionId) => {
+        const { transactions } = get();
+        const tx = transactions.find((t) => t.id === transactionId);
+
+        if (tx && !tx.settled) {
+            // Reverse the balance effect before deleting
+            const txBalanceValue = tx.type === "gave" ? tx.amount : -tx.amount;
+            await updateDoc(doc(db, "contacts", tx.contactId), {
+                balance: increment(-txBalanceValue),
+                updatedAt: new Date().toISOString(),
+            });
+        }
+
         await deleteDoc(doc(db, "contactTransactions", transactionId));
     },
 
     deleteMultipleTransactions: async (transactionIds) => {
-        const { transactions, contacts } = get();
+        const { transactions } = get();
         const txsToDelete = transactions.filter((t) => transactionIds.includes(t.id));
-        
+
         // Group by contactId and calculate balance adjustments for unsettled transactions
         const balanceAdjustments: Record<string, number> = {};
-        
+
         for (const tx of txsToDelete) {
             if (!tx.settled) {
                 const txBalanceValue = tx.type === "gave" ? tx.amount : -tx.amount;
-                if (!balanceAdjustments[tx.contactId]) {
-                    balanceAdjustments[tx.contactId] = 0;
-                }
-                balanceAdjustments[tx.contactId] -= txBalanceValue;
+                balanceAdjustments[tx.contactId] =
+                    (balanceAdjustments[tx.contactId] || 0) - txBalanceValue;
             }
         }
-        
-        // Delete all transactions
-        await Promise.all(
-            transactionIds.map((id) => deleteDoc(doc(db, "contactTransactions", id)))
-        );
-        
-        // Update contact balances
+
+        // Single atomic batch: deletes + balance adjustments
+        const batch = writeBatch(db);
+        transactionIds.forEach((id) => batch.delete(doc(db, "contactTransactions", id)));
         for (const [contactId, adjustment] of Object.entries(balanceAdjustments)) {
-            const contact = contacts.find((c) => c.id === contactId);
-            if (contact) {
-                const newBalance = contact.balance + adjustment;
-                await updateDoc(doc(db, "contacts", contactId), {
-                    balance: newBalance,
-                    updatedAt: new Date().toISOString(),
-                });
-            }
+            batch.update(doc(db, "contacts", contactId), {
+                balance: increment(adjustment),
+                updatedAt: new Date().toISOString(),
+            });
         }
+        await batch.commit();
     },
 
     deleteByLinkedTransactionId: async (linkedTransactionId) => {
-        const { transactions, contacts } = get();
+        const { transactions } = get();
         // Find all contact transactions linked to this main transaction
         const linkedTxs = transactions.filter((t) => t.linkedTransactionId === linkedTransactionId);
-        
+
         if (linkedTxs.length === 0) return;
-        
+
         // Calculate balance adjustments for unsettled linked transactions
         const balanceAdjustments: Record<string, number> = {};
-        
+
         for (const tx of linkedTxs) {
             if (!tx.settled) {
                 const txBalanceValue = tx.type === "gave" ? tx.amount : -tx.amount;
-                if (!balanceAdjustments[tx.contactId]) {
-                    balanceAdjustments[tx.contactId] = 0;
-                }
-                balanceAdjustments[tx.contactId] -= txBalanceValue;
+                balanceAdjustments[tx.contactId] =
+                    (balanceAdjustments[tx.contactId] || 0) - txBalanceValue;
             }
         }
-        
-        // Delete all linked transactions
-        await Promise.all(
-            linkedTxs.map((tx) => deleteDoc(doc(db, "contactTransactions", tx.id)))
-        );
-        
-        // Update contact balances
+
+        // Single atomic batch: deletes + balance adjustments
+        const batch = writeBatch(db);
+        linkedTxs.forEach((tx) => batch.delete(doc(db, "contactTransactions", tx.id)));
         for (const [contactId, adjustment] of Object.entries(balanceAdjustments)) {
-            const contact = contacts.find((c) => c.id === contactId);
-            if (contact) {
-                const newBalance = contact.balance + adjustment;
-                await updateDoc(doc(db, "contacts", contactId), {
-                    balance: newBalance,
-                    updatedAt: new Date().toISOString(),
-                });
-            }
+            batch.update(doc(db, "contacts", contactId), {
+                balance: increment(adjustment),
+                updatedAt: new Date().toISOString(),
+            });
         }
+        await batch.commit();
     },
 
     markTransactionSettled: async (transactionId, settled) => {
-        const { transactions, contacts } = get();
+        const { transactions } = get();
         const tx = transactions.find((t) => t.id === transactionId);
-        
+
+        const batch = writeBatch(db);
         if (tx) {
-            // Calculate balance adjustment
+            // Settling reverses the balance effect; un-settling restores it
             const txBalanceValue = tx.type === "gave" ? tx.amount : -tx.amount;
             const adjustment = settled ? -txBalanceValue : txBalanceValue;
-            
-            const contact = contacts.find((c) => c.id === tx.contactId);
-            if (contact) {
-                const newBalance = contact.balance + adjustment;
-                await updateDoc(doc(db, "contacts", tx.contactId), {
-                    balance: newBalance,
-                    updatedAt: new Date().toISOString(),
-                });
-            }
+            batch.update(doc(db, "contacts", tx.contactId), {
+                balance: increment(adjustment),
+                updatedAt: new Date().toISOString(),
+            });
         }
-        
-        await updateDoc(doc(db, "contactTransactions", transactionId), {
-            settled,
-        });
+        batch.update(doc(db, "contactTransactions", transactionId), { settled });
+        await batch.commit();
     },
 
     markMultipleSettled: async (transactionIds, settled) => {
-        const { transactions, contacts } = get();
-        
+        const { transactions } = get();
+
         // Get the transactions being updated
         const txsToUpdate = transactions.filter((t) => transactionIds.includes(t.id));
-        
+
         // Group by contactId and calculate balance adjustments
         const balanceAdjustments: Record<string, number> = {};
-        
+
         for (const tx of txsToUpdate) {
-            // Calculate the balance change for this transaction
-            // gave = positive balance (they owe you)
-            // received = negative balance (you owe them)
+            // gave = positive balance (they owe you), received = negative (you owe them).
+            // Settling reverses the effect; un-settling restores it.
             const txBalanceValue = tx.type === "gave" ? tx.amount : -tx.amount;
-            
-            // If marking as settled, we need to reverse the balance effect
-            // If marking as unsettled (restored), we need to add it back
             const adjustment = settled ? -txBalanceValue : txBalanceValue;
-            
-            if (!balanceAdjustments[tx.contactId]) {
-                balanceAdjustments[tx.contactId] = 0;
-            }
-            balanceAdjustments[tx.contactId] += adjustment;
+            balanceAdjustments[tx.contactId] =
+                (balanceAdjustments[tx.contactId] || 0) + adjustment;
         }
-        
-        // Update transactions
-        await Promise.all(
-            transactionIds.map((id) =>
-                updateDoc(doc(db, "contactTransactions", id), { settled })
-            )
+
+        // Single atomic batch: settled flags + balance adjustments
+        const batch = writeBatch(db);
+        transactionIds.forEach((id) =>
+            batch.update(doc(db, "contactTransactions", id), { settled })
         );
-        
-        // Update contact balances
         for (const [contactId, adjustment] of Object.entries(balanceAdjustments)) {
-            const contact = contacts.find((c) => c.id === contactId);
-            if (contact) {
-                const newBalance = contact.balance + adjustment;
-                await updateDoc(doc(db, "contacts", contactId), {
-                    balance: newBalance,
-                    updatedAt: new Date().toISOString(),
-                });
-            }
+            batch.update(doc(db, "contacts", contactId), {
+                balance: increment(adjustment),
+                updatedAt: new Date().toISOString(),
+            });
         }
+        await batch.commit();
     },
 
     settleUp: async (contactId, amount) => {
@@ -329,20 +323,21 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
         const settleAmount = amount ?? Math.abs(contact.balance);
         const adjustedAmount = contact.balance > 0 ? -settleAmount : settleAmount;
 
-        // Add settlement transaction
+        // Add settlement transaction - keep schema consistent with addTransaction:
+        // positive amount + explicit type
         await addDoc(collection(db, "contactTransactions"), {
             contactId,
-            amount: adjustedAmount,
+            type: adjustedAmount >= 0 ? "gave" : "received",
+            amount: Math.abs(adjustedAmount),
             description: "Settlement",
             userId: user.uid,
             date: new Date().toISOString(),
             settled: true,
         });
 
-        // Update contact balance
-        const newBalance = contact.balance + adjustedAmount;
+        // Update contact balance atomically
         await updateDoc(doc(db, "contacts", contactId), {
-            balance: newBalance,
+            balance: increment(adjustedAmount),
             updatedAt: new Date().toISOString(),
         });
     },
@@ -365,6 +360,8 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
                 updatedAt: new Date(doc.data().updatedAt),
             }));
             set({ contacts });
+        }, (error) => {
+            console.error("Contacts subscription error:", error);
         });
     },
 
@@ -387,6 +384,8 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
                 linkedTransactionId: doc.data().linkedTransactionId || undefined,
             }));
             set({ transactions });
+        }, (error) => {
+            console.error("Contact transactions subscription error:", error);
         });
     },
 }));

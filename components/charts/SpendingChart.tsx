@@ -1,5 +1,5 @@
 import { Colors, Spacing, Typography } from '@/constants/theme';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Dimensions, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
@@ -10,8 +10,10 @@ interface SpendingChartProps {
   showLabels?: boolean;
 }
 
-export function SpendingChart({ 
-  data, 
+// Memoized: path generation over the data array is non-trivial and the chart
+// re-renders with its parent otherwise
+export const SpendingChart = React.memo(function SpendingChart({
+  data,
   labels = [],
   height = 120,
   showLabels = true,
@@ -19,25 +21,23 @@ export function SpendingChart({
   const width = Dimensions.get('window').width - Spacing.xl * 2;
   const chartWidth = width - 40;
   const chartHeight = height - 30;
-  
-  if (data.length === 0) return null;
-  
-  const maxValue = Math.max(...data, 1);
-  const minValue = Math.min(...data);
-  const range = maxValue - minValue || 1;
-  
-  // Create smooth curve path
-  const points = data.map((value, index) => ({
-    x: (index / (data.length - 1)) * chartWidth + 20,
-    y: chartHeight - ((value - minValue) / range) * (chartHeight - 20) + 10,
-  }));
-  
-  // Generate SVG path for smooth curve
-  const generatePath = () => {
-    if (points.length < 2) return '';
-    
+
+  const { linePath, areaPath } = useMemo(() => {
+    if (data.length === 0) return { linePath: '', areaPath: '' };
+
+    const maxValue = Math.max(...data, 1);
+    const minValue = Math.min(...data);
+    const range = maxValue - minValue || 1;
+
+    // Create smooth curve path
+    const points = data.map((value, index) => ({
+      x: (index / (data.length - 1)) * chartWidth + 20,
+      y: chartHeight - ((value - minValue) / range) * (chartHeight - 20) + 10,
+    }));
+
+    if (points.length < 2) return { linePath: '', areaPath: '' };
+
     let d = `M ${points[0].x} ${points[0].y}`;
-    
     for (let i = 1; i < points.length; i++) {
       const prev = points[i - 1];
       const curr = points[i];
@@ -45,17 +45,12 @@ export function SpendingChart({
       const cp2x = prev.x + (curr.x - prev.x) * 2 / 3;
       d += ` C ${cp1x} ${prev.y}, ${cp2x} ${curr.y}, ${curr.x} ${curr.y}`;
     }
-    
-    return d;
-  };
-  
-  // Generate area fill path
-  const generateAreaPath = () => {
-    const linePath = generatePath();
-    if (!linePath) return '';
-    
-    return `${linePath} L ${points[points.length - 1].x} ${chartHeight} L ${points[0].x} ${chartHeight} Z`;
-  };
+
+    const area = `${d} L ${points[points.length - 1].x} ${chartHeight} L ${points[0].x} ${chartHeight} Z`;
+    return { linePath: d, areaPath: area };
+  }, [data, chartWidth, chartHeight]);
+
+  if (data.length === 0) return null;
 
   return (
     <View style={[styles.container, { height }]}>
@@ -66,16 +61,16 @@ export function SpendingChart({
             <Stop offset="1" stopColor={Colors.primary.main} stopOpacity="0" />
           </LinearGradient>
         </Defs>
-        
+
         {/* Area fill */}
         <Path
-          d={generateAreaPath()}
+          d={areaPath}
           fill="url(#gradient)"
         />
-        
+
         {/* Line */}
         <Path
-          d={generatePath()}
+          d={linePath}
           stroke={Colors.primary.main}
           strokeWidth={2.5}
           fill="none"
@@ -83,7 +78,7 @@ export function SpendingChart({
           strokeLinejoin="round"
         />
       </Svg>
-      
+
       {/* Labels */}
       {showLabels && labels.length > 0 && (
         <View style={styles.labels}>
@@ -100,7 +95,7 @@ export function SpendingChart({
       )}
     </View>
   );
-}
+});
 
 interface ProgressRingProps {
   progress: number; // 0-100

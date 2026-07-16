@@ -46,24 +46,24 @@ try {
     }
 }
 
-// Initialize Firestore with offline persistence
-// For React Native, we use persistentLocalCache for offline support
+// Initialize Firestore
+// NOTE: The web SDK has no disk persistence on React Native (persistentLocalCache
+// requires IndexedDB) — the cache below is in-memory only. Subscriptions are
+// therefore limited/targeted (see stores) to keep cold-start downloads small.
 let db: ReturnType<typeof getFirestore>;
 try {
     if (Platform.OS === 'web') {
-        // Web uses multi-tab manager
+        // Web uses multi-tab persistent cache (IndexedDB)
         db = initializeFirestore(app, {
             localCache: persistentLocalCache({
                 tabManager: persistentMultipleTabManager()
             })
         });
     } else {
-        // React Native - persistence is enabled by default
-        // Just initialize with default settings for offline support
         db = initializeFirestore(app, {});
     }
 } catch (error) {
-    // Firestore already initialized
+    // Firestore already initialized (e.g. hot reload)
     db = getFirestore(app);
 }
 

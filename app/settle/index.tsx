@@ -4,12 +4,12 @@ import { Colors, Shape, Spacing, Typography } from '@/constants/theme';
 import { useFriendsStore } from '@/store/friends-store';
 import { useSettingsStore } from '@/store/settings-store';
 import { useTransactionStore } from '@/store/transaction-store';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
     Alert,
-    RefreshControl,
     ScrollView,
     StyleSheet,
     Text,
@@ -24,20 +24,19 @@ type TabType = 'pending' | 'completed';
 export default function SettlementsScreen() {
   const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<TabType>('pending');
-  const [refreshing, setRefreshing] = useState(false);
-  
+
   const { settlements, updateSettlement } = useTransactionStore();
   const { updateFriendBalance, friends } = useFriendsStore();
   const { formatCurrency } = useSettingsStore();
 
-  const pendingSettlements = settlements.filter(s => s.status === 'pending');
-  const completedSettlements = settlements.filter(s => s.status === 'completed' || s.status === 'rejected');
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    setRefreshing(false);
-  };
+  const pendingSettlements = useMemo(
+    () => settlements.filter(s => s.status === 'pending'),
+    [settlements]
+  );
+  const completedSettlements = useMemo(
+    () => settlements.filter(s => s.status === 'completed' || s.status === 'rejected'),
+    [settlements]
+  );
 
   const handleApprove = (settlementId: string) => {
     const settlement = settlements.find(s => s.id === settlementId);
@@ -59,11 +58,8 @@ export default function SettlementsScreen() {
               : settlement.payerId;
             const friend = friends.find(f => f.uid === friendId);
             if (friend) {
-              const newBalance = friend.balance - (settlement.payerId === 'user1' ? -settlement.amount : settlement.amount);
-              // Wait, logic check: if payer is friend (they pay me), their debt decreases.
-              // settlement.amount is positive.
               // If friend pays me, I receive money. Friend balance (positive means they owe me) decreases.
-              // newBalance = currentBalance - amount. Correct.
+              // newBalance = currentBalance - amount.
               updateFriendBalance(friendId, friend.balance - settlement.amount);
             }
             
@@ -108,16 +104,23 @@ export default function SettlementsScreen() {
           onPress={() => router.push({ pathname: '/settle/[friendId]', params: { friendId: 'new' } })}
           style={styles.addBtn}
         >
-          <Ionicons name="add" size={24} color="#FFFFFF" />
+          <Ionicons name="add" size={24} color={Colors.primary.onMain} />
         </TouchableOpacity>
       </View>
 
-      {/* Tabs */}
+      {/* Tabs — M3 segmented button */}
       <View style={styles.tabs}>
         <TouchableOpacity
           onPress={() => setActiveTab('pending')}
           style={[styles.tab, activeTab === 'pending' && styles.tabActive]}
         >
+          {activeTab === 'pending' && (
+            <MaterialCommunityIcons
+              name="check"
+              size={16}
+              color={Colors.secondary.onContainer}
+            />
+          )}
           <Text style={[styles.tabText, activeTab === 'pending' && styles.tabTextActive]}>
             Pending
           </Text>
@@ -131,6 +134,13 @@ export default function SettlementsScreen() {
           onPress={() => setActiveTab('completed')}
           style={[styles.tab, activeTab === 'completed' && styles.tabActive]}
         >
+          {activeTab === 'completed' && (
+            <MaterialCommunityIcons
+              name="check"
+              size={16}
+              color={Colors.secondary.onContainer}
+            />
+          )}
           <Text style={[styles.tabText, activeTab === 'completed' && styles.tabTextActive]}>
             History
           </Text>
@@ -140,13 +150,6 @@ export default function SettlementsScreen() {
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={Colors.primary.main}
-          />
-        }
       >
         {activeTab === 'pending' ? (
           pendingSettlements.length === 0 ? (
@@ -157,9 +160,9 @@ export default function SettlementsScreen() {
             </Card>
           ) : (
             pendingSettlements.map((settlement, index) => (
-              <Animated.View 
-                key={settlement.id} 
-                entering={FadeInDown.delay(index * 100)}
+              <Animated.View
+                key={settlement.id}
+                entering={FadeInDown.delay(index * 100).springify()}
               >
                 <Card variant="filled" style={styles.card}>
                   <View style={styles.cardHeader}>
@@ -224,9 +227,9 @@ export default function SettlementsScreen() {
             </Card>
           ) : (
              completedSettlements.map((settlement, index) => (
-              <Animated.View 
-                key={settlement.id} 
-                entering={FadeInDown.delay(index * 50)}
+              <Animated.View
+                key={settlement.id}
+                entering={FadeInDown.delay(index * 50).springify()}
               >
                 <Card variant="outlined" style={styles.card}>
                   <View style={styles.cardHeader}>
@@ -248,12 +251,12 @@ export default function SettlementsScreen() {
                         {formatCurrency(settlement.amount)}
                       </Text>
                       <View style={[
-                        styles.statusBadge, 
-                        settlement.status === 'rejected' ? { backgroundColor: Colors.error + '20' } : { backgroundColor: Colors.success + '20' }
+                        styles.statusBadge,
+                        settlement.status === 'rejected' ? { backgroundColor: Colors.errorContainer } : { backgroundColor: Colors.successContainer }
                       ]}>
                         <Text style={[
                           styles.statusBadgeText,
-                          settlement.status === 'rejected' ? { color: Colors.error } : { color: Colors.success }
+                          settlement.status === 'rejected' ? { color: Colors.expense } : { color: Colors.income }
                         ]}>
                           {settlement.status.charAt(0).toUpperCase() + settlement.status.slice(1)}
                         </Text>
@@ -300,7 +303,7 @@ const styles = StyleSheet.create({
   addBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: Shape.full,
     backgroundColor: Colors.primary.main,
     alignItems: 'center',
     justifyContent: 'center',
@@ -317,19 +320,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: Spacing.md,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.full,
     backgroundColor: Colors.surface.container,
     gap: Spacing.sm,
   },
   tabActive: {
-    backgroundColor: Colors.primary.main,
+    backgroundColor: Colors.secondary.container,
   },
   tabText: {
     ...Typography.labelMedium,
     color: Colors.text.secondary,
   },
   tabTextActive: {
-    color: '#FFFFFF',
+    color: Colors.secondary.onContainer,
+    fontWeight: '700',
   },
   badge: {
     paddingHorizontal: 6,
@@ -339,7 +343,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     ...Typography.labelSmall,
-    color: '#FFFFFF',
+    color: Colors.primary.onMain,
     fontWeight: '700',
   },
   scrollView: {
@@ -380,8 +384,8 @@ const styles = StyleSheet.create({
   noteContainer: {
     marginTop: Spacing.md,
     padding: Spacing.sm,
-    backgroundColor: Colors.surface.background,
-    borderRadius: Shape.sm,
+    backgroundColor: Colors.surface.containerHigh,
+    borderRadius: Shape.md,
   },
   noteText: {
     ...Typography.bodySmall,
@@ -397,19 +401,20 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.success,
     paddingVertical: Spacing.sm,
-    borderRadius: Shape.md,
+    borderRadius: Shape.full,
     alignItems: 'center',
   },
   rejectBtn: {
     flex: 1,
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
     paddingVertical: Spacing.sm,
-    borderRadius: Shape.md,
+    borderRadius: Shape.full,
     alignItems: 'center',
   },
   btnTextWhite: {
     ...Typography.labelMedium,
-    color: '#FFFFFF',
+    color: Colors.text.inverse,
+    fontWeight: '600',
   },
   btnTextMuted: {
     ...Typography.labelMedium,
@@ -432,11 +437,12 @@ const styles = StyleSheet.create({
   statusBadge: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: Shape.sm,
+    borderRadius: Shape.full,
     marginTop: 4,
   },
   statusBadgeText: {
     ...Typography.labelSmall,
+    fontWeight: '600',
   },
   emptyCard: {
     alignItems: 'center',

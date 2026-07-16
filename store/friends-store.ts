@@ -4,6 +4,7 @@ import {
     collection,
     deleteDoc,
     doc,
+    getDoc,
     getDocs,
     onSnapshot,
     query,
@@ -19,6 +20,7 @@ export interface Friend {
     displayName: string;
     avatarUrl?: string;
     balance: number; // positive = they owe you, negative = you owe them
+    friendshipId?: string; // Firestore doc id of the friendship
 }
 
 export interface FriendRequest {
@@ -84,20 +86,21 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
             const currentUser = useAuthStore.getState().user;
             if (!currentUser) throw new Error('Not authenticated');
 
-            // Find the friendship document
-            const q = query(
-                collection(db, 'friendships'),
-                where('users', 'array-contains', currentUser.uid)
-            );
-            const snapshot = await getDocs(q);
+            // Use the friendship id captured during subscription; fall back to a query
+            const friend = get().friends.find((f) => f.uid === uid);
+            let friendshipId = friend?.friendshipId;
 
-            for (const docSnap of snapshot.docs) {
-                const data = docSnap.data();
-                if (data.users.includes(uid)) {
-                    // Found the friendship, delete it
-                    await deleteDoc(doc(db, 'friendships', docSnap.id));
-                    break;
-                }
+            if (!friendshipId) {
+                const q = query(
+                    collection(db, 'friendships'),
+                    where('users', 'array-contains', currentUser.uid)
+                );
+                const snapshot = await getDocs(q);
+                friendshipId = snapshot.docs.find((d) => d.data().users.includes(uid))?.id;
+            }
+
+            if (friendshipId) {
+                await deleteDoc(doc(db, 'friendships', friendshipId));
             }
 
             // Update local state
@@ -111,7 +114,15 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
     },
 
     updateFriendBalance: async (uid, balance) => {
-        // Update local state first
+        const currentUser = useAuthStore.getState().user;
+        if (!currentUser) throw new Error('Not authenticated');
+
+        const friend = get().friends.find((f) => f.uid === uid);
+        const friendshipId = friend?.friendshipId;
+        if (!friendshipId) throw new Error('Friendship not found');
+
+        // Optimistic local update
+        const previousFriends = get().friends;
         set((state) => ({
             friends: state.friends.map((f) =>
                 f.uid === uid ? { ...f, balance } : f
@@ -121,30 +132,15 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
         // Persist to Firestore - update BOTH sides of the friendship
         // My balance = X means friend's balance = -X
         try {
-            const currentUser = useAuthStore.getState().user;
-            if (!currentUser) return;
-
-            // Find the friendship document
-            const q = query(
-                collection(db, 'friendships'),
-                where('users', 'array-contains', currentUser.uid)
-            );
-            const snapshot = await getDocs(q);
-
-            for (const docSnap of snapshot.docs) {
-                const data = docSnap.data();
-                if (data.users.includes(uid)) {
-                    // Found the friendship, update BOTH balances
-                    // My balance is positive (they owe me) = their balance is negative (they owe me)
-                    await updateDoc(doc(db, 'friendships', docSnap.id), {
-                        [`balances.${currentUser.uid}`]: balance,
-                        [`balances.${uid}`]: -balance, // Opposite for the friend
-                    });
-                    break;
-                }
-            }
+            await updateDoc(doc(db, 'friendships', friendshipId), {
+                [`balances.${currentUser.uid}`]: balance,
+                [`balances.${uid}`]: -balance, // Opposite for the friend
+            });
         } catch (error) {
+            // Roll back the optimistic update so local and remote stay in sync
+            set({ friends: previousFriends });
             console.error('Failed to update friend balance:', error);
+            throw error;
         }
     },
 
@@ -154,16 +150,18 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
             const currentUser = useAuthStore.getState().user;
             if (!currentUser) throw new Error('Not authenticated');
 
-            // Get current user profile
-            const userDoc = await getDocs(
-                query(collection(db, 'users'), where('uid', '==', currentUser.uid))
-            );
-            const userData = userDoc.docs[0]?.data();
+            // Use the already-loaded profile; fall back to a direct doc get
+            const { useUserStore } = await import('./user-store');
+            let profile = useUserStore.getState().profile;
+            if (!profile) {
+                const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
+                profile = userSnap.exists() ? (userSnap.data() as any) : null;
+            }
 
             const newRequest = {
                 fromUid: currentUser.uid,
-                fromUsername: userData?.username || 'unknown',
-                fromDisplayName: userData?.displayName || 'Unknown',
+                fromUsername: profile?.username || 'unknown',
+                fromDisplayName: profile?.displayName || 'Unknown',
                 toUid: toUser.uid,
                 toUsername: toUser.username,
                 status: 'pending',
@@ -270,35 +268,56 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
             where('users', 'array-contains', uid)
         );
 
+        // Cache friend profiles so repeat snapshots (e.g. balance updates)
+        // don't refetch every user document
+        const profileCache = new Map<string, { username: string; displayName: string; avatarUrl?: string }>();
+
         return onSnapshot(q, async (snapshot) => {
-            const friendships = snapshot.docs.map((doc) => ({
-                id: doc.id,
-                ...doc.data(),
+            const friendships = snapshot.docs.map((docSnap) => ({
+                id: docSnap.id,
+                ...(docSnap.data() as any),
             }));
 
-            // For each friendship, get the other user's profile
-            const friends: Friend[] = [];
-            for (const friendship of friendships) {
-                const otherUid = (friendship as any).users.find((u: string) => u !== uid);
-                if (otherUid) {
-                    const userSnapshot = await getDocs(
-                        query(collection(db, 'users'), where('uid', '==', otherUid))
-                    );
-                    if (!userSnapshot.empty) {
-                        const userData = userSnapshot.docs[0].data();
-                        const balances = (friendship as any).balances || {};
-                        friends.push({
-                            uid: otherUid,
-                            username: userData.username,
-                            displayName: userData.displayName,
-                            avatarUrl: userData.avatarUrl,
-                            balance: balances[uid] || 0,
+            // Fetch uncached profiles in parallel with direct doc gets
+            // (user docs are keyed by uid)
+            const uncachedUids = friendships
+                .map((f) => f.users.find((u: string) => u !== uid))
+                .filter((otherUid): otherUid is string => !!otherUid && !profileCache.has(otherUid));
+
+            await Promise.all(
+                uncachedUids.map(async (otherUid) => {
+                    const userSnap = await getDoc(doc(db, 'users', otherUid));
+                    if (userSnap.exists()) {
+                        const data = userSnap.data();
+                        profileCache.set(otherUid, {
+                            username: data.username,
+                            displayName: data.displayName,
+                            avatarUrl: data.avatarUrl,
                         });
                     }
+                })
+            );
+
+            const friends: Friend[] = [];
+            for (const friendship of friendships) {
+                const otherUid = friendship.users.find((u: string) => u !== uid);
+                const profile = otherUid ? profileCache.get(otherUid) : undefined;
+                if (otherUid && profile) {
+                    const balances = friendship.balances || {};
+                    friends.push({
+                        uid: otherUid,
+                        username: profile.username,
+                        displayName: profile.displayName,
+                        avatarUrl: profile.avatarUrl,
+                        balance: balances[uid] || 0,
+                        friendshipId: friendship.id,
+                    });
                 }
             }
 
             set({ friends });
+        }, (error) => {
+            console.error('Friends subscription error:', error);
         });
     },
 

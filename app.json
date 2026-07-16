@@ -1,65 +1,66 @@
 {
-  "expo": {
-    "name": "Budgett",
-    "slug": "budgett",
-    "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "scheme": "budgett",
-    "userInterfaceStyle": "dark",
-    "newArchEnabled": true,
-    "jsEngine": "hermes",
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.budgett.app"
-    },
-    "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#0A0A0F",
-        "foregroundImage": "./assets/adaptive-icon.png"
-      },
-      "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false,
-      "package": "com.budgett.app",
-      "jsEngine": "hermes"
-    },
-    "plugins": [
-      "expo-router",
-      [
-        "expo-splash-screen",
-        {
-          "image": "./assets/icon.png",
-          "imageWidth": 200,
-          "resizeMode": "contain",
-          "backgroundColor": "#0A0A0F",
-          "dark": {
-            "backgroundColor": "#0A0A0F"
-          }
+    "expo": {
+        "name": "Budgett",
+        "slug": "budgett",
+        "version": "1.0.0",
+        "orientation": "portrait",
+        "icon": "./assets/icon.png",
+        "scheme": "budgett",
+        "userInterfaceStyle": "dark",
+        "newArchEnabled": true,
+        "jsEngine": "hermes",
+        "ios": {
+            "supportsTablet": true,
+            "bundleIdentifier": "com.budgett.app"
+        },
+        "android": {
+            "adaptiveIcon": {
+                "backgroundColor": "#0A0A0B",
+                "foregroundImage": "./assets/adaptive-icon.png"
+            },
+            "edgeToEdgeEnabled": true,
+            "predictiveBackGestureEnabled": false,
+            "package": "com.budgett.app",
+            "jsEngine": "hermes"
+        },
+        "plugins": [
+            "expo-router",
+            [
+                "expo-splash-screen",
+                {
+                    "image": "./assets/icon.png",
+                    "imageWidth": 200,
+                    "resizeMode": "contain",
+                    "backgroundColor": "#0A0A0B",
+                    "dark": {
+                        "backgroundColor": "#0A0A0B"
+                    }
+                }
+            ],
+            [
+                "expo-build-properties",
+                {
+                    "android": {
+                        "enableProguardInReleaseBuilds": true,
+                        "enableShrinkResourcesInReleaseBuilds": true,
+                        "useLegacyPackaging": false
+                    },
+                    "ios": {
+                        "deploymentTarget": "15.1"
+                    }
+                }
+            ],
+            "expo-font"
+        ],
+        "experiments": {
+            "typedRoutes": true,
+            "reactCompiler": true
+        },
+        "extra": {
+            "router": {},
+            "eas": {
+                "projectId": "4baeb944-c62a-4e86-a8ae-95f80eb6c6cd"
+            }
         }
-      ],
-      [
-        "expo-build-properties",
-        {
-          "android": {
-            "enableProguardInReleaseBuilds": true,
-            "enableShrinkResourcesInReleaseBuilds": false,
-            "useLegacyPackaging": false
-          },
-          "ios": {
-            "deploymentTarget": "15.1"
-          }
-        }
-      ]
-    ],
-    "experiments": {
-      "typedRoutes": true,
-      "reactCompiler": true
-    },
-    "extra": {
-      "router": {},
-      "eas": {
-        "projectId": "069564f2-3293-4be4-9c20-b08b837ab1a0"
-      }
     }
-  }
 }

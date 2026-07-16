@@ -1,10 +1,10 @@
 import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Card } from "@/components/ui/GlassCard";
-import { Colors, Spacing, Typography } from "@/constants/theme";
+import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
 import { useUserStore } from "@/store/user-store";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -52,8 +52,8 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Profile Card */}
-        <Animated.View entering={FadeInDown.delay(100)}>
-          <Card variant="outlined" style={styles.profileCard}>
+        <Animated.View entering={FadeInDown.delay(100).springify()}>
+          <View style={styles.profileCard}>
             <Avatar
               name={displayName}
               size="xl"
@@ -62,11 +62,11 @@ export default function SettingsScreen() {
             />
             <Text style={styles.displayName}>{displayName}</Text>
             <Text style={styles.username}>@{username}</Text>
-          </Card>
+          </View>
         </Animated.View>
 
         {/* Account Section */}
-        <Animated.View entering={FadeInDown.delay(200)} style={styles.section}>
+        <Animated.View entering={FadeInDown.delay(200).springify()} style={styles.section}>
           <Text style={styles.sectionTitle}>Account</Text>
           <Card variant="filled" style={styles.menuCard}>
             <SettingsItem
@@ -84,7 +84,7 @@ export default function SettingsScreen() {
         </Animated.View>
 
         {/* Preferences Section */}
-        <Animated.View entering={FadeInDown.delay(300)} style={styles.section}>
+        <Animated.View entering={FadeInDown.delay(300).springify()} style={styles.section}>
           <Text style={styles.sectionTitle}>Preferences</Text>
           <Card variant="filled" style={styles.menuCard}>
             <SettingsItem
@@ -115,13 +115,13 @@ export default function SettingsScreen() {
         </Animated.View>
 
         {/* Sign Out */}
-        <Animated.View entering={FadeInDown.delay(400)} style={styles.section}>
+        <Animated.View entering={FadeInDown.delay(400).springify()} style={styles.section}>
           <TouchableOpacity onPress={() => setShowSignOutDialog(true)}>
             <Card variant="filled" style={styles.signOutCard}>
               <Ionicons
                 name="log-out-outline"
                 size={20}
-                color={Colors.expense}
+                color={Colors.primary.onContainer}
               />
               <Text style={styles.signOutText}>Sign Out</Text>
             </Card>
@@ -177,15 +177,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: Spacing.xxl,
     marginTop: Spacing.lg,
+    borderRadius: Shape.xxl,
+    backgroundColor: Colors.tertiary.container,
   },
   displayName: {
     ...Typography.headlineMedium,
-    color: Colors.text.primary,
+    color: Colors.tertiary.onContainer,
     marginTop: Spacing.lg,
   },
   username: {
     ...Typography.bodyMedium,
-    color: Colors.text.secondary,
+    color: Colors.tertiary.onContainer,
+    opacity: 0.8,
     marginTop: Spacing.xs,
   },
   statsRow: {
@@ -220,13 +223,15 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xl,
   },
   sectionTitle: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
+    ...Typography.titleLarge,
+    fontWeight: "700",
+    color: Colors.text.primary,
     marginBottom: Spacing.sm,
   },
   menuCard: {
     padding: 0,
     overflow: "hidden",
+    borderRadius: Shape.xl,
   },
   menuItem: {
     flexDirection: "row",
@@ -249,7 +254,7 @@ const styles = StyleSheet.create({
   },
   menuDivider: {
     height: 1,
-    backgroundColor: Colors.outline,
+    backgroundColor: Colors.outlineVariant,
     marginHorizontal: Spacing.lg,
   },
   signOutCard: {
@@ -257,10 +262,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: Spacing.lg,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.errorContainer,
   },
   signOutText: {
     ...Typography.labelLarge,
-    color: Colors.expense,
+    color: Colors.primary.onContainer,
     marginLeft: Spacing.sm,
   },
   version: {

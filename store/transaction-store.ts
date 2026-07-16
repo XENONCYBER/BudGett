@@ -5,6 +5,7 @@ import {
     collection,
     deleteDoc,
     doc,
+    limit,
     onSnapshot,
     orderBy,
     query,
@@ -82,8 +83,6 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
     loading: false,
     error: null,
 
-    // Add import at top: import { useAccountStore } from './account-store';
-
     addTransaction: async (transaction) => {
         set({ loading: true });
         try {
@@ -92,28 +91,16 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
                 ...transaction,
                 date: transaction.date.toISOString(),
                 version: 1,
+                // users array enables targeted array-contains queries + security rules
+                users: [
+                    transaction.createdBy,
+                    ...transaction.participants.map((p) => p.uid).filter(Boolean),
+                ],
                 createdAt: now.toISOString(),
                 updatedAt: now.toISOString(),
             });
 
-            // Update Account Balance
-            // If expense, subtract. If income, add.
-            // transaction.amount is already negative for expense, positive for income?
-            // Let's check `create.tsx`: 
-            // amount: transactionType === 'expense' ? -totalAmount : totalAmount,
-            // So transaction.amount supports direct addition.
-
-            // Wait, logic check. `updateBalance` in account-store takes (id, amount, operation).
-            // operation: 'add' | 'subtract'.
-            // If I pass negative amount to 'add', effectively subtracts?
-            // account-store: newBalance = operation === 'add' ? balance + amount : balance - amount;
-
-            // So if I have -100 expense.
-            // option A: updateBalance(id, 100, 'subtract')
-            // option B: updateBalance(id, -100, 'add') -> balance + (-100) = balance - 100.
-
-            // I'll use Option A for clarity if possible, but simpler:
-            // Actually, simply:
+            // Update account balance: amount is negative for expenses, positive for income
             const amountVal = Math.abs(transaction.amount);
             const operation = transaction.amount >= 0 ? 'add' : 'subtract';
 
@@ -134,10 +121,30 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
     updateTransaction: async (id, updates) => {
         set({ loading: true });
         try {
+            const existing = get().transactions.find((t) => t.id === id);
+
             await updateDoc(doc(db, 'transactions', id), {
                 ...updates,
                 updatedAt: new Date().toISOString(),
             });
+
+            // If the amount changed, apply the delta to the account balance
+            if (
+                existing &&
+                typeof updates.amount === 'number' &&
+                updates.amount !== existing.amount
+            ) {
+                const delta = updates.amount - existing.amount;
+                const accountId = updates.accountId || existing.accountId;
+                if (accountId) {
+                    await useAccountStore.getState().updateBalance(
+                        accountId,
+                        Math.abs(delta),
+                        delta >= 0 ? 'add' : 'subtract'
+                    );
+                }
+            }
+
             set({ loading: false });
         } catch (error: any) {
             set({ error: error.message, loading: false });
@@ -148,13 +155,27 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
     removeTransaction: async (id) => {
         set({ loading: true });
         try {
+            const transaction = get().transactions.find((t) => t.id === id);
+
             // Also delete any linked contact transactions
             const { useContactsStore } = await import('./contacts-store');
             const { deleteByLinkedTransactionId } = useContactsStore.getState();
             await deleteByLinkedTransactionId(id);
-            
+
             // Delete the main transaction
             await deleteDoc(doc(db, 'transactions', id));
+
+            // Reverse the account balance change made when it was added
+            if (transaction?.accountId) {
+                const amountVal = Math.abs(transaction.amount);
+                const operation = transaction.amount >= 0 ? 'subtract' : 'add';
+                await useAccountStore.getState().updateBalance(
+                    transaction.accountId,
+                    amountVal,
+                    operation
+                );
+            }
+
             set({ loading: false });
         } catch (error: any) {
             set({ error: error.message, loading: false });
@@ -213,53 +234,90 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
 
     setLoading: (loading) => set({ loading }),
 
-    // Subscribe to transactions where user is creator or participant
+    // Subscribe to transactions where user is creator or participant.
+    // Two targeted queries (merged by id) instead of downloading the whole
+    // collection and filtering client-side.
     subscribeToTransactions: (uid: string) => {
-        // Subscribe to transactions created by user
-        const q = query(
+        const MAX_TRANSACTIONS = 500;
+
+        const mapDoc = (docSnap: any): Transaction => {
+            const data = docSnap.data();
+            return {
+                id: docSnap.id,
+                title: data.title,
+                amount: data.amount,
+                category: data.category,
+                date: new Date(data.date),
+                createdBy: data.createdBy,
+                createdByName: data.createdByName,
+                version: data.version,
+                participants: data.participants || [], // Ensure it's always an array
+                note: data.note || null,
+                type: data.type || (data.amount < 0 ? 'expense' : 'income'), // Fallback for old data
+                accountId: data.accountId || 'default', // Fallback
+                createdAt: new Date(data.createdAt),
+                updatedAt: new Date(data.updatedAt),
+            };
+        };
+
+        // Results of each query, merged on every snapshot
+        let createdByResults: Transaction[] = [];
+        let participantResults: Transaction[] = [];
+
+        const merge = () => {
+            const byId = new Map<string, Transaction>();
+            for (const t of createdByResults) byId.set(t.id, t);
+            for (const t of participantResults) byId.set(t.id, t);
+            const merged = Array.from(byId.values()).sort(
+                (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+            );
+            set({ transactions: merged });
+        };
+
+        const onError = (error: any) => {
+            console.error('Transactions subscription error:', error);
+            set({ error: error.message });
+        };
+
+        const createdByQuery = query(
             collection(db, 'transactions'),
-            orderBy('createdAt', 'desc')
+            where('createdBy', '==', uid),
+            orderBy('createdAt', 'desc'),
+            limit(MAX_TRANSACTIONS)
         );
 
-        return onSnapshot(q, (snapshot) => {
-            const transactions: Transaction[] = [];
-            snapshot.forEach((doc) => {
-                const data = doc.data();
-                transactions.push({
-                    id: doc.id,
-                    title: data.title,
-                    amount: data.amount,
-                    category: data.category,
-                    date: new Date(data.date),
-                    createdBy: data.createdBy,
-                    createdByName: data.createdByName,
-                    version: data.version,
-                    participants: data.participants || [], // Ensure it's always an array
-                    note: data.note || null,
-                    type: data.type || (data.amount < 0 ? 'expense' : 'income'), // Fallback for old data
-                    accountId: data.accountId || 'default', // Fallback
-                    createdAt: new Date(data.createdAt),
-                    updatedAt: new Date(data.updatedAt),
-                });
-            });
+        // Covers transactions where the user is a participant (docs written
+        // with the denormalized `users` array)
+        const participantQuery = query(
+            collection(db, 'transactions'),
+            where('users', 'array-contains', uid),
+            orderBy('createdAt', 'desc'),
+            limit(MAX_TRANSACTIONS)
+        );
 
-            const filteredTransactions = transactions.filter((t) =>
-                t.createdBy === uid ||
-                (t.participants && t.participants.some((p: Participant) => p.uid === uid))
-            );
+        const unsubCreatedBy = onSnapshot(createdByQuery, (snapshot) => {
+            createdByResults = snapshot.docs.map(mapDoc);
+            merge();
+        }, onError);
 
-            set({ transactions: filteredTransactions });
-        });
+        const unsubParticipant = onSnapshot(participantQuery, (snapshot) => {
+            participantResults = snapshot.docs.map(mapDoc);
+            merge();
+        }, onError);
+
+        return () => {
+            unsubCreatedBy();
+            unsubParticipant();
+        };
     },
 
     // Subscribe to settlements where user is in the users array
     subscribeToSettlements: (uid: string) => {
-        // Use array-contains query for proper syncing
-        // Note: orderBy removed to avoid requiring composite index
-        // Sorting is done client-side instead
         const q = query(
             collection(db, 'settlements'),
-            where('users', 'array-contains', uid)
+            where('users', 'array-contains', uid),
+            orderBy('timestamp', 'desc'),
+            limit(200)
         );
 
         return onSnapshot(q, (snapshot) => {
@@ -280,9 +338,12 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
                     expiresAt: data.expiresAt ? new Date(data.expiresAt) : undefined,
                     autoApproved: data.autoApproved,
                 };
-            }).sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime()); // Sort client-side
+            });
 
             set({ settlements });
+        }, (error) => {
+            console.error('Settlements subscription error:', error);
+            set({ error: error.message });
         });
     },
 }));

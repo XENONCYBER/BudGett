@@ -8,7 +8,8 @@ import { useNotificationStore } from "@/store/notification-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { Settlement, useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -219,7 +220,7 @@ export default function SettleUpScreen() {
         >
           {/* Friend Selector */}
           <Animated.View
-            entering={FadeInDown.delay(100)}
+            entering={FadeInDown.delay(100).springify()}
             style={styles.section}
           >
             <Text style={styles.label}>With</Text>
@@ -262,7 +263,7 @@ export default function SettleUpScreen() {
                 <View
                   style={[
                     styles.contextBadge,
-                    { backgroundColor: Colors.success + "20" },
+                    { backgroundColor: Colors.successContainer },
                   ]}
                 >
                   <Ionicons
@@ -279,8 +280,8 @@ export default function SettleUpScreen() {
                   style={[
                     styles.contextBadge,
                     youOwe
-                      ? { backgroundColor: Colors.expense + "20" }
-                      : { backgroundColor: Colors.income + "20" },
+                      ? { backgroundColor: Colors.errorContainer }
+                      : { backgroundColor: Colors.successContainer },
                   ]}
                 >
                   <Ionicons
@@ -310,7 +311,7 @@ export default function SettleUpScreen() {
           {/* Amount Input - Only show if I owe them */}
           {selectedFriend && youOwe && (
             <Animated.View
-              entering={FadeInDown.delay(200)}
+              entering={FadeInDown.delay(200).springify()}
               style={styles.amountSection}
             >
               <Text style={styles.label}>Amount</Text>
@@ -332,13 +333,13 @@ export default function SettleUpScreen() {
           {/* Info text for when they owe me */}
           {selectedFriend && theyOwe && (
             <Animated.View
-              entering={FadeInDown.delay(200)}
+              entering={FadeInDown.delay(200).springify()}
               style={styles.requestInfoContainer}
             >
               <Ionicons
                 name="information-circle-outline"
                 size={24}
-                color={Colors.primary.main}
+                color={Colors.primary.onContainer}
               />
               <Text style={styles.requestInfoText}>
                 Send a settlement request to {selectedFriend.displayName}. They
@@ -350,7 +351,7 @@ export default function SettleUpScreen() {
           {/* Note Input - Only show if I owe them */}
           {selectedFriend && youOwe && (
             <Animated.View
-              entering={FadeInDown.delay(300)}
+              entering={FadeInDown.delay(300).springify()}
               style={styles.section}
             >
               <Text style={styles.label}>Note (optional)</Text>
@@ -370,7 +371,7 @@ export default function SettleUpScreen() {
           {/* Account Selector - Only show if I owe them (I'm paying) */}
           {selectedFriend && youOwe && (
             <Animated.View
-              entering={FadeInDown.delay(400)}
+              entering={FadeInDown.delay(400).springify()}
               style={styles.section}
             >
               <Text style={styles.label}>Pay from Account</Text>
@@ -454,7 +455,7 @@ export default function SettleUpScreen() {
           activeOpacity={1}
           onPress={() => setShowFriendPicker(false)}
         >
-          <Animated.View entering={FadeInDown} style={styles.modalContent}>
+          <Animated.View entering={FadeInDown.springify()} style={styles.modalContent}>
             <Text style={styles.modalTitle}>Settle with...</Text>
             <ScrollView style={styles.friendsList}>
               {friends.map((friend) => (
@@ -512,7 +513,7 @@ export default function SettleUpScreen() {
           activeOpacity={1}
           onPress={() => setShowAccountPicker(false)}
         >
-          <Animated.View entering={FadeInDown} style={styles.modalContent}>
+          <Animated.View entering={FadeInDown.springify()} style={styles.modalContent}>
             <Text style={styles.modalTitle}>Select Account</Text>
             <ScrollView style={styles.friendsList}>
               {accounts.map((account) => (
@@ -534,14 +535,14 @@ export default function SettleUpScreen() {
                         styles.accountIconWrap,
                         {
                           backgroundColor:
-                            (account.color || Colors.primary.main) + "20",
+                            account.color || Colors.primary.main,
                         },
                       ]}
                     >
                       <MaterialCommunityIcons
                         name={getValidAccountIcon(account.icon) as any}
                         size={20}
-                        color={account.color || Colors.primary.main}
+                        color={Colors.surface.background}
                       />
                     </View>
                     <Text style={styles.friendName}>{account.name}</Text>
@@ -604,11 +605,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
     borderRadius: Shape.lg,
     padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.outline,
   },
   userInfo: {
     flexDirection: "row",
@@ -650,14 +649,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     gap: Spacing.md,
-    backgroundColor: Colors.primary.main + "15",
+    backgroundColor: Colors.primary.container,
     padding: Spacing.lg,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.xl,
     marginBottom: Spacing.xl,
   },
   requestInfoText: {
     ...Typography.bodyMedium,
-    color: Colors.text.secondary,
+    color: Colors.primary.onContainer,
     flex: 1,
   },
   amountSection: {
@@ -669,21 +668,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   currencySymbol: {
-    ...Typography.displayLarge,
+    ...Typography.amountLarge,
     color: Colors.text.primary,
     marginRight: Spacing.xs,
   },
   amountInput: {
-    ...Typography.displayLarge,
+    ...Typography.amountLarge,
     color: Colors.text.primary,
     minWidth: 100,
   },
   noteContainer: {
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
     borderRadius: Shape.lg,
     padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.outline,
     minHeight: 100,
   },
   noteInput: {
@@ -696,8 +693,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
     backgroundColor: Colors.surface.background,
-    borderTopWidth: 1,
-    borderTopColor: Colors.outline,
   },
   modalOverlay: {
     flex: 1,
@@ -728,10 +723,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.lg,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.outline,
+    borderBottomColor: Colors.outlineVariant,
   },
   friendItemSelected: {
-    backgroundColor: Colors.primary.main + "20",
+    backgroundColor: Colors.primary.container,
   },
   friendConfig: {
     flexDirection: "row",
@@ -753,7 +748,7 @@ const styles = StyleSheet.create({
   accountIconWrap: {
     width: 32,
     height: 32,
-    borderRadius: 16,
+    borderRadius: Shape.sm,
     alignItems: "center",
     justifyContent: "center",
   },

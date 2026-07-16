@@ -1,7 +1,5 @@
 import { Avatar } from "@/components/ui/Avatar";
-import { GradientButton } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
-import { Card } from "@/components/ui/GlassCard";
 import { Toast } from "@/components/ui/Toast";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
@@ -12,13 +10,12 @@ import {
     SharedTransaction,
     useSharedTransactionStore,
 } from "@/store/shared-transaction-store";
-import { useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
-    Alert,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -45,6 +42,22 @@ interface PersonData {
   phone?: string;
 }
 
+// Unified view-model so contacts and friends render and behave identically
+interface EntryVM {
+  id: string;
+  title: string;
+  date: Date;
+  amount: number; // absolute
+  positive: boolean; // true = they owe you (green)
+  pending: boolean;
+  note?: string;
+  canDelete: boolean;
+  canEdit: boolean;
+  /** false when the other party created this shared entry */
+  mine: boolean;
+  raw: ContactTransaction | SharedTransaction;
+}
+
 export default function PersonDetailScreen() {
   const insets = useSafeAreaInsets();
   const { id, type } = useLocalSearchParams<{ id: string; type?: string }>();
@@ -53,25 +66,28 @@ export default function PersonDetailScreen() {
   const {
     contacts,
     addTransaction,
-    markMultipleSettled,
-    deleteMultipleTransactions,
+    updateTransaction: updateContactTransaction,
+    markMultipleSettled: markContactSettled,
+    deleteMultipleTransactions: deleteContactTransactions,
+    transactions: contactTransactions,
   } = useContactsStore();
-  const { settlements } = useTransactionStore();
   const { getCurrencySymbol, formatCurrency } = useSettingsStore();
   const { user } = useAuthStore();
   const { profile } = useUserStore();
   const {
     sharedTransactions,
-    approveTransaction,
-    deleteTransaction,
     createSharedTransaction,
+    updateTransaction: updateSharedTransaction,
+    markMultipleSettled: markSharedSettled,
+    deleteMultipleTransactions: deleteSharedTransactions,
   } = useSharedTransactionStore();
 
   const symbol = getCurrencySymbol();
 
   // State
   const [showAddModal, setShowAddModal] = useState(false);
-  const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<EntryVM | null>(null);
+  const [showHistoryPage, setShowHistoryPage] = useState(false);
   const [showSettleConfirm, setShowSettleConfirm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [transactionType, setTransactionType] = useState<"gave" | "received">(
@@ -82,21 +98,17 @@ export default function PersonDetailScreen() {
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedForSettle, setSelectedForSettle] = useState<string[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedFromHistory, setSelectedFromHistory] = useState<string[]>([]);
+  const [visibleCount, setVisibleCount] = useState(30);
+  const [historyVisibleCount, setHistoryVisibleCount] = useState(30);
   const [toast, setToast] = useState<{
     visible: boolean;
     message: string;
     type: "success" | "error" | "warning" | "info";
   }>({ visible: false, message: "", type: "info" });
-  
-  // Transaction detail popup state
-  const [selectedTransaction, setSelectedTransaction] = useState<ContactTransaction | SharedTransaction | null>(null);
-  const [showDetailModal, setShowDetailModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [editAmount, setEditAmount] = useState("");
-  const [editDescription, setEditDescription] = useState("");
-  const [editNote, setEditNote] = useState("");
+  const [selectedEntry, setSelectedEntry] = useState<EntryVM | null>(null);
+  const [showDetailSheet, setShowDetailSheet] = useState(false);
 
   const showToast = (
     message: string,
@@ -105,9 +117,8 @@ export default function PersonDetailScreen() {
     setToast({ visible: true, message, type });
   };
 
-  // Determine if this is a friend or contact
+  // Resolve person (friend or local contact)
   const personData = useMemo<PersonData | null>(() => {
-    // First check if explicitly typed
     if (type === "contact") {
       const contact = contacts.find((c) => c.id === id);
       if (contact) {
@@ -161,38 +172,66 @@ export default function PersonDetailScreen() {
     return null;
   }, [id, type, friends, contacts]);
 
-  // Get transactions for contacts
-  const { transactions: contactTransactions } = useContactsStore();
-
-  // Separate active and settled transactions, sorted by date (latest first)
-  const { activeTransactions, settledTransactions } = useMemo(() => {
+  // Normalize both transaction types into the shared view-model
+  const { activeEntries, settledEntries } = useMemo(() => {
     if (personData?.type === "contact") {
-      const contactTxs = contactTransactions
+      const txs = contactTransactions
         .filter((t) => t.contactId === id)
         .sort(
           (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
         );
 
+      const toVM = (t: ContactTransaction): EntryVM => ({
+        id: t.id,
+        title:
+          t.description || (t.type === "gave" ? "You gave" : "You received"),
+        date: new Date(t.date),
+        amount: t.amount,
+        positive: t.type === "gave",
+        pending: false,
+        note: t.note,
+        canDelete: true,
+        canEdit: true,
+        mine: true,
+        raw: t,
+      });
+
       return {
-        activeTransactions: contactTxs.filter((t) => !t.settled),
-        settledTransactions: contactTxs.filter((t) => t.settled),
+        activeEntries: txs.filter((t) => !t.settled).map(toVM),
+        settledEntries: txs.filter((t) => t.settled).map(toVM),
       };
     }
-    // For friends, use sharedTransactions
-    const friendSharedTxs = sharedTransactions
+
+    // Friend (shared transactions)
+    const txs = sharedTransactions
       .filter((t) => t.creatorUid === id || t.participantUid === id)
       .sort(
         (a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       );
 
-    return {
-      activeTransactions: friendSharedTxs.filter(
-        (t) => t.status === "pending" || t.status === "approved"
-      ),
-      settledTransactions: [], // Declined feature removed
+    const toVM = (t: SharedTransaction): EntryVM => {
+      const isCreator = t.creatorUid === user?.uid;
+      return {
+        id: t.id,
+        title: t.title,
+        date: new Date(t.createdAt),
+        amount: Math.abs(t.participantAmount),
+        positive: isCreator ? t.participantAmount > 0 : t.participantAmount < 0,
+        pending: t.status === "pending",
+        note: t.note,
+        canDelete: isCreator,
+        canEdit: isCreator,
+        mine: isCreator,
+        raw: t,
+      };
     };
-  }, [personData, id, contactTransactions, sharedTransactions]);
+
+    return {
+      activeEntries: txs.filter((t) => !t.settled).map(toVM),
+      settledEntries: txs.filter((t) => t.settled).map(toVM),
+    };
+  }, [personData, id, contactTransactions, sharedTransactions, user?.uid]);
 
   if (!personData) {
     return (
@@ -205,10 +244,16 @@ export default function PersonDetailScreen() {
             <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Person Not Found</Text>
-          <View style={{ width: 40 }} />
+          <View style={{ width: 44 }} />
         </View>
         <View style={styles.emptyContainer}>
-          <Ionicons name="person-outline" size={64} color={Colors.text.muted} />
+          <View style={styles.emptyIconHolder}>
+            <MaterialCommunityIcons
+              name="account-question-outline"
+              size={56}
+              color={Colors.text.muted}
+            />
+          </View>
           <Text style={styles.emptyText}>This person could not be found.</Text>
         </View>
       </View>
@@ -217,16 +262,14 @@ export default function PersonDetailScreen() {
 
   const balance = personData.balance;
   const youOwe = balance < 0;
-  const theyOwe = balance > 0;
   const isSettled = balance === 0;
+  const isFriend = personData.type === "friend";
 
   // Evaluate arithmetic expression in amount
   const evaluateAmount = (expr: string): number | null => {
     try {
-      // Only allow numbers and basic operators
       const sanitized = expr.replace(/[^0-9+\-*/.()\s]/g, "");
       if (!sanitized) return null;
-      // Use Function constructor for safe evaluation
       const result = new Function(`return ${sanitized}`)();
       if (typeof result === "number" && !isNaN(result) && result > 0) {
         return result;
@@ -237,22 +280,63 @@ export default function PersonDetailScreen() {
     }
   };
 
+  const openEditModal = (entry: EntryVM) => {
+    setEditingEntry(entry);
+    setTransactionType(entry.positive ? "gave" : "received");
+    setAmount(String(entry.amount));
+    setDescription(entry.title);
+    setNote(entry.note || "");
+    setShowDetailSheet(false);
+    setShowAddModal(true);
+  };
+
+  const closeAddModal = () => {
+    setShowAddModal(false);
+    setEditingEntry(null);
+    setAmount("");
+    setDescription("");
+    setNote("");
+  };
+
   const handleAddTransaction = async () => {
     const parsedAmount = evaluateAmount(amount);
     if (!parsedAmount || parsedAmount <= 0) {
       showToast("Please enter a valid amount", "error");
       return;
     }
-
     if (!description.trim()) {
       showToast("Please enter a description", "error");
       return;
     }
 
     setLoading(true);
-
     try {
-      if (personData.type === "contact") {
+      if (editingEntry) {
+        // ——— Edit existing entry ———
+        if (personData.type === "contact") {
+          await updateContactTransaction(editingEntry.id, {
+            type: transactionType,
+            amount: parsedAmount,
+            description: description.trim(),
+            note: note.trim() || undefined,
+          });
+        } else {
+          if (!user) {
+            showToast("User not authenticated", "error");
+            setLoading(false);
+            return;
+          }
+          // Signed participantAmount follows the same convention as create
+          const isGave = transactionType === "gave";
+          await updateSharedTransaction(editingEntry.id, user.uid, {
+            title: description.trim(),
+            note: note.trim() || undefined,
+            participantAmount: isGave ? parsedAmount : -parsedAmount,
+          });
+        }
+        closeAddModal();
+        showToast("Entry updated", "success");
+      } else if (personData.type === "contact") {
         await addTransaction(id, {
           type: transactionType,
           amount: parsedAmount,
@@ -260,42 +344,30 @@ export default function PersonDetailScreen() {
           note: note.trim() || undefined,
         });
       } else {
-        // For friends, create a shared transaction
         if (!user || !profile) {
           showToast("User not authenticated", "error");
           setLoading(false);
           return;
         }
-
         const friend = friends.find((f) => f.uid === id);
         if (!friend) {
           showToast("Friend not found", "error");
           setLoading(false);
           return;
         }
-
-        // transactionType: "gave" means I gave money (they owe me)
-        // transactionType: "received" means I received money (I owe them)
         const isGave = transactionType === "gave";
-
         await createSharedTransaction({
           title: description.trim(),
           amount: parsedAmount,
           category: "general",
           note: note.trim() || undefined,
-          // If I gave money, I'm the creator (payer) and they're the participant (receiver)
-          // If I received money, they're the creator (payer) and I'm the participant (receiver)
           creatorUid: user.uid,
           creatorName: profile.displayName,
-          creatorAmount: 0, // The person recording doesn't owe anything
+          creatorAmount: 0,
           participantUid: friend.uid,
           participantName: friend.displayName,
-          participantAmount: isGave ? parsedAmount : -parsedAmount, // positive = they owe me, negative = I owe them
+          participantAmount: isGave ? parsedAmount : -parsedAmount,
         });
-
-        // Update friend balance
-        // If I gave money (transactionType === "gave"), they owe me more (balance increases)
-        // If I received money, I owe them more (balance decreases)
         const currentBalance = friend.balance || 0;
         const newBalance = isGave
           ? currentBalance + parsedAmount
@@ -303,55 +375,59 @@ export default function PersonDetailScreen() {
         await updateFriendBalance(friend.uid, newBalance);
       }
 
-      setShowAddModal(false);
-      setAmount("");
-      setDescription("");
-      setNote("");
-      showToast("Transaction added successfully", "success");
+      if (!editingEntry) {
+        closeAddModal();
+        showToast("Entry added", "success");
+      }
     } catch (error) {
       console.error(error);
-      showToast("Failed to add transaction", "error");
+      showToast(
+        editingEntry ? "Failed to update entry" : "Failed to add entry",
+        "error"
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSettleUp = async () => {
-    if (personData.type === "contact") {
-      // Show custom confirm dialog
-      setShowSettleConfirm(true);
-    } else {
-      // Navigate to friend settle screen
-      router.push(`/settle/${id}`);
-    }
-  };
-
+  // Settle everything — same behavior for contacts and friends:
+  // all active entries move to history and the balance clears
   const confirmSettleUp = async () => {
     setLoading(true);
     try {
-      // Mark all active transactions as settled - this also updates the balance
-      const activeIds = activeTransactions.map(
-        (t) => (t as ContactTransaction).id
-      );
+      const activeIds = activeEntries.map((e) => e.id);
       if (activeIds.length > 0) {
-        await markMultipleSettled(activeIds, true);
+        if (isFriend) {
+          await markSharedSettled(activeIds, true);
+        } else {
+          await markContactSettled(activeIds, true);
+        }
       }
       setShowSettleConfirm(false);
+      showToast("All settled up!", "success");
     } catch (error) {
       console.error(error);
+      showToast("Failed to settle", "error");
     } finally {
       setLoading(false);
     }
   };
 
   const handleMarkSelectedAsSettled = async () => {
-    if (selectedForSettle.length === 0) return;
+    if (selectedIds.length === 0) return;
     setLoading(true);
     try {
-      await markMultipleSettled(selectedForSettle, true);
-      setSelectedForSettle([]);
+      if (isFriend) {
+        await markSharedSettled(selectedIds, true);
+      } else {
+        await markContactSettled(selectedIds, true);
+      }
+      showToast(`${selectedIds.length} moved to history`, "success");
+      setSelectedIds([]);
+      setSelectionMode(false);
     } catch (error) {
       console.error(error);
+      showToast("Failed to settle entries", "error");
     } finally {
       setLoading(false);
     }
@@ -361,102 +437,220 @@ export default function PersonDetailScreen() {
     if (selectedFromHistory.length === 0) return;
     setLoading(true);
     try {
-      await markMultipleSettled(selectedFromHistory, false);
+      if (isFriend) {
+        await markSharedSettled(selectedFromHistory, false);
+      } else {
+        await markContactSettled(selectedFromHistory, false);
+      }
+      showToast("Restored to active", "success");
       setSelectedFromHistory([]);
     } catch (error) {
       console.error(error);
+      showToast("Failed to restore", "error");
     } finally {
       setLoading(false);
     }
   };
 
   const handleDeleteSelected = async () => {
-    if (selectedForSettle.length === 0) return;
+    if (selectedIds.length === 0) return;
     setLoading(true);
     try {
-      await deleteMultipleTransactions(selectedForSettle);
-      setSelectedForSettle([]);
+      if (isFriend) {
+        const deletable = activeEntries
+          .filter((e) => selectedIds.includes(e.id) && e.canDelete)
+          .map((e) => e.id);
+        const skipped = selectedIds.length - deletable.length;
+        if (deletable.length > 0) {
+          await deleteSharedTransactions(deletable, user?.uid || "");
+        }
+        if (skipped > 0) {
+          showToast(
+            `Deleted ${deletable.length} — ${skipped} skipped (only the creator can delete an entry)`,
+            "warning"
+          );
+        } else {
+          showToast("Entries deleted", "success");
+        }
+      } else {
+        await deleteContactTransactions(selectedIds);
+        showToast("Entries deleted", "success");
+      }
+      setSelectedIds([]);
       setSelectionMode(false);
       setShowDeleteConfirm(false);
     } catch (error) {
       console.error(error);
-      Alert.alert("Error", "Failed to delete transactions");
+      showToast("Failed to delete entries", "error");
     } finally {
       setLoading(false);
     }
   };
 
-  const toggleSelectForSettle = (txId: string) => {
-    if (!selectionMode) return;
-    setSelectedForSettle((prev) =>
-      prev.includes(txId) ? prev.filter((id) => id !== txId) : [...prev, txId]
+  const toggleSelect = (txId: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(txId) ? prev.filter((x) => x !== txId) : [...prev, txId]
     );
   };
 
   const handleLongPress = (txId: string) => {
     if (!selectionMode) {
       setSelectionMode(true);
-      setSelectedForSettle([txId]);
+      setSelectedIds([txId]);
     }
   };
 
   const cancelSelectionMode = () => {
     setSelectionMode(false);
-    setSelectedForSettle([]);
+    setSelectedIds([]);
+  };
+
+  const handleEntryPress = (entry: EntryVM) => {
+    if (selectionMode) {
+      toggleSelect(entry.id);
+    } else {
+      setSelectedEntry(entry);
+      setShowDetailSheet(true);
+    }
   };
 
   const toggleSelectFromHistory = (txId: string) => {
     setSelectedFromHistory((prev) =>
-      prev.includes(txId) ? prev.filter((id) => id !== txId) : [...prev, txId]
+      prev.includes(txId) ? prev.filter((x) => x !== txId) : [...prev, txId]
     );
   };
 
-  // Open transaction detail popup
-  const openTransactionDetail = (transaction: ContactTransaction | SharedTransaction) => {
-    setSelectedTransaction(transaction);
-    setShowDetailModal(true);
-  };
+  // Selected entries that the current user is allowed to delete
+  const deletableSelectedCount = isFriend
+    ? activeEntries.filter((e) => selectedIds.includes(e.id) && e.canDelete)
+        .length
+    : selectedIds.length;
 
-  // Open edit modal with transaction data
-  const openEditModal = () => {
-    if (!selectedTransaction) return;
-    if ('description' in selectedTransaction) {
-      // Contact transaction
-      const tx = selectedTransaction as ContactTransaction;
-      setEditAmount(tx.amount.toString());
-      setEditDescription(tx.description || "");
-      setEditNote(tx.note || "");
-    } else {
-      // Shared transaction
-      const tx = selectedTransaction as SharedTransaction;
-      setEditAmount(Math.abs(tx.participantAmount).toString());
-      setEditDescription(tx.title || "");
-      setEditNote(tx.note || "");
-    }
-    setShowDetailModal(false);
-    setShowEditModal(true);
-  };
+  // ——— Row renderer (shared by contacts and friends) ———
+  const renderEntryRow = (entry: EntryVM, index: number) => {
+    const isSelected = selectedIds.includes(entry.id);
+    return (
+      <Animated.View
+        key={entry.id}
+        entering={
+          index < 12 ? FadeInDown.delay(index * 40).springify() : undefined
+        }
+      >
+        <TouchableOpacity
+          onPress={() => handleEntryPress(entry)}
+          onLongPress={() => handleLongPress(entry.id)}
+          delayLongPress={300}
+          activeOpacity={0.7}
+          style={[styles.entryRow, isSelected && styles.entryRowSelected]}
+        >
+          {/* Ownership strip — theirs get a muted strip + lock, yours stay clean */}
+          {isFriend && !entry.mine && <View style={styles.theirStrip} />}
 
-  // Handle transaction card press
-  const handleTransactionPress = (transaction: ContactTransaction | SharedTransaction) => {
-    if (selectionMode) {
-      // In selection mode, toggle selection
-      if ('description' in transaction) {
-        toggleSelectForSettle(transaction.id);
-      }
-    } else {
-      // Not in selection mode, show detail popup
-      openTransactionDetail(transaction);
-    }
+          {/* Leading icon — morphs into a check when selected (M3 pattern) */}
+          <View
+            style={[
+              styles.entryIcon,
+              {
+                backgroundColor: isSelected
+                  ? Colors.primary.main
+                  : entry.positive
+                  ? Colors.successContainer
+                  : Colors.errorContainer,
+              },
+            ]}
+          >
+            {isSelected ? (
+              <MaterialCommunityIcons
+                name="check"
+                size={20}
+                color={Colors.primary.onMain}
+              />
+            ) : (
+              <MaterialCommunityIcons
+                name={entry.positive ? "arrow-bottom-left" : "arrow-top-right"}
+                size={20}
+                color={entry.positive ? Colors.income : Colors.expense}
+              />
+            )}
+          </View>
+
+          {/* Content */}
+          <View style={styles.entryContent}>
+            <Text
+              style={[
+                styles.entryTitle,
+                isSelected && { color: Colors.primary.onContainer },
+              ]}
+              numberOfLines={1}
+            >
+              {entry.title}
+            </Text>
+            <View style={styles.entryMeta}>
+              <Text style={styles.entryDate}>
+                {entry.date.toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })}
+              </Text>
+              {entry.pending && (
+                <View style={styles.pendingChip}>
+                  <Text style={styles.pendingChipText}>Pending</Text>
+                </View>
+              )}
+              {/* Deletability hint — entries added by the other party */}
+              {isFriend && !entry.mine && (
+                <View style={styles.theirChip}>
+                  <MaterialCommunityIcons
+                    name="lock-outline"
+                    size={10}
+                    color={Colors.text.muted}
+                  />
+                  <Text style={styles.theirChipText}>
+                    Added by {personData.name.split(" ")[0]}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+
+          {/* Right: [note icon] | amount */}
+          <View style={styles.entryRight}>
+            {entry.note ? (
+              <>
+                <View style={styles.noteBadge}>
+                  <MaterialCommunityIcons
+                    name="note-text"
+                    size={14}
+                    color={Colors.tertiary.onContainer}
+                  />
+                </View>
+                <View style={styles.noteDivider} />
+              </>
+            ) : null}
+            <Text
+              style={[
+                styles.entryAmount,
+                { color: entry.positive ? Colors.income : Colors.expense },
+              ]}
+            >
+              {entry.positive ? "+" : "−"}
+              {formatCurrency(entry.amount)}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      </Animated.View>
+    );
   };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Custom Settle Confirm Dialog */}
+      {/* Settle-all confirm */}
       <ConfirmDialog
         visible={showSettleConfirm}
         title="Settle Up"
-        message={`Mark all active transactions with ${personData.name} as settled? This will move ${activeTransactions.length} transaction(s) to history.`}
+        message={`Mark all ${activeEntries.length} active entr${
+          activeEntries.length === 1 ? "y" : "ies"
+        } with ${personData.name} as settled? They'll move to history.`}
         icon="checkmark-done"
         iconColor={Colors.success}
         confirmText="Settle All"
@@ -466,11 +660,19 @@ export default function PersonDetailScreen() {
         loading={loading}
       />
 
-      {/* Delete Confirm Dialog */}
+      {/* Delete confirm */}
       <ConfirmDialog
         visible={showDeleteConfirm}
         title="Delete Entries"
-        message={`Are you sure you want to delete ${selectedForSettle.length} entry(s)? This action cannot be undone.`}
+        message={
+          isFriend && deletableSelectedCount < selectedIds.length
+            ? `${deletableSelectedCount} of ${selectedIds.length} selected entr${
+                selectedIds.length === 1 ? "y" : "ies"
+              } can be deleted (only the creator can delete an entry). Continue?`
+            : `Delete ${selectedIds.length} entr${
+                selectedIds.length === 1 ? "y" : "ies"
+              }? This cannot be undone.`
+        }
         icon="trash-outline"
         iconColor={Colors.expense}
         confirmText="Delete"
@@ -480,7 +682,6 @@ export default function PersonDetailScreen() {
         loading={loading}
       />
 
-      {/* Toast for feedback */}
       <Toast
         visible={toast.visible}
         message={toast.message}
@@ -493,849 +694,770 @@ export default function PersonDetailScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>{personData.name}</Text>
-        <View style={{ width: 40 }} />
+        <Text style={styles.headerTitle} numberOfLines={1}>
+          {personData.name}
+        </Text>
+        <View style={{ width: 44 }} />
       </View>
+
+      {/* Contextual selection bar (M3 contextual app bar) */}
+      {selectionMode && (
+        <Animated.View entering={FadeIn.duration(150)} style={styles.selectionBar}>
+          <TouchableOpacity
+            onPress={cancelSelectionMode}
+            style={styles.selectionCloseBtn}
+          >
+            <Ionicons name="close" size={20} color={Colors.text.primary} />
+          </TouchableOpacity>
+          <Text style={styles.selectionCount}>
+            {selectedIds.length} selected
+          </Text>
+          <View style={styles.selectionActions}>
+            <TouchableOpacity
+              style={[
+                styles.selectionActionBtn,
+                { backgroundColor: Colors.successContainer },
+                selectedIds.length === 0 && styles.actionDisabled,
+              ]}
+              disabled={selectedIds.length === 0}
+              onPress={handleMarkSelectedAsSettled}
+            >
+              <MaterialCommunityIcons
+                name="check-all"
+                size={18}
+                color={Colors.income}
+              />
+              <Text style={[styles.selectionActionText, { color: Colors.income }]}>
+                Settle
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.selectionActionBtn,
+                { backgroundColor: Colors.errorContainer },
+                deletableSelectedCount === 0 && styles.actionDisabled,
+              ]}
+              disabled={deletableSelectedCount === 0}
+              onPress={() => setShowDeleteConfirm(true)}
+            >
+              <MaterialCommunityIcons
+                name="trash-can-outline"
+                size={18}
+                color={Colors.expense}
+              />
+              <Text
+                style={[styles.selectionActionText, { color: Colors.expense }]}
+              >
+                Delete
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </Animated.View>
+      )}
 
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
       >
-        {/* Profile Card */}
+        {/* Hero — M3E connected group: identity block + balance block.
+            Constant subtle surfaces; only the balance text carries state color */}
         <Animated.View
-          entering={FadeInDown.delay(100)}
-          style={styles.profileCard}
+          entering={FadeInDown.delay(50).springify()}
+          style={styles.heroGroup}
         >
-          <View style={styles.profileTop}>
+          <View style={styles.heroIdentity}>
             <Avatar
               name={personData.name}
               imageUrl={personData.photoURL}
-              size="xl"
+              size="lg"
             />
-            <View style={styles.profileBadge}>
-              <Text style={styles.badgeText}>
-                {personData.type === "friend" ? "👤" : "📇"}
+            <View style={styles.heroIdentityText}>
+              <Text style={styles.heroName} numberOfLines={1}>
+                {personData.name}
               </Text>
-            </View>
-          </View>
-
-          <Text style={styles.profileName}>{personData.name}</Text>
-
-          {/* Contact info for contacts */}
-          {personData.type === "contact" && (
-            <View style={styles.contactInfo}>
-              {personData.phone && (
-                <View style={styles.infoRow}>
-                  <Ionicons
-                    name="call-outline"
-                    size={16}
-                    color={Colors.text.muted}
-                  />
-                  <Text style={styles.infoText}>{personData.phone}</Text>
-                </View>
-              )}
-              {personData.email && (
-                <View style={styles.infoRow}>
-                  <Ionicons
-                    name="mail-outline"
-                    size={16}
-                    color={Colors.text.muted}
-                  />
-                  <Text style={styles.infoText}>{personData.email}</Text>
-                </View>
-              )}
-            </View>
-          )}
-
-          {/* Balance Display */}
-          <View
-            style={[
-              styles.balanceContainer,
-              isSettled
-                ? styles.balanceSettled
-                : youOwe
-                ? styles.balanceOwe
-                : styles.balanceOwed,
-            ]}
-          >
-            {isSettled ? (
-              <>
-                <Ionicons
-                  name="checkmark-circle"
-                  size={24}
-                  color={Colors.success}
-                />
-                <Text style={[styles.balanceText, { color: Colors.success }]}>
-                  All settled up!
-                </Text>
-              </>
-            ) : youOwe ? (
-              <>
-                <Ionicons
-                  name="arrow-up-circle"
-                  size={24}
-                  color={Colors.expense}
-                />
-                <Text style={[styles.balanceText, { color: Colors.expense }]}>
-                  You owe {symbol}
-                  {Math.abs(balance).toFixed(2)}
-                </Text>
-              </>
-            ) : (
-              <>
-                <Ionicons
-                  name="arrow-down-circle"
-                  size={24}
-                  color={Colors.income}
-                />
-                <Text style={[styles.balanceText, { color: Colors.income }]}>
-                  Owes you {symbol}
-                  {balance.toFixed(2)}
-                </Text>
-              </>
-            )}
-          </View>
-        </Animated.View>
-
-        {/* Action Buttons */}
-        <Animated.View
-          entering={FadeInDown.delay(200)}
-          style={styles.actionsRow}
-        >
-          {/* Add Entry - works for both contacts and friends */}
-          <TouchableOpacity
-            style={styles.actionBtn}
-            onPress={() => setShowAddModal(true)}
-          >
-            <View
-              style={[
-                styles.actionIcon,
-                { backgroundColor: Colors.primary.main + "20" },
-              ]}
-            >
-              <Ionicons name="add" size={24} color={Colors.primary.main} />
-            </View>
-            <Text style={styles.actionLabel}>Add Entry</Text>
-          </TouchableOpacity>
-
-          {!isSettled && (
-            <TouchableOpacity style={styles.actionBtn} onPress={handleSettleUp}>
-              <View
-                style={[
-                  styles.actionIcon,
-                  { backgroundColor: Colors.success + "20" },
-                ]}
-              >
-                <Ionicons
-                  name="checkmark-done"
-                  size={24}
-                  color={Colors.success}
-                />
-              </View>
-              <Text style={styles.actionLabel}>Settle Up</Text>
-            </TouchableOpacity>
-          )}
-
-          {settledTransactions.length > 0 && (
-            <TouchableOpacity
-              style={styles.actionBtn}
-              onPress={() => setShowHistoryModal(true)}
-            >
-              <View
-                style={[
-                  styles.actionIcon,
-                  { backgroundColor: Colors.text.muted + "20" },
-                ]}
-              >
-                <Ionicons
-                  name="time-outline"
-                  size={24}
-                  color={Colors.text.secondary}
-                />
-              </View>
-              <Text style={styles.actionLabel}>
-                History{" "}
-                {settledTransactions.length > 0 &&
-                  `(${settledTransactions.length})`}
-              </Text>
-            </TouchableOpacity>
-          )}
-        </Animated.View>
-
-        {/* Transaction History */}
-        <Animated.View
-          entering={FadeInDown.delay(300)}
-          style={styles.historySection}
-        >
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitleLarge}>Active Transactions</Text>
-            {selectionMode && (
-              <Animated.View
-                entering={FadeIn.duration(200)}
-                style={styles.selectionActions}
-              >
-                {selectedForSettle.length > 0 && (
-                  <>
-                    <TouchableOpacity
-                      style={styles.deleteSelectedBtn}
-                      onPress={() => setShowDeleteConfirm(true)}
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={16}
-                        color={Colors.expense}
-                      />
-                      <Text style={styles.deleteSelectedText}>Delete</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.markSettledBtn}
-                      onPress={async () => {
-                        await handleMarkSelectedAsSettled();
-                        setSelectionMode(false);
-                      }}
-                    >
-                      <Ionicons
-                        name="checkmark-done"
-                        size={16}
-                        color={Colors.success}
-                      />
-                      <Text style={styles.markSettledText}>Settle</Text>
-                    </TouchableOpacity>
-                  </>
-                )}
-                <TouchableOpacity
-                  style={styles.cancelSelectionBtn}
-                  onPress={cancelSelectionMode}
-                >
-                  <Ionicons
-                    name="close"
-                    size={18}
+              <View style={styles.heroMetaRow}>
+                <View style={styles.typeChip}>
+                  <MaterialCommunityIcons
+                    name={isFriend ? "account-check" : "notebook-outline"}
+                    size={12}
                     color={Colors.text.secondary}
                   />
-                </TouchableOpacity>
-              </Animated.View>
+                  <Text style={styles.typeChipText}>
+                    {isFriend ? "Friend" : "Local contact"}
+                  </Text>
+                </View>
+              </View>
+              {personData.type === "contact" &&
+                (personData.phone || personData.email) && (
+                  <Text style={styles.heroContactInfo} numberOfLines={1}>
+                    {[personData.phone, personData.email]
+                      .filter(Boolean)
+                      .join("  •  ")}
+                  </Text>
+                )}
+            </View>
+          </View>
+
+          <View style={styles.heroBalanceBlock}>
+            <Text style={styles.heroBalanceLabel}>
+              {isSettled ? "All settled up" : youOwe ? "You owe" : "Owes you"}
+            </Text>
+            {isSettled ? (
+              <MaterialCommunityIcons
+                name="check-decagram"
+                size={36}
+                color={Colors.secondary.main}
+                style={{ marginTop: Spacing.xs }}
+              />
+            ) : (
+              <Text
+                style={[
+                  styles.heroBalance,
+                  { color: youOwe ? Colors.tertiary.main : Colors.income },
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {symbol}
+                {Math.abs(balance).toFixed(2)}
+              </Text>
+            )}
+          </View>
+        </Animated.View>
+
+        {/* Actions — connected button group */}
+        <Animated.View
+          entering={FadeInDown.delay(150).springify()}
+          style={styles.actionGroup}
+        >
+          <TouchableOpacity
+            style={[styles.segment, styles.segmentLeft]}
+            activeOpacity={0.7}
+            onPress={() => setShowAddModal(true)}
+          >
+            <MaterialCommunityIcons
+              name="plus"
+              size={22}
+              color={Colors.primary.onContainer}
+            />
+            <Text
+              style={[styles.segmentLabel, { color: Colors.primary.onContainer }]}
+            >
+              Add
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.segment,
+              styles.segmentMiddle,
+              isSettled && styles.actionDisabled,
+            ]}
+            activeOpacity={0.7}
+            disabled={isSettled}
+            onPress={() => setShowSettleConfirm(true)}
+          >
+            <MaterialCommunityIcons
+              name="cash-check"
+              size={22}
+              color={Colors.secondary.onContainer}
+            />
+            <Text
+              style={[
+                styles.segmentLabel,
+                { color: Colors.secondary.onContainer },
+              ]}
+            >
+              Settle Up
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.segment, styles.segmentRight]}
+            activeOpacity={0.7}
+            onPress={() => {
+              setSelectedFromHistory([]);
+              setShowHistoryPage(true);
+            }}
+          >
+            <MaterialCommunityIcons
+              name="history"
+              size={22}
+              color={Colors.tertiary.onContainer}
+            />
+            <Text
+              style={[styles.segmentLabel, { color: Colors.tertiary.onContainer }]}
+            >
+              History
+              {settledEntries.length > 0 ? ` (${settledEntries.length})` : ""}
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
+
+        {/* Active entries */}
+        <Animated.View entering={FadeInDown.delay(250).springify()}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Active</Text>
+            {activeEntries.length > 0 && !selectionMode && (
+              <Text style={styles.sectionHint}>Long-press to select</Text>
             )}
           </View>
 
-          {activeTransactions.length === 0 ? (
-            <Card variant="outlined" style={styles.emptyCard}>
-              <Ionicons
-                name="receipt-outline"
-                size={48}
-                color={Colors.text.muted}
-              />
-              <Text style={styles.emptyHistoryText}>
-                No active transactions
-              </Text>
-              {personData.type === "contact" && (
-                <TouchableOpacity
-                  style={styles.addFirstBtn}
-                  onPress={() => setShowAddModal(true)}
-                >
-                  <Text style={styles.addFirstBtnText}>
-                    Add your first entry
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </Card>
-          ) : personData.type === "friend" ? (
-            // Friend shared transactions
-            (activeTransactions as SharedTransaction[]).map(
-              (transaction, index) => {
-                const isCreator = transaction.creatorUid === user?.uid;
-                const isPending = transaction.status === "pending";
-                // Amount from my perspective:
-                // If I'm the creator: participantAmount > 0 means they owe me (positive/green)
-                // If I'm the participant: participantAmount > 0 means I owe them (negative/red)
-                const myAmount = Math.abs(transaction.participantAmount);
-                const theyOweMe = isCreator
-                  ? transaction.participantAmount > 0
-                  : transaction.participantAmount < 0;
-
-                return (
-                  <Card
-                    key={transaction.id}
-                    variant="filled"
-                    style={styles.transactionCard}
-                  >
-                    <View style={styles.transactionRow}>
-                      {/* Status Icon - green arrow up if they owe me, red arrow down if I owe them */}
-                      <View
-                        style={[
-                          styles.typeIcon,
-                          {
-                            backgroundColor: theyOweMe
-                              ? Colors.income + "20"
-                              : Colors.expense + "20",
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name={theyOweMe ? "arrow-up" : "arrow-down"}
-                          size={18}
-                          color={theyOweMe ? Colors.income : Colors.expense}
-                        />
-                      </View>
-
-                      {/* Content */}
-                      <View style={styles.transactionContent}>
-                        <Text style={styles.transactionTitle} numberOfLines={1}>
-                          {transaction.title}
-                        </Text>
-                        <View style={styles.transactionMeta}>
-                          <Text style={styles.transactionDate}>
-                            {new Date(transaction.createdAt).toLocaleDateString(
-                              "en-US",
-                              {
-                                month: "short",
-                                day: "numeric",
-                              }
-                            )}
-                          </Text>
-                          {isPending && (
-                            <>
-                              <Text style={styles.metaDot}>•</Text>
-                              <View
-                                style={[
-                                  styles.statusBadge,
-                                  { backgroundColor: Colors.warning + "20" },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.statusBadgeText,
-                                    { color: Colors.warning },
-                                  ]}
-                                >
-                                  Pending
-                                </Text>
-                              </View>
-                            </>
-                          )}
-                        </View>
-                      </View>
-
-                      {/* Amount */}
-                      <Text
-                        style={[
-                          styles.transactionAmount,
-                          { color: theyOweMe ? Colors.income : Colors.expense },
-                        ]}
-                      >
-                        {theyOweMe ? "+" : "-"}
-                        {formatCurrency(myAmount)}
-                      </Text>
-
-                      {/* Delete button - only visible to creator */}
-                      {isCreator && (
-                        <TouchableOpacity
-                          style={styles.deleteTransactionBtn}
-                          onPress={() => {
-                            deleteTransaction(transaction.id, user?.uid || "");
-                          }}
-                        >
-                          <Ionicons
-                            name="trash-outline"
-                            size={18}
-                            color={Colors.expense}
-                          />
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  </Card>
-                );
-              }
-            )
+          {activeEntries.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIconHolder}>
+                <MaterialCommunityIcons
+                  name="receipt-text-outline"
+                  size={44}
+                  color={Colors.text.muted}
+                />
+              </View>
+              <Text style={styles.emptyText}>No active entries</Text>
+              <TouchableOpacity
+                style={styles.emptyCta}
+                onPress={() => setShowAddModal(true)}
+              >
+                <Text style={styles.emptyCtaText}>Add your first entry</Text>
+              </TouchableOpacity>
+            </View>
           ) : (
-            // Contact transactions
-            (activeTransactions as ContactTransaction[]).map(
-              (transaction, index) => {
-                const isGave = transaction.type === "gave";
-                const isSelected = selectedForSettle.includes(transaction.id);
+            activeEntries.slice(0, visibleCount).map(renderEntryRow)
+          )}
 
-                return (
-                  <TouchableOpacity
-                    key={transaction.id}
-                    onPress={() => handleTransactionPress(transaction)}
-                    onLongPress={() => handleLongPress(transaction.id)}
-                    activeOpacity={0.7}
-                    delayLongPress={300}
-                  >
-                    <Card
-                      variant="filled"
-                      style={[
-                        styles.transactionCard,
-                        isSelected && styles.transactionCardSelected,
-                      ]}
-                    >
-                      <View style={styles.transactionRow}>
-                        {/* Selection checkbox */}
-                        {selectionMode && (
-                          <View
-                            style={[
-                              styles.checkbox,
-                              isSelected && styles.checkboxSelected,
-                            ]}
-                          >
-                            {isSelected && (
-                              <Ionicons
-                                name="checkmark"
-                                size={14}
-                                color="#FFF"
-                              />
-                            )}
-                          </View>
-                        )}
-
-                        {/* Type Icon - INVERTED: gave=green (they owe), received=red (you owe) */}
-                        <View
-                          style={[
-                            styles.typeIcon,
-                            {
-                              backgroundColor: isGave
-                                ? Colors.income + "20"
-                                : Colors.expense + "20",
-                            },
-                          ]}
-                        >
-                          <Ionicons
-                            name={isGave ? "arrow-up" : "arrow-down"}
-                            size={18}
-                            color={isGave ? Colors.income : Colors.expense}
-                          />
-                        </View>
-
-                        {/* Content */}
-                        <View style={styles.transactionContent}>
-                          <Text
-                            style={styles.transactionTitle}
-                            numberOfLines={1}
-                          >
-                            {transaction.description ||
-                              (isGave ? "You gave" : "You received")}
-                          </Text>
-                          <View style={styles.transactionMeta}>
-                            <Text style={styles.transactionDate}>
-                              {new Date(transaction.date).toLocaleDateString(
-                                "en-US",
-                                {
-                                  month: "short",
-                                  day: "numeric",
-                                }
-                              )}
-                            </Text>
-                            {transaction.note && (
-                              <>
-                                <Text style={styles.metaDot}>•</Text>
-                                <Ionicons
-                                  name="document-text"
-                                  size={12}
-                                  color={Colors.text.muted}
-                                />
-                              </>
-                            )}
-                          </View>
-                        </View>
-
-                        {/* Amount - INVERTED: gave=+/green, received=-/red */}
-                        <Text
-                          style={[
-                            styles.transactionAmount,
-                            { color: isGave ? Colors.income : Colors.expense },
-                          ]}
-                        >
-                          {isGave ? "+" : "-"}
-                          {formatCurrency(transaction.amount)}
-                        </Text>
-                      </View>
-                    </Card>
-                  </TouchableOpacity>
-                );
-              }
-            )
+          {activeEntries.length > visibleCount && (
+            <TouchableOpacity
+              style={styles.showMoreBtn}
+              onPress={() => setVisibleCount((prev) => prev + 30)}
+            >
+              <Text style={styles.showMoreText}>
+                Show more ({activeEntries.length - visibleCount} remaining)
+              </Text>
+            </TouchableOpacity>
           )}
         </Animated.View>
       </ScrollView>
 
-      {/* History Modal */}
-      <Modal visible={showHistoryModal} transparent animationType="fade">
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => {
-            setShowHistoryModal(false);
-            setSelectedFromHistory([]);
-          }}
-        >
-          <Animated.View
-            entering={FadeIn}
-            style={styles.historyModalContent}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={styles.historyModalHeader}>
-              <Text style={styles.modalTitle}>Settled Transactions</Text>
-              {selectedFromHistory.length > 0 && (
-                <TouchableOpacity
-                  style={styles.restoreBtn}
-                  onPress={handleRestoreFromHistory}
-                >
-                  <Ionicons
-                    name="arrow-undo"
-                    size={16}
-                    color={Colors.primary.main}
-                  />
-                  <Text style={styles.restoreBtnText}>
-                    Restore {selectedFromHistory.length}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
+      {/* ——— History (full-screen page) ——— */}
+      <Modal
+        visible={showHistoryPage}
+        animationType="slide"
+        onRequestClose={() => setShowHistoryPage(false)}
+      >
+        <View style={[styles.container, { paddingTop: insets.top }]}>
+          <View style={styles.header}>
+            <TouchableOpacity
+              onPress={() => {
+                setShowHistoryPage(false);
+                setSelectedFromHistory([]);
+              }}
+              style={styles.backBtn}
+            >
+              <Ionicons
+                name="arrow-back"
+                size={24}
+                color={Colors.text.primary}
+              />
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>History</Text>
+            <View style={{ width: 44 }} />
+          </View>
 
-            <ScrollView style={styles.historyModalScroll}>
-              {settledTransactions.length === 0 ? (
-                <View style={styles.emptyHistory}>
-                  <Ionicons
+          {/* Restore bar appears with selection */}
+          {selectedFromHistory.length > 0 && (
+            <Animated.View
+              entering={FadeIn.duration(150)}
+              style={styles.selectionBar}
+            >
+              <TouchableOpacity
+                onPress={() => setSelectedFromHistory([])}
+                style={styles.selectionCloseBtn}
+              >
+                <Ionicons name="close" size={20} color={Colors.text.primary} />
+              </TouchableOpacity>
+              <Text style={styles.selectionCount}>
+                {selectedFromHistory.length} selected
+              </Text>
+              <TouchableOpacity
+                style={[
+                  styles.selectionActionBtn,
+                  { backgroundColor: Colors.primary.container },
+                ]}
+                onPress={handleRestoreFromHistory}
+              >
+                <MaterialCommunityIcons
+                  name="restore"
+                  size={18}
+                  color={Colors.primary.onContainer}
+                />
+                <Text
+                  style={[
+                    styles.selectionActionText,
+                    { color: Colors.primary.onContainer },
+                  ]}
+                >
+                  Restore
+                </Text>
+              </TouchableOpacity>
+            </Animated.View>
+          )}
+
+          <ScrollView contentContainerStyle={styles.scrollContent}>
+            <Text style={styles.historySubtitle}>
+              Settled entries with {personData.name}. Tap to select, then
+              restore to move them back to active.
+            </Text>
+
+            {settledEntries.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <View style={styles.emptyIconHolder}>
+                  <MaterialCommunityIcons
                     name="archive-outline"
-                    size={48}
+                    size={44}
                     color={Colors.text.muted}
                   />
-                  <Text style={styles.emptyHistoryText}>
-                    No settled transactions
-                  </Text>
                 </View>
-              ) : (
-                (settledTransactions as ContactTransaction[]).map(
-                  (transaction, index) => {
-                    const isGave = transaction.type === "gave";
-                    const isSelected = selectedFromHistory.includes(
-                      transaction.id
-                    );
-
-                    return (
+                <Text style={styles.emptyText}>Nothing here yet</Text>
+                <Text style={styles.emptySubtext}>
+                  Settled entries will show up here
+                </Text>
+              </View>
+            ) : (
+              settledEntries
+                .slice(0, historyVisibleCount)
+                .map((entry, index) => {
+                  const isSelected = selectedFromHistory.includes(entry.id);
+                  return (
+                    <Animated.View
+                      key={entry.id}
+                      entering={
+                        index < 12
+                          ? FadeInDown.delay(index * 40).springify()
+                          : undefined
+                      }
+                    >
                       <TouchableOpacity
-                        key={transaction.id}
-                        onPress={() => toggleSelectFromHistory(transaction.id)}
+                        onPress={() => toggleSelectFromHistory(entry.id)}
                         activeOpacity={0.7}
+                        style={[
+                          styles.entryRow,
+                          isSelected && styles.entryRowSelected,
+                        ]}
                       >
                         <View
                           style={[
-                            styles.historyItem,
-                            isSelected && styles.historyItemSelected,
-                            { opacity: 0.7 },
+                            styles.entryIcon,
+                            {
+                              backgroundColor: isSelected
+                                ? Colors.primary.main
+                                : Colors.surface.containerHighest,
+                            },
                           ]}
                         >
-                          {/* Selection checkbox */}
-                          <View
-                            style={[
-                              styles.checkbox,
-                              isSelected && styles.checkboxSelected,
-                            ]}
-                          >
-                            {isSelected && (
-                              <Ionicons
-                                name="checkmark"
-                                size={14}
-                                color="#FFF"
-                              />
-                            )}
-                          </View>
-                          <View
-                            style={[
-                              styles.historyIcon,
-                              {
-                                backgroundColor: isGave
-                                  ? Colors.income + "20"
-                                  : Colors.expense + "20",
-                              },
-                            ]}
-                          >
-                            <Ionicons
-                              name={isGave ? "arrow-up" : "arrow-down"}
-                              size={16}
-                              color={isGave ? Colors.income : Colors.expense}
-                            />
-                          </View>
-                          <View style={styles.historyTextContainer}>
-                            {transaction.description ? (
-                              <Text
-                                style={styles.historyTitle}
-                                numberOfLines={1}
-                              >
-                                {transaction.description}
-                              </Text>
-                            ) : null}
-                            <Text style={styles.historyLabel}>
-                              {isGave ? "You gave" : "You received"}
+                          <MaterialCommunityIcons
+                            name={isSelected ? "check" : "check-circle-outline"}
+                            size={20}
+                            color={
+                              isSelected
+                                ? Colors.primary.onMain
+                                : Colors.text.muted
+                            }
+                          />
+                        </View>
+                        <View style={styles.entryContent}>
+                          <Text style={styles.entryTitle} numberOfLines={1}>
+                            {entry.title}
+                          </Text>
+                          <View style={styles.entryMeta}>
+                            <Text style={styles.entryDate}>
+                              {entry.date.toLocaleDateString("en-US", {
+                                month: "short",
+                                day: "numeric",
+                                year: "numeric",
+                              })}
                             </Text>
-                            <Text style={styles.historyDate}>
-                              {new Date(transaction.date).toLocaleDateString()}
-                            </Text>
-                          </View>
-                          <View style={styles.settledBadge}>
-                            <Ionicons
-                              name="checkmark"
-                              size={12}
-                              color={Colors.success}
-                            />
-                            <Text style={styles.settledBadgeText}>Settled</Text>
+                            <View style={styles.settledChip}>
+                              <Text style={styles.settledChipText}>Settled</Text>
+                            </View>
                           </View>
                         </View>
+                        <Text style={[styles.entryAmount, styles.entryAmountMuted]}>
+                          {entry.positive ? "+" : "−"}
+                          {formatCurrency(entry.amount)}
+                        </Text>
                       </TouchableOpacity>
-                    );
-                  }
-                )
-              )}
-            </ScrollView>
+                    </Animated.View>
+                  );
+                })
+            )}
 
-            <TouchableOpacity
-              style={styles.closeHistoryBtn}
-              onPress={() => {
-                setShowHistoryModal(false);
-                setSelectedFromHistory([]);
-              }}
-            >
-              <Text style={styles.closeHistoryBtnText}>Close</Text>
-            </TouchableOpacity>
-          </Animated.View>
-        </TouchableOpacity>
+            {settledEntries.length > historyVisibleCount && (
+              <TouchableOpacity
+                style={styles.showMoreBtn}
+                onPress={() => setHistoryVisibleCount((prev) => prev + 30)}
+              >
+                <Text style={styles.showMoreText}>
+                  Show more ({settledEntries.length - historyVisibleCount}{" "}
+                  remaining)
+                </Text>
+              </TouchableOpacity>
+            )}
+          </ScrollView>
+        </View>
       </Modal>
 
-      {/* Add Transaction Modal (for contacts and friends) */}
-      <Modal visible={showAddModal} transparent animationType="fade">
+      {/* ——— Add Entry (bottom sheet) ——— */}
+      <Modal visible={showAddModal} transparent animationType="slide">
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={{ flex: 1 }}
         >
           <TouchableOpacity
-            style={styles.modalOverlay}
+            style={styles.sheetOverlay}
             activeOpacity={1}
-            onPress={() => setShowAddModal(false)}
+            onPress={closeAddModal}
           >
-            <Animated.View
-              entering={FadeInDown}
-              style={styles.modalContent}
-              onStartShouldSetResponder={() => true}
+            <TouchableOpacity
+              activeOpacity={1}
+              style={styles.sheet}
+              onPress={() => {}}
             >
-              <Text style={styles.modalTitle}>
-                {personData?.type === "friend" ? "Record Payment" : "Add Entry"}
+              <View style={styles.sheetHandle} />
+              <Text style={styles.sheetTitle}>
+                {editingEntry ? "Edit Entry" : "Add Entry"}
               </Text>
 
-              {/* Type Toggle */}
-              <View style={styles.toggleRow}>
+              {/* Gave / Received — M3 segmented */}
+              <View style={styles.segmentedTrack}>
                 <TouchableOpacity
                   style={[
-                    styles.toggleBtn,
-                    transactionType === "gave" && styles.toggleBtnActiveGreen,
+                    styles.segmentedBtn,
+                    transactionType === "gave" && {
+                      backgroundColor: Colors.successContainer,
+                    },
                   ]}
                   onPress={() => setTransactionType("gave")}
                 >
-                  <Ionicons
-                    name="arrow-up"
-                    size={18}
-                    color={transactionType === "gave" ? "#FFF" : Colors.income}
-                  />
+                  {transactionType === "gave" && (
+                    <MaterialCommunityIcons
+                      name="check"
+                      size={16}
+                      color={Colors.income}
+                    />
+                  )}
                   <Text
                     style={[
-                      styles.toggleText,
-                      transactionType === "gave" && styles.toggleTextActive,
+                      styles.segmentedText,
+                      transactionType === "gave" && {
+                        color: Colors.income,
+                        fontWeight: "700",
+                      },
                     ]}
                   >
-                    I Gave
+                    I gave
                   </Text>
                 </TouchableOpacity>
-
                 <TouchableOpacity
                   style={[
-                    styles.toggleBtn,
-                    transactionType === "received" && styles.toggleBtnActive,
+                    styles.segmentedBtn,
+                    transactionType === "received" && {
+                      backgroundColor: Colors.errorContainer,
+                    },
                   ]}
                   onPress={() => setTransactionType("received")}
                 >
-                  <Ionicons
-                    name="arrow-down"
-                    size={18}
-                    color={
-                      transactionType === "received" ? "#FFF" : Colors.expense
-                    }
-                  />
+                  {transactionType === "received" && (
+                    <MaterialCommunityIcons
+                      name="check"
+                      size={16}
+                      color={Colors.expense}
+                    />
+                  )}
                   <Text
                     style={[
-                      styles.toggleText,
-                      transactionType === "received" && styles.toggleTextActive,
+                      styles.segmentedText,
+                      transactionType === "received" && {
+                        color: Colors.expense,
+                        fontWeight: "700",
+                      },
                     ]}
                   >
-                    I Received
+                    I received
                   </Text>
                 </TouchableOpacity>
               </View>
 
               {/* Amount */}
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Amount</Text>
-                <View style={styles.amountInputRow}>
-                  <Text style={styles.currencyPrefix}>{symbol}</Text>
-                  <TextInput
-                    style={styles.amountInput}
-                    placeholder="0.00"
-                    placeholderTextColor={Colors.text.muted}
-                    value={amount}
-                    onChangeText={setAmount}
-                    keyboardType="decimal-pad"
-                    autoFocus
-                  />
-                </View>
-              </View>
-
-              {/* Description */}
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Description *</Text>
+              <View style={styles.amountBlock}>
+                <Text style={styles.amountPrefix}>{symbol}</Text>
                 <TextInput
-                  style={styles.descriptionInput}
-                  placeholder="What's this for?"
-                  placeholderTextColor={Colors.text.muted}
-                  value={description}
-                  onChangeText={setDescription}
+                  style={styles.amountInput}
+                  placeholder="0"
+                  placeholderTextColor={Colors.primary.onContainer + "66"}
+                  value={amount}
+                  onChangeText={setAmount}
+                  keyboardType="decimal-pad"
+                  autoFocus
                 />
               </View>
 
-              {/* Note */}
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Note (optional)</Text>
-                <TextInput
-                  style={styles.descriptionInput}
-                  placeholder="Any additional notes..."
-                  placeholderTextColor={Colors.text.muted}
-                  value={note}
-                  onChangeText={setNote}
-                />
-              </View>
-
-              {/* Submit */}
-              <GradientButton
-                title={loading ? "Adding..." : "Add Entry"}
-                size="lg"
-                onPress={handleAddTransaction}
-                disabled={loading || !amount || !description.trim()}
+              <TextInput
+                style={styles.sheetInput}
+                placeholder="What's this for? *"
+                placeholderTextColor={Colors.text.muted}
+                value={description}
+                onChangeText={setDescription}
               />
-            </Animated.View>
+              <TextInput
+                style={styles.sheetInput}
+                placeholder="Note (optional)"
+                placeholderTextColor={Colors.text.muted}
+                value={note}
+                onChangeText={setNote}
+              />
+
+              <TouchableOpacity
+                style={[
+                  styles.sheetSubmit,
+                  (loading || !amount || !description.trim()) &&
+                    styles.actionDisabled,
+                ]}
+                disabled={loading || !amount || !description.trim()}
+                onPress={handleAddTransaction}
+              >
+                <Text style={styles.sheetSubmitText}>
+                  {loading
+                    ? editingEntry
+                      ? "Saving…"
+                      : "Adding…"
+                    : editingEntry
+                    ? "Save Changes"
+                    : "Add Entry"}
+                </Text>
+              </TouchableOpacity>
+            </TouchableOpacity>
           </TouchableOpacity>
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Transaction Detail Popup Modal */}
-      <Modal visible={showDetailModal} transparent animationType="fade">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
+      {/* ——— Entry detail (bottom sheet) ——— */}
+      <Modal visible={showDetailSheet} transparent animationType="slide">
+        <TouchableOpacity
+          style={styles.sheetOverlay}
+          activeOpacity={1}
+          onPress={() => setShowDetailSheet(false)}
         >
           <TouchableOpacity
-            style={styles.modalOverlay}
             activeOpacity={1}
-            onPress={() => setShowDetailModal(false)}
+            style={styles.sheet}
+            onPress={() => {}}
           >
-          <TouchableOpacity activeOpacity={1} style={styles.detailModalContent}>
-            {selectedTransaction && (
+            <View style={styles.sheetHandle} />
+            {selectedEntry && (
               <>
-                {/* Header */}
-                <View style={styles.detailModalHeader}>
-                  <Text style={styles.detailModalTitle}>Transaction Details</Text>
-                  <TouchableOpacity onPress={() => setShowDetailModal(false)}>
-                    <Ionicons name="close" size={24} color={Colors.text.primary} />
-                  </TouchableOpacity>
-                </View>
-
-                {/* Details */}
-                <View style={styles.detailRow}>
-                  <Ionicons name="document-text-outline" size={20} color={Colors.text.muted} />
-                  <View style={styles.detailTextContainer}>
-                    <Text style={styles.detailLabel}>Description</Text>
-                    <Text style={styles.detailValue}>
-                      {'description' in selectedTransaction 
-                        ? selectedTransaction.description || 'No description'
-                        : (selectedTransaction as SharedTransaction).title}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.detailRow}>
-                  <Ionicons name="cash-outline" size={20} color={Colors.text.muted} />
-                  <View style={styles.detailTextContainer}>
-                    <Text style={styles.detailLabel}>Amount</Text>
-                    <Text style={[styles.detailValue, { color: 
-                      ('type' in selectedTransaction && selectedTransaction.type === 'gave') || 
-                      ('participantAmount' in selectedTransaction && (selectedTransaction as SharedTransaction).participantAmount > 0)
-                        ? Colors.income : Colors.expense 
-                    }]}>
-                      {symbol}{'amount' in selectedTransaction 
-                        ? (selectedTransaction.amount || 0).toFixed(2)
-                        : Math.abs((selectedTransaction as SharedTransaction).participantAmount).toFixed(2)}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.detailRow}>
-                  <Ionicons name="calendar-outline" size={20} color={Colors.text.muted} />
-                  <View style={styles.detailTextContainer}>
-                    <Text style={styles.detailLabel}>Date & Time</Text>
-                    <Text style={styles.detailValue}>
-                      {new Date('date' in selectedTransaction 
-                        ? selectedTransaction.date 
-                        : (selectedTransaction as SharedTransaction).createdAt
-                      ).toLocaleString('en-US', {
-                        month: 'long',
-                        day: 'numeric',
-                        year: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.detailRow}>
-                  <Ionicons 
+                {/* Amount hero — constant subtle surface, colored text only */}
+                <View style={styles.detailHero}>
+                  <MaterialCommunityIcons
                     name={
-                      ('type' in selectedTransaction && selectedTransaction.type === 'gave') ||
-                      ('participantAmount' in selectedTransaction && (selectedTransaction as SharedTransaction).participantAmount > 0)
-                        ? "arrow-up-circle" : "arrow-down-circle"
-                    } 
-                    size={20} 
-                    color={Colors.text.muted} 
+                      selectedEntry.positive
+                        ? "arrow-bottom-left"
+                        : "arrow-top-right"
+                    }
+                    size={22}
+                    color={
+                      selectedEntry.positive
+                        ? Colors.income
+                        : Colors.tertiary.main
+                    }
                   />
-                  <View style={styles.detailTextContainer}>
-                    <Text style={styles.detailLabel}>Type</Text>
-                    <Text style={styles.detailValue}>
-                      {'type' in selectedTransaction 
-                        ? (selectedTransaction.type === 'gave' ? 'You Gave' : 'You Received')
-                        : ((selectedTransaction as SharedTransaction).participantAmount > 0 ? 'They Owe You' : 'You Owe Them')}
-                    </Text>
-                  </View>
+                  <Text
+                    style={[
+                      styles.detailHeroAmount,
+                      {
+                        color: selectedEntry.positive
+                          ? Colors.income
+                          : Colors.tertiary.main,
+                      },
+                    ]}
+                  >
+                    {selectedEntry.positive ? "+" : "−"}
+                    {formatCurrency(selectedEntry.amount)}
+                  </Text>
+                  <Text style={styles.detailHeroType}>
+                    {selectedEntry.positive
+                      ? `${personData.name} owes you`
+                      : `You owe ${personData.name}`}
+                  </Text>
                 </View>
 
-                {'note' in selectedTransaction && selectedTransaction.note && (
+                <View style={styles.detailList}>
                   <View style={styles.detailRow}>
-                    <Ionicons name="create-outline" size={20} color={Colors.text.muted} />
+                    <MaterialCommunityIcons
+                      name="text-short"
+                      size={20}
+                      color={Colors.text.muted}
+                    />
                     <View style={styles.detailTextContainer}>
-                      <Text style={styles.detailLabel}>Note</Text>
-                      <Text style={styles.detailValue}>{selectedTransaction.note}</Text>
+                      <Text style={styles.detailLabel}>Description</Text>
+                      <Text style={styles.detailValue}>
+                        {selectedEntry.title}
+                      </Text>
                     </View>
                   </View>
-                )}
 
-                {/* Edit Button - only for contacts */}
-                {personData?.type === "contact" && (
-                  <GradientButton
-                    title="Edit Transaction"
-                    size="md"
-                    onPress={openEditModal}
-                    style={{ marginTop: Spacing.lg }}
-                  />
+                  <View style={styles.detailRow}>
+                    <MaterialCommunityIcons
+                      name="calendar-month"
+                      size={20}
+                      color={Colors.text.muted}
+                    />
+                    <View style={styles.detailTextContainer}>
+                      <Text style={styles.detailLabel}>Date & Time</Text>
+                      <Text style={styles.detailValue}>
+                        {selectedEntry.date.toLocaleString("en-US", {
+                          month: "long",
+                          day: "numeric",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {selectedEntry.note && (
+                    <View style={styles.detailRow}>
+                      <MaterialCommunityIcons
+                        name="note-text-outline"
+                        size={20}
+                        color={Colors.text.muted}
+                      />
+                      <View style={styles.detailTextContainer}>
+                        <Text style={styles.detailLabel}>Note</Text>
+                        <Text style={styles.detailValue}>
+                          {selectedEntry.note}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+
+                  {selectedEntry.pending && (
+                    <View style={styles.detailRow}>
+                      <MaterialCommunityIcons
+                        name="clock-outline"
+                        size={20}
+                        color={Colors.warning}
+                      />
+                      <View style={styles.detailTextContainer}>
+                        <Text style={styles.detailLabel}>Status</Text>
+                        <Text style={[styles.detailValue, { color: Colors.warning }]}>
+                          Waiting for approval
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+                </View>
+
+                {/* Sheet actions — M3E connected group: Edit | Settle | Delete */}
+                <View style={styles.detailActions}>
+                  <TouchableOpacity
+                    style={[
+                      styles.detailActionBtn,
+                      styles.detailActionFirst,
+                      !selectedEntry.canEdit && styles.actionDisabled,
+                    ]}
+                    disabled={!selectedEntry.canEdit}
+                    onPress={() => openEditModal(selectedEntry)}
+                  >
+                    <MaterialCommunityIcons
+                      name="pencil-outline"
+                      size={20}
+                      color={Colors.primary.onContainer}
+                    />
+                    <Text
+                      style={[
+                        styles.detailActionText,
+                        { color: Colors.primary.onContainer },
+                      ]}
+                    >
+                      Edit
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.detailActionBtn, styles.detailActionMiddle]}
+                    onPress={async () => {
+                      setShowDetailSheet(false);
+                      if (isFriend) {
+                        await markSharedSettled([selectedEntry.id], true);
+                      } else {
+                        await markContactSettled([selectedEntry.id], true);
+                      }
+                      showToast("Moved to history", "success");
+                    }}
+                  >
+                    <MaterialCommunityIcons
+                      name="check"
+                      size={20}
+                      color={Colors.secondary.onContainer}
+                    />
+                    <Text
+                      style={[
+                        styles.detailActionText,
+                        { color: Colors.secondary.onContainer },
+                      ]}
+                    >
+                      Settle
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.detailActionBtn,
+                      styles.detailActionLast,
+                      !selectedEntry.canDelete && styles.actionDisabled,
+                    ]}
+                    disabled={!selectedEntry.canDelete}
+                    onPress={async () => {
+                      setShowDetailSheet(false);
+                      try {
+                        if (isFriend) {
+                          await deleteSharedTransactions(
+                            [selectedEntry.id],
+                            user?.uid || ""
+                          );
+                        } else {
+                          await deleteContactTransactions([selectedEntry.id]);
+                        }
+                        showToast("Entry deleted", "success");
+                      } catch (_) {
+                        showToast("Failed to delete", "error");
+                      }
+                    }}
+                  >
+                    <MaterialCommunityIcons
+                      name="trash-can-outline"
+                      size={20}
+                      color={Colors.tertiary.onContainer}
+                    />
+                    <Text
+                      style={[
+                        styles.detailActionText,
+                        { color: Colors.tertiary.onContainer },
+                      ]}
+                    >
+                      Delete
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                {(!selectedEntry.canDelete || !selectedEntry.canEdit) && (
+                  <Text style={styles.detailHint}>
+                    Added by {personData.name} — only they can edit or delete it
+                  </Text>
                 )}
               </>
             )}
           </TouchableOpacity>
-          </TouchableOpacity>
-        </KeyboardAvoidingView>
+        </TouchableOpacity>
       </Modal>
     </View>
   );
@@ -1354,567 +1476,472 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
   },
   headerTitle: {
-    ...Typography.titleLarge,
+    ...Typography.headlineSmall,
     color: Colors.text.primary,
+    flex: 1,
+    textAlign: "center",
+    marginHorizontal: Spacing.md,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.xxl,
-  },
-  emptyContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.md,
-  },
-  emptyText: {
-    ...Typography.bodyMedium,
-    color: Colors.text.muted,
-  },
-  profileCard: {
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.xl,
-    padding: Spacing.xl,
-    alignItems: "center",
-    marginBottom: Spacing.lg,
-  },
-  profileTop: {
-    position: "relative",
-    marginBottom: Spacing.md,
-  },
-  profileBadge: {
-    position: "absolute",
-    bottom: 0,
-    right: -4,
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.full,
-    width: 28,
-    height: 28,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: Colors.surface.container,
-  },
-  badgeText: {
-    fontSize: 14,
-  },
-  profileName: {
-    ...Typography.headlineSmall,
-    color: Colors.text.primary,
-    marginBottom: Spacing.sm,
-  },
-  contactInfo: {
-    gap: Spacing.xs,
-    marginBottom: Spacing.md,
-  },
-  infoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-  },
-  infoText: {
-    ...Typography.bodySmall,
-    color: Colors.text.muted,
-  },
-  balanceContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-    borderRadius: Shape.full,
-    marginTop: Spacing.sm,
-  },
-  balanceSettled: {
-    backgroundColor: Colors.success + "20",
-  },
-  balanceOwe: {
-    backgroundColor: Colors.expense + "20",
-  },
-  balanceOwed: {
-    backgroundColor: Colors.income + "20",
-  },
-  balanceText: {
-    ...Typography.labelLarge,
-    fontWeight: "600",
-  },
-  actionsRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: Spacing.xl,
-    marginBottom: Spacing.xl,
-  },
-  actionBtn: {
-    alignItems: "center",
-    gap: Spacing.xs,
-  },
-  actionIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: Shape.full,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  actionLabel: {
-    ...Typography.labelSmall,
-    color: Colors.text.secondary,
-  },
-  historySection: {
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.xl,
     padding: Spacing.lg,
+    paddingBottom: 60,
   },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.md,
-  },
-  sectionTitle: {
-    ...Typography.titleMedium,
-    color: Colors.text.primary,
-  },
-  sectionTitleLarge: {
-    ...Typography.titleLarge,
-    color: Colors.text.primary,
-    fontWeight: "700",
-  },
-  nameRow: {
+
+  // Selection contextual bar
+  selectionBar: {
     flexDirection: "row",
     alignItems: "center",
+    marginHorizontal: Spacing.lg,
+    marginBottom: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.sm,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.surface.containerHigh,
     gap: Spacing.sm,
   },
-  historyBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    backgroundColor: Colors.surface.containerHigh,
+  selectionCloseBtn: {
+    width: 36,
+    height: 36,
     borderRadius: Shape.full,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-  },
-  historyBtnText: {
-    ...Typography.labelSmall,
-    color: Colors.text.secondary,
-  },
-  historyBadge: {
-    backgroundColor: Colors.primary.main,
-    borderRadius: Shape.full,
-    minWidth: 18,
-    height: 18,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 4,
   },
-  historyBadgeText: {
-    ...Typography.labelSmall,
-    color: "#FFF",
-    fontSize: 10,
-    fontWeight: "600",
-  },
-  markSettledBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    backgroundColor: Colors.success + "20",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: Shape.lg,
-  },
-  markSettledText: {
-    ...Typography.labelSmall,
-    color: Colors.success,
-    fontWeight: "600",
-  },
-  deleteSelectedBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    backgroundColor: Colors.expense + "20",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: Shape.lg,
-  },
-  deleteSelectedText: {
-    ...Typography.labelSmall,
-    color: Colors.expense,
-    fontWeight: "600",
+  selectionCount: {
+    ...Typography.titleSmall,
+    color: Colors.text.primary,
+    flex: 1,
   },
   selectionActions: {
     flexDirection: "row",
+    gap: Spacing.sm,
+  },
+  selectionActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    height: 36,
+    borderRadius: Shape.full,
+  },
+  selectionActionText: {
+    ...Typography.labelMedium,
+    fontWeight: "700",
+  },
+  actionDisabled: {
+    opacity: 0.38,
+  },
+
+  // Hero — M3E connected group, constant subtle surfaces
+  heroGroup: {
+    gap: 3,
+    marginBottom: Spacing.md,
+  },
+  heroIdentity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    padding: Spacing.lg,
+    backgroundColor: Colors.surface.container,
+    borderTopLeftRadius: Shape.xxl,
+    borderTopRightRadius: Shape.xxl,
+    borderBottomLeftRadius: Shape.xs,
+    borderBottomRightRadius: Shape.xs,
+  },
+  heroIdentityText: {
+    flex: 1,
+    gap: Spacing.xs,
+  },
+  heroName: {
+    ...Typography.headlineSmall,
+    color: Colors.text.primary,
+    fontWeight: "700",
+  },
+  heroMetaRow: {
+    flexDirection: "row",
     alignItems: "center",
     gap: Spacing.sm,
+  },
+  typeChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: Colors.surface.containerHighest,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 4,
+    borderRadius: Shape.full,
+    alignSelf: "flex-start",
+  },
+  typeChipText: {
+    ...Typography.labelSmall,
+    color: Colors.text.secondary,
+  },
+  heroContactInfo: {
+    ...Typography.bodySmall,
+    color: Colors.text.muted,
+  },
+  heroBalanceBlock: {
+    alignItems: "center",
+    paddingVertical: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.surface.containerHigh,
+    borderTopLeftRadius: Shape.xs,
+    borderTopRightRadius: Shape.xs,
+    borderBottomLeftRadius: Shape.xxl,
+    borderBottomRightRadius: Shape.xxl,
+  },
+  heroBalanceLabel: {
+    ...Typography.labelLarge,
+    color: Colors.text.secondary,
+  },
+  heroBalance: {
+    ...Typography.amountLarge,
+    marginTop: 2,
+  },
+
+  // Action group (connected segments)
+  actionGroup: {
+    flexDirection: "row",
+    gap: 3,
+    marginBottom: Spacing.xl,
+  },
+  segment: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.xs,
+    paddingVertical: Spacing.lg,
+    borderRadius: Shape.xs,
+  },
+  segmentLeft: {
+    backgroundColor: Colors.primary.container,
+    borderTopLeftRadius: Shape.lg,
+    borderBottomLeftRadius: Shape.lg,
+  },
+  segmentMiddle: {
+    backgroundColor: Colors.secondary.container,
+  },
+  segmentRight: {
+    backgroundColor: Colors.tertiary.container,
+    borderTopRightRadius: Shape.lg,
+    borderBottomRightRadius: Shape.lg,
+  },
+  segmentLabel: {
+    ...Typography.labelMedium,
+    fontWeight: "600",
+  },
+
+  // Section
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: Spacing.sm,
+  },
+  sectionTitle: {
+    ...Typography.titleLarge,
+    fontWeight: "700",
+    color: Colors.text.primary,
   },
   sectionHint: {
     ...Typography.labelSmall,
     color: Colors.text.muted,
   },
-  cancelSelectionBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: Shape.full,
-    backgroundColor: Colors.surface.containerHigh,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: Shape.full,
-    borderWidth: 2,
-    borderColor: Colors.outline,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: Spacing.sm,
-  },
-  checkboxSelected: {
-    backgroundColor: Colors.primary.main,
-    borderColor: Colors.primary.main,
-  },
-  transactionCard: {
-    marginBottom: Spacing.sm,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.md,
-  },
-  transactionCardSelected: {
-    borderWidth: 1,
-    borderColor: Colors.primary.main,
-    backgroundColor: Colors.primary.main + "10",
-  },
-  transactionRow: {
+
+  // Entry rows
+  entryRow: {
     flexDirection: "row",
     alignItems: "center",
+    gap: Spacing.md,
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.lg,
+    padding: Spacing.md,
+    marginBottom: 3,
+    overflow: "hidden",
   },
-  typeIcon: {
-    width: 40,
-    height: 40,
+  entryRowSelected: {
+    backgroundColor: Colors.primary.container,
+  },
+  // Left edge strip marking entries added by the other party
+  theirStrip: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+    backgroundColor: Colors.outline,
+  },
+  entryIcon: {
+    width: 44,
+    height: 44,
     borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: Spacing.md,
   },
-  transactionContent: {
+  entryContent: {
     flex: 1,
   },
-  transactionTitle: {
-    ...Typography.bodyMedium,
+  entryTitle: {
+    ...Typography.titleSmall,
+    fontWeight: "600",
     color: Colors.text.primary,
-    fontWeight: "500",
-    marginBottom: 2,
   },
-  transactionMeta: {
+  entryMeta: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xs,
+    marginTop: 2,
   },
-  transactionDate: {
-    ...Typography.bodySmall,
-    color: Colors.text.secondary,
-    fontWeight: "500",
-  },
-  metaDot: {
-    ...Typography.bodySmall,
+  entryDate: {
+    ...Typography.labelSmall,
     color: Colors.text.muted,
   },
-  transactionAmount: {
+  entryRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  noteBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: Shape.xs,
+    backgroundColor: Colors.tertiary.container,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  noteDivider: {
+    width: 1,
+    height: 18,
+    backgroundColor: Colors.outline,
+  },
+  entryAmount: {
     ...Typography.titleMedium,
     fontWeight: "700",
   },
-  deleteTransactionBtn: {
-    padding: Spacing.xs,
-    marginLeft: Spacing.sm,
+  entryAmountMuted: {
+    color: Colors.text.muted,
+  },
+  theirChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: Colors.surface.containerHighest,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 1,
+    borderRadius: Shape.full,
+  },
+  theirChipText: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+    fontSize: 10,
+  },
+  pendingChip: {
+    backgroundColor: Colors.warningContainer,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 1,
+    borderRadius: Shape.full,
+  },
+  pendingChipText: {
+    ...Typography.labelSmall,
+    color: Colors.warning,
+    fontSize: 10,
+  },
+  settledChip: {
+    backgroundColor: Colors.surface.containerHighest,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 1,
+    borderRadius: Shape.full,
+  },
+  settledChipText: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+    fontSize: 10,
+  },
+
+  // History page
+  historySubtitle: {
+    ...Typography.bodySmall,
+    color: Colors.text.muted,
+    marginBottom: Spacing.lg,
+  },
+
+  // Empty states
+  emptyContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: Spacing.xl,
   },
   emptyCard: {
     alignItems: "center",
-    paddingVertical: Spacing.xxl,
-    gap: Spacing.md,
-  },
-  addFirstBtn: {
-    marginTop: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
-    backgroundColor: Colors.primary.main,
-    borderRadius: Shape.full,
-  },
-  addFirstBtnText: {
-    ...Typography.labelMedium,
-    color: "#FFF",
-  },
-  historyItemSelected: {
-    backgroundColor: Colors.primary.main + "15",
-    borderWidth: 1,
-    borderColor: Colors.primary.main + "40",
-  },
-  historyModalContent: {
-    backgroundColor: Colors.surface.container,
-    borderTopLeftRadius: Shape.xxl,
-    borderTopRightRadius: Shape.xxl,
-    padding: Spacing.xl,
-    paddingBottom: Spacing.xxl,
-    maxHeight: "80%",
-  },
-  historyModalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.lg,
-  },
-  historyModalScroll: {
-    marginBottom: Spacing.lg,
-  },
-  restoreBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: Shape.lg,
-    borderWidth: 1,
-    borderColor: Colors.primary.main,
-  },
-  restoreBtnText: {
-    ...Typography.labelSmall,
-    color: Colors.primary.main,
-    fontWeight: "600",
-  },
-  settledBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    backgroundColor: Colors.success + "20",
-    borderRadius: Shape.full,
-  },
-  settledBadgeText: {
-    ...Typography.labelSmall,
-    color: Colors.success,
-    fontSize: 10,
-  },
-  closeHistoryBtn: {
-    backgroundColor: Colors.surface.containerHigh,
-    paddingVertical: Spacing.md,
-    borderRadius: Shape.lg,
-    alignItems: "center",
-  },
-  closeHistoryBtnText: {
-    ...Typography.labelMedium,
-    color: Colors.text.primary,
-    fontWeight: "600",
-  },
-  emptyHistory: {
-    alignItems: "center",
-    paddingVertical: Spacing.xl,
-    gap: Spacing.sm,
-  },
-  emptyHistoryText: {
-    ...Typography.bodyMedium,
-    color: Colors.text.muted,
-  },
-  historyItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.sm,
-    marginBottom: Spacing.sm,
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.lg,
-    gap: Spacing.md,
-  },
-  historyLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-    gap: Spacing.md,
-  },
-  historyIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: Shape.full,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  historyTextContainer: {
-    flex: 1,
-    marginRight: Spacing.sm,
-  },
-  historyTitle: {
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
-    fontWeight: "600",
-  },
-  historyLabel: {
-    ...Typography.bodySmall,
-    color: Colors.text.secondary,
-    marginTop: 2,
-  },
-  historyNote: {
-    ...Typography.bodySmall,
-    color: Colors.text.muted,
-    fontStyle: "italic",
-    marginTop: 2,
-  },
-  historyDate: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-    marginTop: 4,
-  },
-  historyAmount: {
-    ...Typography.titleMedium,
-    fontWeight: "700",
-    minWidth: 80,
-    textAlign: "right",
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.7)",
-    justifyContent: "flex-end",
-  },
-  modalContent: {
-    backgroundColor: Colors.surface.container,
-    borderTopLeftRadius: Shape.xxl,
-    borderTopRightRadius: Shape.xxl,
-    padding: Spacing.xl,
-    paddingBottom: Spacing.xxl,
-  },
-  modalTitle: {
-    ...Typography.titleLarge,
-    color: Colors.text.primary,
-    textAlign: "center",
-    marginBottom: Spacing.lg,
-  },
-  toggleRow: {
-    flexDirection: "row",
-    gap: Spacing.md,
-    marginBottom: Spacing.lg,
-  },
-  toggleBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.xs,
-    paddingVertical: Spacing.md,
-    borderRadius: Shape.lg,
-    backgroundColor: Colors.surface.containerHigh,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-  },
-  toggleBtnActive: {
-    backgroundColor: Colors.expense,
-    borderColor: Colors.expense,
-  },
-  toggleBtnActiveGreen: {
-    backgroundColor: Colors.income,
-    borderColor: Colors.income,
-  },
-  toggleText: {
-    ...Typography.labelMedium,
-    color: Colors.text.primary,
-  },
-  toggleTextActive: {
-    color: "#FFF",
-  },
-  inputGroup: {
-    marginBottom: Spacing.lg,
-  },
-  inputLabel: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
-    marginBottom: Spacing.sm,
-  },
-  amountInputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.lg,
-    paddingHorizontal: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-  },
-  currencyPrefix: {
-    ...Typography.titleLarge,
-    color: Colors.text.muted,
-  },
-  amountInput: {
-    flex: 1,
-    ...Typography.titleLarge,
-    color: Colors.text.primary,
-    paddingVertical: Spacing.md,
-  },
-  descriptionInput: {
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.lg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-  },
-  statusBadge: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    borderRadius: Shape.sm,
-  },
-  statusBadgeText: {
-    ...Typography.labelSmall,
-    fontWeight: "600",
-  },
-  pendingNotice: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    marginTop: Spacing.sm,
-    paddingTop: Spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: Colors.outline,
-  },
-  pendingNoticeText: {
-    ...Typography.labelSmall,
-    color: Colors.warning,
-    fontStyle: "italic",
-  },
-  // Transaction Detail Modal Styles
-  detailModalContent: {
     backgroundColor: Colors.surface.container,
     borderRadius: Shape.xl,
-    padding: Spacing.lg,
-    width: "90%",
-    maxWidth: 400,
+    padding: Spacing.xxl,
   },
-  detailModalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
+  emptyIconHolder: {
+    width: 88,
+    height: 88,
+    borderRadius: Shape.xl,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
-    marginBottom: Spacing.lg,
-    paddingBottom: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.outline,
+    justifyContent: "center",
+    marginBottom: Spacing.md,
   },
-  detailModalTitle: {
-    ...Typography.titleLarge,
+  emptyText: {
+    ...Typography.titleMedium,
     color: Colors.text.primary,
-    fontWeight: "600",
+  },
+  emptySubtext: {
+    ...Typography.bodySmall,
+    color: Colors.text.muted,
+    marginTop: Spacing.xs,
+  },
+  emptyCta: {
+    marginTop: Spacing.lg,
+    backgroundColor: Colors.primary.main,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.md,
+    borderRadius: Shape.full,
+  },
+  emptyCtaText: {
+    ...Typography.labelLarge,
+    color: Colors.primary.onMain,
+  },
+
+  showMoreBtn: {
+    alignItems: "center",
+    paddingVertical: Spacing.md,
+  },
+  showMoreText: {
+    ...Typography.labelLarge,
+    color: Colors.primary.main,
+  },
+
+  // Bottom sheets
+  sheetOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "flex-end",
+  },
+  sheet: {
+    backgroundColor: Colors.surface.containerHigh,
+    borderTopLeftRadius: Shape.xxl,
+    borderTopRightRadius: Shape.xxl,
+    padding: Spacing.xl,
+    paddingBottom: Spacing.xxl,
+  },
+  sheetHandle: {
+    width: 32,
+    height: 4,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.outlineVariant,
+    alignSelf: "center",
+    marginBottom: Spacing.lg,
+  },
+  sheetTitle: {
+    ...Typography.headlineSmall,
+    color: Colors.text.primary,
+    marginBottom: Spacing.lg,
+    textAlign: "center",
+  },
+  segmentedTrack: {
+    flexDirection: "row",
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.full,
+    padding: Spacing.xs,
+    marginBottom: Spacing.lg,
+  },
+  segmentedBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.xs,
+    paddingVertical: Spacing.md,
+    borderRadius: Shape.full,
+  },
+  segmentedText: {
+    ...Typography.labelLarge,
+    color: Colors.text.muted,
+  },
+  amountBlock: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Colors.primary.container,
+    borderRadius: Shape.xl,
+    paddingVertical: Spacing.lg,
+    marginBottom: Spacing.md,
+    gap: Spacing.xs,
+  },
+  amountPrefix: {
+    ...Typography.headlineMedium,
+    color: Colors.primary.onContainer,
+  },
+  amountInput: {
+    ...Typography.amountMedium,
+    color: Colors.primary.onContainer,
+    minWidth: 80,
+    textAlign: "center",
+    padding: 0,
+  },
+  sheetInput: {
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    ...Typography.bodyLarge,
+    color: Colors.text.primary,
+    marginBottom: Spacing.md,
+  },
+  sheetSubmit: {
+    backgroundColor: Colors.primary.main,
+    borderRadius: Shape.full,
+    paddingVertical: Spacing.lg,
+    alignItems: "center",
+    marginTop: Spacing.sm,
+  },
+  sheetSubmitText: {
+    ...Typography.labelLarge,
+    color: Colors.primary.onMain,
+    fontSize: 16,
+  },
+
+  // Detail sheet
+  detailHero: {
+    alignItems: "center",
+    borderRadius: Shape.xl,
+    padding: Spacing.xl,
+    marginBottom: Spacing.lg,
+    backgroundColor: Colors.surface.container,
+  },
+  detailHeroAmount: {
+    ...Typography.amountMedium,
+    marginTop: Spacing.xs,
+  },
+  detailHeroType: {
+    ...Typography.bodySmall,
+    color: Colors.text.secondary,
+    marginTop: 2,
+  },
+  detailList: {
+    gap: Spacing.lg,
+    marginBottom: Spacing.xl,
   },
   detailRow: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: Spacing.md,
-    paddingVertical: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.outline + "40",
   },
   detailTextContainer: {
     flex: 1,
@@ -1922,11 +1949,47 @@ const styles = StyleSheet.create({
   detailLabel: {
     ...Typography.labelSmall,
     color: Colors.text.muted,
-    marginBottom: Spacing.xs,
   },
   detailValue: {
-    ...Typography.bodyMedium,
+    ...Typography.bodyLarge,
     color: Colors.text.primary,
-    fontWeight: "500",
+    marginTop: 1,
+  },
+  // Actions — M3E connected button group (Edit | Settle | Delete)
+  detailActions: {
+    flexDirection: "row",
+    gap: 3,
+  },
+  detailActionBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.xs,
+    paddingVertical: Spacing.lg,
+    borderRadius: Shape.xs,
+  },
+  detailActionFirst: {
+    backgroundColor: Colors.primary.container,
+    borderTopLeftRadius: Shape.lg,
+    borderBottomLeftRadius: Shape.lg,
+  },
+  detailActionMiddle: {
+    backgroundColor: Colors.secondary.container,
+  },
+  detailActionLast: {
+    backgroundColor: Colors.tertiary.container,
+    borderTopRightRadius: Shape.lg,
+    borderBottomRightRadius: Shape.lg,
+  },
+  detailActionText: {
+    ...Typography.labelLarge,
+    fontWeight: "700",
+  },
+  detailHint: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+    textAlign: "center",
+    marginTop: Spacing.sm,
   },
 });

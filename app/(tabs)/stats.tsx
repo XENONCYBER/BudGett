@@ -1,17 +1,20 @@
 import { PieChart, PieChartData } from "@/components/charts/PieChart";
-import { SpendingChart } from "@/components/charts/SpendingChart";
-import { Card } from "@/components/ui/GlassCard";
+import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import {
     Categories,
     CategoryKey,
     Colors,
+    Group,
     Shape,
     Spacing,
     Typography,
+    groupPositionFor,
+    groupedCorners,
 } from "@/constants/theme";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
@@ -20,6 +23,7 @@ import {
     ScrollView,
     StyleSheet,
     Text,
+    TextInput,
     TouchableOpacity,
     View,
 } from "react-native";
@@ -29,8 +33,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 const { width } = Dimensions.get("window");
 
 type MainTab = "current" | "history";
-type TimeRange = "1W" | "1M" | "3M" | "6M" | "1Y" | "ALL";
-type SubTab = "overview" | "trends" | "categories";
+type TimeRange = "1W" | "1M" | "3M" | "6M" | "1Y" | "ALL" | "CUSTOM";
 type FlowType = "outgoing" | "incoming";
 
 const TIME_LABELS: Record<TimeRange, string> = {
@@ -40,24 +43,40 @@ const TIME_LABELS: Record<TimeRange, string> = {
   "6M": "6 months",
   "1Y": "1 year",
   ALL: "All Time",
+  CUSTOM: "Custom range",
 };
+
+// Parse DD/MM/YYYY into a Date (null if invalid)
+function parseDMY(value: string): Date | null {
+  const m = value.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!m) return null;
+  const d = new Date(parseInt(m[3]), parseInt(m[2]) - 1, parseInt(m[1]));
+  return isNaN(d.getTime()) ? null : d;
+}
 
 export default function StatisticsScreen() {
   const insets = useSafeAreaInsets();
   const { transactions } = useTransactionStore();
   const { formatCurrency } = useSettingsStore();
-  
+
   const [mainTab, setMainTab] = useState<MainTab>("current");
   const [selectedRange, setSelectedRange] = useState<TimeRange>("1M");
-  const [subTab, setSubTab] = useState<SubTab>("overview");
   const [flowType, setFlowType] = useState<FlowType>("outgoing");
   const [showTimeModal, setShowTimeModal] = useState(false);
+  // Custom range (DD/MM/YYYY strings + parsed dates once applied)
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+  const [customRange, setCustomRange] = useState<{ from: Date; to: Date } | null>(null);
 
-  // Calculate analytics data
-  const analyticsData = useMemo(() => {
+  // Resolved [start, end] window for the selected range — shared by both tabs
+  const { rangeStart, rangeEnd } = useMemo(() => {
     const now = new Date();
+    if (selectedRange === "CUSTOM" && customRange) {
+      const end = new Date(customRange.to);
+      end.setHours(23, 59, 59, 999);
+      return { rangeStart: customRange.from, rangeEnd: end };
+    }
     const startDate = new Date();
-
     switch (selectedRange) {
       case "1W":
         startDate.setDate(now.getDate() - 7);
@@ -74,13 +93,25 @@ export default function StatisticsScreen() {
       case "1Y":
         startDate.setFullYear(now.getFullYear() - 1);
         break;
-      case "ALL":
+      default: // ALL (and CUSTOM without an applied range)
         startDate.setFullYear(2000);
         break;
     }
+    return { rangeStart: startDate, rangeEnd: now };
+  }, [selectedRange, customRange]);
 
-    const categoryTotals: Record<string, { amount: number; count: number }> = {};
-    const dailyTotals: Record<string, { income: number; expense: number }> = {};
+  const rangeLabel =
+    selectedRange === "CUSTOM" && customRange
+      ? `${customRange.from.toLocaleDateString("en-GB")} – ${customRange.to.toLocaleDateString("en-GB")}`
+      : TIME_LABELS[selectedRange];
+
+  // Calculate analytics data
+  const analyticsData = useMemo(() => {
+    const startDate = rangeStart;
+    const now = rangeEnd;
+
+    const expenseCatTotals: Record<string, { amount: number; count: number }> = {};
+    const incomeCatTotals: Record<string, { amount: number; count: number }> = {};
     let expenseTotal = 0;
     let incomeTotal = 0;
     let expenseCount = 0;
@@ -89,79 +120,126 @@ export default function StatisticsScreen() {
     transactions.forEach((t) => {
       const tDate = new Date(t.date);
       if (tDate >= startDate && tDate <= now) {
-        const dateKey = tDate.toISOString().split("T")[0];
         const cat = t.category || "other";
-
-        if (!dailyTotals[dateKey]) {
-          dailyTotals[dateKey] = { income: 0, expense: 0 };
-        }
 
         if (t.amount < 0) {
           const amount = Math.abs(t.amount);
-          if (!categoryTotals[cat]) {
-            categoryTotals[cat] = { amount: 0, count: 0 };
+          if (!expenseCatTotals[cat]) {
+            expenseCatTotals[cat] = { amount: 0, count: 0 };
           }
-          categoryTotals[cat].amount += amount;
-          categoryTotals[cat].count += 1;
+          expenseCatTotals[cat].amount += amount;
+          expenseCatTotals[cat].count += 1;
           expenseTotal += amount;
           expenseCount += 1;
-          dailyTotals[dateKey].expense += amount;
         } else {
+          if (!incomeCatTotals[cat]) {
+            incomeCatTotals[cat] = { amount: 0, count: 0 };
+          }
+          incomeCatTotals[cat].amount += t.amount;
+          incomeCatTotals[cat].count += 1;
           incomeTotal += t.amount;
           incomeCount += 1;
-          dailyTotals[dateKey].income += t.amount;
         }
       }
     });
 
-    // Category data sorted by amount
-    const catData = Object.entries(categoryTotals)
-      .map(([key, data]) => ({
-        key,
-        amount: data.amount,
-        count: data.count,
-        percentage: expenseTotal > 0 ? (data.amount / expenseTotal) * 100 : 0,
-        ...(Categories[key as CategoryKey] || Categories.other),
-      }))
-      .sort((a, b) => b.amount - a.amount);
+    const buildCatData = (
+      totals: Record<string, { amount: number; count: number }>,
+      flowTotal: number
+    ) =>
+      Object.entries(totals)
+        .map(([key, data]) => ({
+          key,
+          amount: data.amount,
+          count: data.count,
+          percentage: flowTotal > 0 ? (data.amount / flowTotal) * 100 : 0,
+          ...(Categories[key as CategoryKey] || Categories.other),
+        }))
+        .sort((a, b) => b.amount - a.amount);
 
-    // Pie chart data
-    const pieData: PieChartData[] = catData.slice(0, 8).map((cat) => ({
-      label: cat.label,
-      value: cat.amount,
-      color: cat.color,
-      icon: cat.ionIcon,
-    }));
+    const expenseCatData = buildCatData(expenseCatTotals, expenseTotal);
+    const incomeCatData = buildCatData(incomeCatTotals, incomeTotal);
 
-    // Daily data for chart
-    const daily = Object.entries(dailyTotals)
-      .map(([date, data]) => ({ date, ...data }))
-      .sort((a, b) => a.date.localeCompare(b.date));
+    const buildPieData = (catData: typeof expenseCatData): PieChartData[] =>
+      catData.slice(0, 8).map((cat) => ({
+        label: cat.label,
+        value: cat.amount,
+        color: cat.color,
+        icon: cat.ionIcon,
+      }));
 
     return {
-      categoryData: catData,
+      expenseCatData,
+      incomeCatData,
+      expensePieData: buildPieData(expenseCatData),
+      incomePieData: buildPieData(incomeCatData),
       totalExpense: expenseTotal,
       totalIncome: incomeTotal,
       expenseCount,
       incomeCount,
       netTotal: incomeTotal - expenseTotal,
       totalTransactions: expenseCount + incomeCount,
-      pieChartData: pieData,
-      dailyData: daily,
     };
-  }, [transactions, selectedRange]);
+  }, [transactions, rangeStart, rangeEnd]);
 
   const {
-    categoryData,
+    expenseCatData,
+    incomeCatData,
+    expensePieData,
+    incomePieData,
     totalExpense,
     totalIncome,
     expenseCount,
     incomeCount,
     netTotal,
     totalTransactions,
-    pieChartData,
-    dailyData,
   } = analyticsData;
+
+  // Data for the active flow
+  const categoryData = flowType === "outgoing" ? expenseCatData : incomeCatData;
+  const pieChartData = flowType === "outgoing" ? expensePieData : incomePieData;
+
+  // Monthly history aggregation (History tab) — respects the selected time range
+  const monthlyHistory = useMemo(() => {
+    const monthlyData: Record<string, { income: number; expense: number; count: number }> = {};
+
+    transactions.forEach((t) => {
+      const date = new Date(t.date);
+      if (date < rangeStart || date > rangeEnd) return;
+      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+
+      if (!monthlyData[monthKey]) {
+        monthlyData[monthKey] = { income: 0, expense: 0, count: 0 };
+      }
+
+      if (t.amount < 0) {
+        monthlyData[monthKey].expense += Math.abs(t.amount);
+      } else {
+        monthlyData[monthKey].income += t.amount;
+      }
+      monthlyData[monthKey].count++;
+    });
+
+    return Object.entries(monthlyData)
+      .sort(([a], [b]) => b.localeCompare(a)) // Sort newest first
+      .slice(0, 24);
+  }, [transactions, rangeStart, rangeEnd]);
+
+  const customValid = (() => {
+    const from = parseDMY(customFrom);
+    const to = parseDMY(customTo);
+    return !!(from && to && from <= to);
+  })();
+
+  const applyCustomRange = () => {
+    const from = parseDMY(customFrom);
+    const to = parseDMY(customTo);
+    if (from && to && from <= to) {
+      setCustomRange({ from, to });
+      setSelectedRange("CUSTOM");
+      setShowTimeModal(false);
+    }
+  };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -171,26 +249,26 @@ export default function StatisticsScreen() {
           <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.title}>All Spending</Text>
-        <TouchableOpacity style={styles.filterBtn}>
-          <Ionicons name="filter" size={22} color={Colors.text.primary} />
-        </TouchableOpacity>
+        <View style={styles.filterBtn} />
       </View>
 
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Main Tabs: Current / History */}
-        <Animated.View entering={FadeInDown.delay(50)} style={styles.mainTabsContainer}>
+        {/* Main Tabs: Current / History — M3 segmented button */}
+        <Animated.View entering={FadeInDown.delay(50).springify()} style={styles.mainTabsContainer}>
           <TouchableOpacity
             style={[styles.mainTab, mainTab === "current" && styles.mainTabActive]}
             onPress={() => setMainTab("current")}
           >
-            <Ionicons
-              name="calendar-outline"
-              size={18}
-              color={mainTab === "current" ? Colors.text.primary : Colors.text.muted}
-            />
+            {mainTab === "current" && (
+              <MaterialCommunityIcons
+                name="check"
+                size={16}
+                color={Colors.secondary.onContainer}
+              />
+            )}
             <Text style={[styles.mainTabText, mainTab === "current" && styles.mainTabTextActive]}>
               Current
             </Text>
@@ -199,164 +277,229 @@ export default function StatisticsScreen() {
             style={[styles.mainTab, mainTab === "history" && styles.mainTabActive]}
             onPress={() => setMainTab("history")}
           >
-            <Ionicons
-              name="time-outline"
-              size={18}
-              color={mainTab === "history" ? Colors.text.primary : Colors.text.muted}
-            />
+            {mainTab === "history" && (
+              <MaterialCommunityIcons
+                name="check"
+                size={16}
+                color={Colors.secondary.onContainer}
+              />
+            )}
             <Text style={[styles.mainTabText, mainTab === "history" && styles.mainTabTextActive]}>
               History
             </Text>
           </TouchableOpacity>
         </Animated.View>
 
-        {/* Time Selector */}
-        <Animated.View entering={FadeInDown.delay(100)} style={styles.timeSelectorRow}>
+        {/* Time Selector — M3E tonal dropdown trigger */}
+        <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.timeSelectorRow}>
           <TouchableOpacity
             style={styles.timeSelector}
             onPress={() => setShowTimeModal(true)}
+            activeOpacity={0.8}
           >
-            <Ionicons name="time-outline" size={20} color={Colors.text.secondary} />
-            <Text style={styles.timeSelectorText}>{TIME_LABELS[selectedRange]}</Text>
-            <Ionicons name="chevron-down" size={16} color={Colors.text.muted} />
+            <MaterialCommunityIcons
+              name="calendar-range"
+              size={20}
+              color={Colors.primary.onContainer}
+            />
+            <Text style={styles.timeSelectorText} numberOfLines={1}>
+              {rangeLabel}
+            </Text>
+            <View style={styles.timeSelectorChevron}>
+              <MaterialCommunityIcons
+                name="chevron-down"
+                size={18}
+                color={Colors.primary.onMain}
+              />
+            </View>
           </TouchableOpacity>
         </Animated.View>
 
         {mainTab === "current" ? (
           <>
-            {/* Net Total Card */}
-            <Animated.View entering={FadeInDown.delay(150)}>
-              <Card variant="filled" style={styles.netTotalCard}>
+            {/* Net Total + Expense/Income — M3E vertical connected group */}
+            <Animated.View entering={FadeInDown.delay(150).springify()} style={styles.overviewGroup}>
+              <View style={[styles.netTotalCard, groupedCorners("first", Shape.xxl)]}>
                 <Text style={styles.netTotalLabel}>Net Total</Text>
                 <Text
-                  style={[
-                    styles.netTotalAmount,
-                    { color: netTotal >= 0 ? Colors.income : Colors.expense },
-                  ]}
+                  style={styles.netTotalAmount}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
                 >
-                  {netTotal >= 0 ? "+" : "-"}{formatCurrency(Math.abs(netTotal))}
+                  {netTotal >= 0 ? "+" : "−"}{formatCurrency(Math.abs(netTotal))}
                 </Text>
-                <Text style={styles.transactionCount}>
-                  {totalTransactions} transactions
-                </Text>
-              </Card>
-            </Animated.View>
-
-            {/* Expense / Income Breakdown */}
-            <Animated.View entering={FadeInDown.delay(200)}>
-              <Card variant="filled" style={styles.breakdownCard}>
-                <View style={styles.breakdownRow}>
-                  <Text style={styles.breakdownLabel}>Expense</Text>
-                  <Text style={styles.breakdownCount}>(×{expenseCount})</Text>
-                  <View style={styles.breakdownLine} />
-                  <Text style={[styles.breakdownAmount, { color: Colors.expense }]}>
-                    ₹{totalExpense.toLocaleString()}
-                  </Text>
-                </View>
-                <View style={styles.breakdownRow}>
-                  <Text style={styles.breakdownLabel}>Income</Text>
-                  <Text style={styles.breakdownCount}>(×{incomeCount})</Text>
-                  <View style={styles.breakdownLine} />
-                  <Text style={[styles.breakdownAmount, { color: Colors.income }]}>
-                    ₹{totalIncome.toLocaleString()}
-                  </Text>
-                </View>
-              </Card>
-            </Animated.View>
-
-            {/* Spending Chart */}
-            {dailyData.length > 0 ? (
-              <Animated.View entering={FadeInDown.delay(250)}>
-                <Card variant="filled" style={styles.chartCard}>
-                  <SpendingChart 
-                    data={dailyData.map(d => d.expense)} 
-                    labels={dailyData.map(d => d.date.slice(5))}
-                    height={180} 
+                <View style={styles.netCountChip}>
+                  <MaterialCommunityIcons
+                    name="swap-vertical"
+                    size={14}
+                    color={Colors.secondary.onContainer}
                   />
-                </Card>
-              </Animated.View>
-            ) : (
-              <Animated.View entering={FadeInDown.delay(250)}>
-                <Card variant="outlined" style={styles.emptyChartCard}>
-                  <Ionicons name="bar-chart-outline" size={48} color={Colors.text.muted} />
-                  <Text style={styles.emptyChartText}>No spending data for this period</Text>
-                  <Text style={styles.emptyChartSubtext}>Add transactions to see your trends</Text>
-                </Card>
-              </Animated.View>
-            )}
+                  <Text style={styles.transactionCount}>
+                    {totalTransactions} transactions
+                  </Text>
+                </View>
+              </View>
 
-            {/* Outgoing / Incoming Toggle */}
-            <Animated.View entering={FadeInDown.delay(300)} style={styles.flowToggleContainer}>
+              {/* Expense / Income breakdown — connected pair below net total */}
+              <View style={styles.breakdownRowGroup}>
+                <View style={[styles.breakdownCell, styles.breakdownCellLeft]}>
+                  <View style={styles.breakdownHeader}>
+                    <MaterialCommunityIcons
+                      name="arrow-top-right"
+                      size={18}
+                      color={Colors.expense}
+                    />
+                    <Text style={[styles.breakdownCountTag, { color: Colors.expense }]}>
+                      ×{expenseCount}
+                    </Text>
+                  </View>
+                  <Text
+                    style={[styles.breakdownAmount, { color: Colors.expense }]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {formatCurrency(totalExpense)}
+                  </Text>
+                </View>
+                <View style={[styles.breakdownCell, styles.breakdownCellRight]}>
+                  <View style={styles.breakdownHeader}>
+                    <MaterialCommunityIcons
+                      name="arrow-bottom-left"
+                      size={18}
+                      color={Colors.income}
+                    />
+                    <Text style={[styles.breakdownCountTag, { color: Colors.income }]}>
+                      ×{incomeCount}
+                    </Text>
+                  </View>
+                  <Text
+                    style={[styles.breakdownAmount, { color: Colors.income }]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {formatCurrency(totalIncome)}
+                  </Text>
+                </View>
+              </View>
+            </Animated.View>
+
+            {/* Outgoing / Incoming — M3 segmented button */}
+            <Animated.View entering={FadeInDown.delay(250).springify()} style={styles.flowToggleContainer}>
               <TouchableOpacity
-                style={[styles.flowTab, flowType === "outgoing" && styles.flowTabActive]}
+                style={[styles.flowTab, flowType === "outgoing" && styles.flowTabActiveExpense]}
                 onPress={() => setFlowType("outgoing")}
               >
-                <Ionicons
-                  name="arrow-down"
-                  size={14}
+                <MaterialCommunityIcons
+                  name={flowType === "outgoing" ? "check" : "arrow-top-right"}
+                  size={16}
                   color={flowType === "outgoing" ? Colors.expense : Colors.text.muted}
                 />
-                <Text style={[styles.flowTabText, flowType === "outgoing" && styles.flowTabTextActive]}>
+                <Text style={[styles.flowTabText, flowType === "outgoing" && { color: Colors.expense, fontWeight: "700" }]}>
                   Outgoing
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.flowTab, flowType === "incoming" && styles.flowTabActive]}
+                style={[styles.flowTab, flowType === "incoming" && styles.flowTabActiveIncome]}
                 onPress={() => setFlowType("incoming")}
               >
-                <Ionicons
-                  name="arrow-up"
-                  size={14}
+                <MaterialCommunityIcons
+                  name={flowType === "incoming" ? "check" : "arrow-bottom-left"}
+                  size={16}
                   color={flowType === "incoming" ? Colors.income : Colors.text.muted}
                 />
-                <Text style={[styles.flowTabText, flowType === "incoming" && styles.flowTabTextActive]}>
+                <Text style={[styles.flowTabText, flowType === "incoming" && { color: Colors.income, fontWeight: "700" }]}>
                   Incoming
                 </Text>
               </TouchableOpacity>
             </Animated.View>
 
-            {/* Pie Chart */}
-            {pieChartData.length > 0 && flowType === "outgoing" && (
-              <Animated.View entering={FadeIn.delay(350)} style={styles.pieChartContainer}>
+            {/* Pie Chart — shown for the active flow */}
+            {pieChartData.length > 0 && (
+              <Animated.View
+                key={flowType}
+                entering={FadeIn.delay(100)}
+                style={styles.pieChartContainer}
+              >
                 <PieChart
                   data={pieChartData}
                   size={width * 0.5}
-                  innerRadius={0.55}
+                  innerRadius={0.58}
                   showLabels={false}
-                  showCenter={false}
+                  showCenter
+                  centerLabel={flowType === "outgoing" ? "Spent" : "Earned"}
+                  centerValue={formatCurrency(
+                    flowType === "outgoing" ? totalExpense : totalIncome
+                  )}
                   showIcons={true}
                 />
               </Animated.View>
             )}
 
-            {/* Category List */}
-            <Animated.View entering={FadeInDown.delay(400)}>
+            {/* Category List — M3E connected group with rounded progress bars */}
+            <Animated.View entering={FadeInDown.delay(400).springify()} style={styles.categoryGroup}>
+              {categoryData.length === 0 && (
+                <View style={styles.emptyChartCard}>
+                  <MaterialCommunityIcons
+                    name="chart-donut"
+                    size={48}
+                    color={Colors.text.muted}
+                  />
+                  <Text style={styles.emptyChartText}>
+                    No {flowType} transactions for this period
+                  </Text>
+                </View>
+              )}
               {categoryData.map((cat, index) => (
                 <TouchableOpacity
                   key={cat.key}
-                  style={styles.categoryRow}
-                  onPress={() => router.push(`/category/${cat.key}` as any)}
+                  style={[
+                    styles.categoryRow,
+                    groupedCorners(groupPositionFor(index, categoryData.length)),
+                  ]}
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/category/[key]",
+                      params: { key: cat.key, flow: flowType },
+                    } as any)
+                  }
                 >
-                  <View style={styles.categoryLeft}>
-                    <View style={[styles.categoryIconRing, { borderColor: cat.color }]}>
-                      <View style={[styles.categoryIconInner, { backgroundColor: cat.color + "20" }]}>
-                        <Ionicons name={cat.ionIcon as any} size={20} color={cat.color} />
+                  <View style={styles.categoryTopRow}>
+                    <View style={styles.categoryLeft}>
+                      <CategoryIcon
+                        name={cat.ionIcon}
+                        color={cat.color}
+                        size={20}
+                        contained
+                        containerSize={40}
+                      />
+                      <View style={styles.categoryInfo}>
+                        <Text style={styles.categoryName}>{cat.label}</Text>
+                        <Text style={styles.categoryPercent}>
+                          {cat.count} transaction{cat.count !== 1 ? "s" : ""}
+                        </Text>
                       </View>
                     </View>
-                    <View style={styles.categoryInfo}>
-                      <Text style={styles.categoryName}>{cat.label}</Text>
-                      <Text style={styles.categoryPercent}>
-                        {cat.percentage.toFixed(0)}% of outgoing
+                    <View style={styles.categoryRight}>
+                      <Text style={styles.categoryAmount}>
+                        {formatCurrency(cat.amount)}
+                      </Text>
+                      <Text style={styles.categoryPercentValue}>
+                        {cat.percentage.toFixed(0)}%
                       </Text>
                     </View>
                   </View>
-                  <View style={styles.categoryRight}>
-                    <Text style={[styles.categoryAmount, { color: Colors.expense }]}>
-                      ▼ ₹{cat.amount.toLocaleString()}
-                    </Text>
-                    <Text style={styles.categoryCount}>
-                      {cat.count} transaction{cat.count !== 1 ? "s" : ""}
-                    </Text>
+                  {/* Progress bar */}
+                  <View style={styles.progressTrack}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        {
+                          width: `${Math.min(100, cat.percentage)}%`,
+                          backgroundColor: cat.color,
+                        },
+                      ]}
+                    />
                   </View>
                 </TouchableOpacity>
               ))}
@@ -365,88 +508,81 @@ export default function StatisticsScreen() {
         ) : (
           // History Tab - Monthly breakdown
           <Animated.View entering={FadeIn} style={styles.historyContainer}>
-            <Text style={styles.historyTitle}>Monthly History</Text>
-            {(() => {
-              // Calculate monthly totals from all transactions
-              const monthlyData: Record<string, { income: number; expense: number; count: number }> = {};
-              
-              transactions.forEach((t) => {
-                const date = new Date(t.date);
-                const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-                
-                if (!monthlyData[monthKey]) {
-                  monthlyData[monthKey] = { income: 0, expense: 0, count: 0 };
-                }
-                
-                if (t.amount < 0) {
-                  monthlyData[monthKey].expense += Math.abs(t.amount);
-                } else {
-                  monthlyData[monthKey].income += t.amount;
-                }
-                monthlyData[monthKey].count++;
-              });
-              
-              const months = Object.entries(monthlyData)
-                .sort(([a], [b]) => b.localeCompare(a)) // Sort newest first
-                .slice(0, 12); // Last 12 months
-              
-              if (months.length === 0) {
-                return (
-                  <Card variant="outlined" style={styles.emptyHistoryCard}>
-                    <Ionicons name="calendar-outline" size={48} color={Colors.text.muted} />
-                    <Text style={styles.emptyHistoryText}>No transaction history yet</Text>
-                  </Card>
-                );
-              }
-              
-              return months.map(([monthKey, data]) => {
-                const [year, month] = monthKey.split('-');
-                const date = new Date(parseInt(year), parseInt(month) - 1);
-                const monthName = date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-                const net = data.income - data.expense;
-                
-                return (
-                  <Card key={monthKey} variant="filled" style={styles.monthCard}>
-                    <View style={styles.monthHeader}>
-                      <Text style={styles.monthName}>{monthName}</Text>
-                      <Text style={styles.monthCount}>{data.count} transactions</Text>
-                    </View>
-                    <View style={styles.monthStats}>
-                      <View style={styles.monthStat}>
-                        <Ionicons name="arrow-down" size={14} color={Colors.income} />
-                        <Text style={[styles.monthAmount, { color: Colors.income }]}>
-                          ₹{data.income.toLocaleString()}
-                        </Text>
+            <View style={styles.historyHeader}>
+              <Text style={styles.historyTitle}>Monthly History</Text>
+              <Text style={styles.historyCount}>
+                {monthlyHistory.length} month{monthlyHistory.length !== 1 ? "s" : ""}
+              </Text>
+            </View>
+            {monthlyHistory.length === 0 ? (
+              <View style={styles.emptyHistoryCard}>
+                <Ionicons name="calendar-outline" size={48} color={Colors.text.muted} />
+                <Text style={styles.emptyHistoryText}>
+                  No transactions in this period
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.historyGroup}>
+                {monthlyHistory.map(([monthKey, data], index) => {
+                  const [year, month] = monthKey.split('-');
+                  const date = new Date(parseInt(year), parseInt(month) - 1);
+                  const monthName = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                  const net = data.income - data.expense;
+
+                  return (
+                    <View
+                      key={monthKey}
+                      style={[
+                        styles.monthCard,
+                        groupedCorners(groupPositionFor(index, monthlyHistory.length)),
+                      ]}
+                    >
+                      <View style={styles.monthHeader}>
+                        <Text style={styles.monthName}>{monthName}</Text>
+                        <View style={styles.monthCountChip}>
+                          <Text style={styles.monthCount}>{data.count}</Text>
+                        </View>
                       </View>
-                      <View style={styles.monthStat}>
-                        <Ionicons name="arrow-up" size={14} color={Colors.expense} />
-                        <Text style={[styles.monthAmount, { color: Colors.expense }]}>
-                          ₹{data.expense.toLocaleString()}
-                        </Text>
-                      </View>
-                      <View style={styles.monthStat}>
+                      <View style={styles.monthStats}>
+                        <View style={styles.monthStat}>
+                          <MaterialCommunityIcons name="arrow-top-right" size={14} color={Colors.expense} />
+                          <Text style={[styles.monthAmount, { color: Colors.expense }]}>
+                            {formatCurrency(data.expense)}
+                          </Text>
+                        </View>
+                        <View style={styles.monthStat}>
+                          <MaterialCommunityIcons name="arrow-bottom-left" size={14} color={Colors.income} />
+                          <Text style={[styles.monthAmount, { color: Colors.income }]}>
+                            {formatCurrency(data.income)}
+                          </Text>
+                        </View>
                         <Text style={[styles.monthNet, { color: net >= 0 ? Colors.income : Colors.expense }]}>
-                          {net >= 0 ? '+' : ''}₹{net.toLocaleString()}
+                          {net >= 0 ? '+' : '−'}{formatCurrency(Math.abs(net))}
                         </Text>
                       </View>
                     </View>
-                  </Card>
-                );
-              });
-            })()}
+                  );
+                })}
+              </View>
+            )}
           </Animated.View>
         )}
       </ScrollView>
 
-      {/* Time Selection Modal */}
-      <Modal visible={showTimeModal} transparent animationType="fade">
+      {/* Time Selection — bottom sheet */}
+      <Modal visible={showTimeModal} transparent animationType="slide">
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
           onPress={() => setShowTimeModal(false)}
         >
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Select Time Period</Text>
+          <TouchableOpacity
+            activeOpacity={1}
+            style={styles.modalContent}
+            onPress={() => {}}
+          >
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>Time period</Text>
             {(["1W", "1M", "3M", "6M", "1Y", "ALL"] as TimeRange[]).map((range) => (
               <TouchableOpacity
                 key={range}
@@ -468,11 +604,61 @@ export default function StatisticsScreen() {
                   {TIME_LABELS[range]}
                 </Text>
                 {selectedRange === range && (
-                  <Ionicons name="checkmark" size={20} color={Colors.primary.main} />
+                  <MaterialCommunityIcons
+                    name="check"
+                    size={20}
+                    color={Colors.secondary.onContainer}
+                  />
                 )}
               </TouchableOpacity>
             ))}
-          </View>
+
+            {/* Custom range */}
+            <View style={styles.customDivider} />
+            <Text style={styles.customTitle}>Custom range</Text>
+            <View style={styles.customRow}>
+              <TextInput
+                style={styles.customInput}
+                placeholder="From (DD/MM/YYYY)"
+                placeholderTextColor={Colors.text.muted}
+                value={customFrom}
+                onChangeText={setCustomFrom}
+                keyboardType="numbers-and-punctuation"
+              />
+              <TextInput
+                style={styles.customInput}
+                placeholder="To (DD/MM/YYYY)"
+                placeholderTextColor={Colors.text.muted}
+                value={customTo}
+                onChangeText={setCustomTo}
+                keyboardType="numbers-and-punctuation"
+              />
+            </View>
+            <TouchableOpacity
+              style={[
+                styles.customApplyBtn,
+                !customValid && styles.customApplyDisabled,
+              ]}
+              disabled={!customValid}
+              onPress={applyCustomRange}
+            >
+              <MaterialCommunityIcons
+                name="calendar-check"
+                size={18}
+                color={
+                  customValid ? Colors.primary.onMain : Colors.text.muted
+                }
+              />
+              <Text
+                style={[
+                  styles.customApplyText,
+                  !customValid && { color: Colors.text.muted },
+                ]}
+              >
+                Apply custom range
+              </Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
     </View>
@@ -494,7 +680,7 @@ const styles = StyleSheet.create({
   backBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -506,7 +692,7 @@ const styles = StyleSheet.create({
   filterBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -516,163 +702,180 @@ const styles = StyleSheet.create({
   },
   mainTabsContainer: {
     flexDirection: "row",
+    alignSelf: "center",
     backgroundColor: Colors.surface.container,
     borderRadius: Shape.full,
     padding: 4,
     marginBottom: Spacing.md,
   },
   mainTab: {
-    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: Spacing.xs,
-    paddingVertical: Spacing.sm,
+    height: 40,
+    paddingHorizontal: Spacing.xl,
     borderRadius: Shape.full,
   },
   mainTabActive: {
-    backgroundColor: Colors.surface.containerHigh,
+    backgroundColor: Colors.secondary.container,
   },
   mainTabText: {
     ...Typography.labelMedium,
     color: Colors.text.muted,
   },
   mainTabTextActive: {
-    color: Colors.text.primary,
-    fontWeight: "600",
+    color: Colors.secondary.onContainer,
+    fontWeight: "700",
   },
   timeSelectorRow: {
     marginBottom: Spacing.lg,
   },
+  // Dropdown trigger — tonal primary container, expressive pill
   timeSelector: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.sm,
-    backgroundColor: Colors.surface.container,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+    backgroundColor: Colors.primary.container,
+    paddingLeft: Spacing.lg,
+    paddingRight: Spacing.sm,
+    paddingVertical: Spacing.sm,
     borderRadius: Shape.full,
     alignSelf: "flex-start",
+    maxWidth: "100%",
   },
   timeSelectorText: {
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
-    flex: 1,
+    ...Typography.labelLarge,
+    color: Colors.primary.onContainer,
+    fontWeight: "700",
+    flexShrink: 1,
+  },
+  timeSelectorChevron: {
+    width: 28,
+    height: 28,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.primary.main,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  // Overview — connected group
+  overviewGroup: {
+    gap: Group.gap,
+    marginBottom: Spacing.lg,
   },
   netTotalCard: {
     alignItems: "center",
     paddingVertical: Spacing.xl,
-    marginBottom: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.secondary.container,
   },
   netTotalLabel: {
     ...Typography.labelMedium,
-    color: Colors.text.muted,
+    color: Colors.secondary.onContainer,
+    opacity: 0.8,
     marginBottom: Spacing.xs,
   },
   netTotalAmount: {
-    fontSize: 32,
-    fontWeight: "700",
-    marginBottom: Spacing.xs,
+    ...Typography.amountLarge,
+    color: Colors.secondary.onContainer,
+    marginBottom: Spacing.sm,
   },
-  transactionCount: {
-    ...Typography.bodySmall,
-    color: Colors.text.muted,
-  },
-  breakdownCard: {
-    paddingVertical: Spacing.lg,
-    marginBottom: Spacing.md,
-  },
-  breakdownRow: {
+  netCountChip: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
+    gap: Spacing.xs,
+    backgroundColor: "rgba(0,0,0,0.15)",
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 4,
+    borderRadius: Shape.full,
   },
-  breakdownLabel: {
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
+  transactionCount: {
+    ...Typography.labelMedium,
+    color: Colors.secondary.onContainer,
     fontWeight: "600",
-    minWidth: 70,
   },
-  breakdownCount: {
-    ...Typography.bodySmall,
-    color: Colors.text.muted,
-    marginLeft: Spacing.xs,
+  breakdownRowGroup: {
+    flexDirection: "row",
+    gap: Group.gap,
   },
-  breakdownLine: {
+  breakdownCell: {
     flex: 1,
-    height: 1,
-    backgroundColor: Colors.outline,
-    marginHorizontal: Spacing.md,
+    padding: Spacing.lg,
+    gap: Spacing.xs,
+    borderRadius: Shape.xs,
+  },
+  breakdownCellLeft: {
+    backgroundColor: Colors.errorContainer,
+    borderBottomLeftRadius: Shape.xxl,
+  },
+  breakdownCellRight: {
+    backgroundColor: Colors.successContainer,
+    borderBottomRightRadius: Shape.xxl,
+  },
+  breakdownHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  breakdownCountTag: {
+    ...Typography.labelMedium,
+    fontWeight: "700",
+    opacity: 0.8,
   },
   breakdownAmount: {
-    ...Typography.bodyLarge,
-    fontWeight: "600",
-  },
-  chartCard: {
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
+    ...Typography.headlineMedium,
+    fontWeight: "800",
+    letterSpacing: -0.5,
   },
   flowToggleContainer: {
     flexDirection: "row",
+    alignSelf: "center",
     backgroundColor: Colors.surface.container,
     borderRadius: Shape.full,
     padding: 4,
     marginBottom: Spacing.lg,
   },
   flowTab: {
-    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: Spacing.xs,
-    paddingVertical: Spacing.sm,
+    height: 40,
+    paddingHorizontal: Spacing.xl,
     borderRadius: Shape.full,
   },
-  flowTabActive: {
-    backgroundColor: Colors.surface.containerHigh,
+  flowTabActiveExpense: {
+    backgroundColor: Colors.errorContainer,
+  },
+  flowTabActiveIncome: {
+    backgroundColor: Colors.successContainer,
   },
   flowTabText: {
     ...Typography.labelMedium,
     color: Colors.text.muted,
   },
-  flowTabTextActive: {
-    color: Colors.text.primary,
-    fontWeight: "600",
-  },
   pieChartContainer: {
     alignItems: "center",
     marginBottom: Spacing.xl,
   },
+  categoryGroup: {
+    gap: Group.gap,
+  },
   categoryRow: {
+    backgroundColor: Colors.surface.container,
+    padding: Spacing.md,
+  },
+  categoryTopRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.lg,
-    padding: Spacing.md,
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.md,
   },
   categoryLeft: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.md,
     flex: 1,
-  },
-  categoryIconRing: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 3,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  categoryIconInner: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
   },
   categoryInfo: {
     flex: 1,
@@ -691,70 +894,49 @@ const styles = StyleSheet.create({
   },
   categoryAmount: {
     ...Typography.bodyMedium,
-    fontWeight: "600",
+    color: Colors.text.primary,
+    fontWeight: "700",
   },
-  categoryCount: {
-    ...Typography.bodySmall,
+  categoryPercentValue: {
+    ...Typography.labelSmall,
     color: Colors.text.muted,
+  },
+  progressTrack: {
+    height: 8,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.surface.containerHighest,
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: "100%",
+    borderRadius: Shape.full,
+  },
+  // History Tab
+  historyContainer: {
+    paddingBottom: Spacing.xl,
+  },
+  historyHeader: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    marginBottom: Spacing.md,
+    paddingHorizontal: Spacing.xs,
   },
   historyTitle: {
     ...Typography.headlineSmall,
     color: Colors.text.primary,
-    marginTop: Spacing.xl,
-    textAlign: "center",
+    fontWeight: "700",
   },
-  historySubtitle: {
-    ...Typography.bodyMedium,
+  historyCount: {
+    ...Typography.labelMedium,
     color: Colors.text.muted,
-    textAlign: "center",
-    marginTop: Spacing.sm,
   },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: Spacing.lg,
-  },
-  modalContent: {
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.lg,
-    padding: Spacing.lg,
-    width: "100%",
-    maxWidth: 320,
-  },
-  modalTitle: {
-    ...Typography.titleMedium,
-    color: Colors.text.primary,
-    marginBottom: Spacing.lg,
-    textAlign: "center",
-  },
-  modalOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.sm,
-    borderRadius: Shape.md,
-  },
-  modalOptionActive: {
-    backgroundColor: Colors.primary.main + "20",
-  },
-  modalOptionText: {
-    ...Typography.bodyLarge,
-    color: Colors.text.primary,
-  },
-  modalOptionTextActive: {
-    color: Colors.primary.main,
-    fontWeight: "600",
-  },
-  // History Tab Styles
-  historyContainer: {
-    paddingBottom: Spacing.xl,
+  historyGroup: {
+    gap: Group.gap,
   },
   monthCard: {
-    marginBottom: Spacing.md,
     padding: Spacing.lg,
+    backgroundColor: Colors.surface.container,
   },
   monthHeader: {
     flexDirection: "row",
@@ -765,11 +947,21 @@ const styles = StyleSheet.create({
   monthName: {
     ...Typography.titleMedium,
     color: Colors.text.primary,
-    fontWeight: "600",
+    fontWeight: "700",
+  },
+  monthCountChip: {
+    minWidth: 28,
+    height: 24,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.surface.containerHighest,
+    alignItems: "center",
+    justifyContent: "center",
   },
   monthCount: {
     ...Typography.labelSmall,
-    color: Colors.text.muted,
+    color: Colors.text.secondary,
+    fontWeight: "700",
   },
   monthStats: {
     flexDirection: "row",
@@ -787,11 +979,13 @@ const styles = StyleSheet.create({
   },
   monthNet: {
     ...Typography.titleSmall,
-    fontWeight: "700",
+    fontWeight: "800",
   },
   emptyHistoryCard: {
     alignItems: "center",
     paddingVertical: Spacing.xxl,
+    borderRadius: Shape.lg,
+    backgroundColor: Colors.surface.container,
   },
   emptyHistoryText: {
     ...Typography.bodyMedium,
@@ -803,6 +997,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: Spacing.xxl,
     marginBottom: Spacing.md,
+    borderRadius: Shape.lg,
+    backgroundColor: Colors.surface.container,
   },
   emptyChartText: {
     ...Typography.bodyMedium,
@@ -810,10 +1006,92 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
     textAlign: "center",
   },
-  emptyChartSubtext: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-    marginTop: Spacing.xs,
-    textAlign: "center",
+  // Modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "flex-end",
+  },
+  modalContent: {
+    backgroundColor: Colors.surface.containerHigh,
+    borderTopLeftRadius: Shape.xxl,
+    borderTopRightRadius: Shape.xxl,
+    padding: Spacing.lg,
+    paddingBottom: Spacing.xxl,
+    width: "100%",
+  },
+  modalHandle: {
+    width: 32,
+    height: 4,
+    backgroundColor: Colors.outline,
+    borderRadius: Shape.full,
+    alignSelf: "center",
+    marginBottom: Spacing.md,
+  },
+  modalTitle: {
+    ...Typography.titleMedium,
+    color: Colors.text.primary,
+    marginBottom: Spacing.md,
+    fontWeight: "700",
+  },
+  modalOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Shape.full,
+  },
+  modalOptionActive: {
+    backgroundColor: Colors.secondary.container,
+  },
+  modalOptionText: {
+    ...Typography.bodyLarge,
+    color: Colors.text.primary,
+  },
+  modalOptionTextActive: {
+    color: Colors.secondary.onContainer,
+    fontWeight: "700",
+  },
+  customDivider: {
+    height: 1,
+    backgroundColor: Colors.outlineVariant,
+    marginVertical: Spacing.lg,
+  },
+  customTitle: {
+    ...Typography.labelLarge,
+    color: Colors.text.secondary,
+    marginBottom: Spacing.sm,
+  },
+  customRow: {
+    flexDirection: "row",
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  customInput: {
+    flex: 1,
+    backgroundColor: Colors.surface.containerHighest,
+    borderRadius: Shape.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
+    ...Typography.bodyMedium,
+    color: Colors.text.primary,
+  },
+  customApplyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.primary.main,
+  },
+  customApplyDisabled: {
+    backgroundColor: Colors.surface.containerHighest,
+  },
+  customApplyText: {
+    ...Typography.labelLarge,
+    color: Colors.primary.onMain,
+    fontWeight: "700",
   },
 });

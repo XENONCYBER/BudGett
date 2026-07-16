@@ -4,6 +4,7 @@ import {
 } from "@/components/transaction/SplitOptionModal";
 import { Avatar } from "@/components/ui/Avatar";
 import { GradientButton } from "@/components/ui/Button";
+import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import {
   Categories,
   CategoryKey,
@@ -20,7 +21,8 @@ import { useSettingsStore } from "@/store/settings-store";
 import { useSharedTransactionStore } from "@/store/shared-transaction-store";
 import { Participant, useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
@@ -45,31 +47,27 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 // Local Type Definition if not exported
 type TransactionType = "expense" | "income";
 
-// Interface for suggestion
-interface TransactionSuggestion {
-  title: string;
-  amount: number;
-  category: CategoryKey;
-  accountId: string;
-  type: TransactionType;
-  count: number; // How many times this was used
-}
-
 export default function CreateTransactionScreen() {
   const insets = useSafeAreaInsets();
+  // Read defaults once at mount so the form starts on the user's configured
+  // default category/account (Settings → Manage Defaults)
+  const { getCurrencySymbol, defaultAccountId, defaultCategoryId } =
+    useSettingsStore();
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
   const [transactionType, setTransactionType] =
     useState<TransactionType>("expense");
-  const [category, setCategory] = useState<CategoryKey>("other");
-  const [showCategoryPicker, setShowCategoryPicker] = useState(false);
+  const [category, setCategory] = useState<CategoryKey>(() =>
+    defaultCategoryId && defaultCategoryId in Categories
+      ? (defaultCategoryId as CategoryKey)
+      : "other"
+  );
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(
     null
   );
   const [showAccountPicker, setShowAccountPicker] = useState(false);
   const [selectedFriends, setSelectedFriends] = useState<string[]>([]);
   const [selectedContacts, setSelectedContacts] = useState<string[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
 
   // Split Logic - default to "exact" (custom) for more intuitive control
   const [splitType, setSplitType] = useState<SplitMode>("exact");
@@ -85,16 +83,13 @@ export default function CreateTransactionScreen() {
 
   const { friends } = useFriendsStore();
   const { contacts } = useContactsStore();
-  const { addTransaction, transactions } = useTransactionStore();
+  const { addTransaction } = useTransactionStore();
   const { accounts } = useAccountStore();
-  const { getCurrencySymbol, defaultAccountId } = useSettingsStore();
   const { user } = useAuthStore();
   const { profile } = useUserStore();
-
   const activeAccountId =
     selectedAccountId || defaultAccountId || accounts[0]?.id;
   const activeAccount = accounts.find((a) => a.id === activeAccountId);
-  const selectedCategory = Categories[category];
 
   const totalAmount = parseFloat(amount) || 0;
   const symbol = getCurrencySymbol();
@@ -134,66 +129,6 @@ export default function CreateTransactionScreen() {
     const search = peopleSearch.toLowerCase();
     return contacts.filter((c) => c.name.toLowerCase().includes(search));
   }, [contacts, peopleSearch]);
-
-  // Generate suggestions based on past transactions
-  const suggestions = useMemo<TransactionSuggestion[]>(() => {
-    if (title.length < 2) return [];
-
-    const searchTerm = title.toLowerCase();
-    const suggestionMap = new Map<string, TransactionSuggestion>();
-
-    // Group transactions by title and count occurrences
-    transactions.forEach((t) => {
-      const tTitle = t.title.toLowerCase();
-      if (
-        tTitle.includes(searchTerm) ||
-        searchTerm.includes(tTitle.substring(0, 3))
-      ) {
-        const key = t.title.toLowerCase();
-        const existing = suggestionMap.get(key);
-        if (existing) {
-          existing.count++;
-          // Use the most recent values
-          existing.amount = Math.abs(t.amount);
-          existing.category = t.category;
-          existing.accountId = t.accountId;
-          existing.type = t.type;
-        } else {
-          suggestionMap.set(key, {
-            title: t.title,
-            amount: Math.abs(t.amount),
-            category: t.category,
-            accountId: t.accountId,
-            type: t.type,
-            count: 1,
-          });
-        }
-      }
-    });
-
-    // Sort by frequency and return top 5
-    return Array.from(suggestionMap.values())
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 5);
-  }, [title, transactions]);
-
-  // Apply suggestion to form
-  const applySuggestion = (suggestion: TransactionSuggestion) => {
-    setTitle(suggestion.title);
-    setAmount(suggestion.amount.toString());
-    setCategory(suggestion.category);
-    setTransactionType(suggestion.type);
-    if (accounts.find((a) => a.id === suggestion.accountId)) {
-      setSelectedAccountId(suggestion.accountId);
-    }
-    setShowSuggestions(false);
-  };
-
-  // Handle title change
-  const handleTitleChange = (text: string) => {
-    setTitle(text);
-    setShowSuggestions(text.length >= 2);
-  };
 
   const toggleFriend = (uid: string) => {
     setSelectedFriends((prev) =>
@@ -401,94 +336,120 @@ export default function CreateTransactionScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Transaction Type Toggle */}
-          <Animated.View
-            entering={FadeInDown.delay(100)}
-            style={styles.typeToggle}
-          >
-            <TouchableOpacity
-              onPress={() => setTransactionType("expense")}
-              style={[
-                styles.typeBtn,
-                transactionType === "expense" && styles.typeBtnExpense,
-              ]}
-            >
-              <Ionicons
-                name="arrow-up"
-                size={18}
-                color={
-                  transactionType === "expense" ? "#FFFFFF" : Colors.text.muted
-                }
-              />
-              <Text
+          {/* Type + Amount — M3E connected group: segmented toggle on top,
+              tonal amount hero below, seams tight, outer corners big */}
+          <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.heroGroup}>
+            <View style={styles.typeToggle}>
+              <TouchableOpacity
+                onPress={() => setTransactionType("expense")}
                 style={[
-                  styles.typeText,
-                  transactionType === "expense" && styles.typeTextActive,
+                  styles.typeBtn,
+                  styles.typeBtnLeft,
+                  transactionType === "expense" && styles.typeBtnExpense,
                 ]}
               >
-                Expense
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => setTransactionType("income")}
-              style={[
-                styles.typeBtn,
-                transactionType === "income" && styles.typeBtnIncome,
-              ]}
-            >
-              <Ionicons
-                name="arrow-down"
-                size={18}
-                color={
-                  transactionType === "income" ? "#FFFFFF" : Colors.text.muted
-                }
-              />
-              <Text
+                {transactionType === "expense" && (
+                  <MaterialCommunityIcons
+                    name="check"
+                    size={16}
+                    color={Colors.expense}
+                  />
+                )}
+                <Text
+                  style={[
+                    styles.typeText,
+                    transactionType === "expense" && {
+                      color: Colors.expense,
+                      fontWeight: "700",
+                    },
+                  ]}
+                >
+                  Expense
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setTransactionType("income")}
                 style={[
-                  styles.typeText,
-                  transactionType === "income" && styles.typeTextActive,
+                  styles.typeBtn,
+                  styles.typeBtnRight,
+                  transactionType === "income" && styles.typeBtnIncome,
                 ]}
               >
-                Income
-              </Text>
-            </TouchableOpacity>
-          </Animated.View>
+                {transactionType === "income" && (
+                  <MaterialCommunityIcons
+                    name="check"
+                    size={16}
+                    color={Colors.income}
+                  />
+                )}
+                <Text
+                  style={[
+                    styles.typeText,
+                    transactionType === "income" && {
+                      color: Colors.income,
+                      fontWeight: "700",
+                    },
+                  ]}
+                >
+                  Income
+                </Text>
+              </TouchableOpacity>
+            </View>
 
-          {/* Amount Input */}
-          <Animated.View
-            entering={FadeInDown.delay(150)}
-            style={styles.amountSection}
-          >
-            <Text style={styles.amountLabel}>Amount</Text>
-            <View style={styles.amountRow}>
-              <Text
-                style={[
-                  styles.currencySymbol,
-                  {
-                    color:
-                      transactionType === "expense"
-                        ? Colors.expense
-                        : Colors.income,
-                  },
-                ]}
-              >
-                {transactionType === "expense" ? "-" : "+"}
-                {symbol}
-              </Text>
-              <TextInput
-                style={styles.amountInput}
-                placeholder="0"
-                placeholderTextColor={Colors.text.muted}
-                value={amount}
-                onChangeText={setAmount}
-                keyboardType="decimal-pad"
-              />
+            {/* Amount hero */}
+            <View
+              style={[
+                styles.amountHero,
+                {
+                  backgroundColor:
+                    transactionType === "expense"
+                      ? Colors.errorContainer
+                      : Colors.successContainer,
+                },
+              ]}
+            >
+              <View style={styles.amountRow}>
+                <Text
+                  style={[
+                    styles.currencySymbol,
+                    {
+                      color:
+                        transactionType === "expense"
+                          ? Colors.expense
+                          : Colors.income,
+                    },
+                  ]}
+                >
+                  {transactionType === "expense" ? "−" : "+"}
+                  {symbol}
+                </Text>
+                <TextInput
+                  style={[
+                    styles.amountInput,
+                    {
+                      color:
+                        transactionType === "expense"
+                          ? Colors.expense
+                          : Colors.income,
+                    },
+                  ]}
+                  placeholder="0"
+                  placeholderTextColor={
+                    transactionType === "expense"
+                      ? Colors.expense + "66"
+                      : Colors.income + "66"
+                  }
+                  value={amount}
+                  onChangeText={setAmount}
+                  keyboardType="decimal-pad"
+                />
+              </View>
             </View>
           </Animated.View>
 
           {/* Title Input */}
           <Animated.View
-            entering={FadeInDown.delay(200)}
+            entering={FadeInDown.delay(200).springify()}
             style={styles.titleField}
           >
             <Text style={styles.fieldLabel}>Title</Text>
@@ -503,17 +464,10 @@ export default function CreateTransactionScreen() {
                 placeholder="What's this for?"
                 placeholderTextColor={Colors.text.muted}
                 value={title}
-                onChangeText={handleTitleChange}
-                onFocus={() => title.length >= 2 && setShowSuggestions(true)}
-                onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+                onChangeText={setTitle}
               />
               {title.length > 0 && (
-                <TouchableOpacity
-                  onPress={() => {
-                    setTitle("");
-                    setShowSuggestions(false);
-                  }}
-                >
+                <TouchableOpacity onPress={() => setTitle("")}>
                   <Ionicons
                     name="close-circle"
                     size={18}
@@ -522,74 +476,13 @@ export default function CreateTransactionScreen() {
                 </TouchableOpacity>
               )}
             </View>
-
-            {/* Suggestions Dropdown */}
-            {showSuggestions && suggestions.length > 0 && (
-              <Animated.View
-                entering={FadeIn}
-                style={styles.suggestionsContainer}
-              >
-                {suggestions.map((suggestion, index) => {
-                  const catInfo =
-                    Categories[suggestion.category] || Categories.other;
-                  const account = accounts.find(
-                    (a) => a.id === suggestion.accountId
-                  );
-                  return (
-                    <TouchableOpacity
-                      key={`${suggestion.title}-${index}`}
-                      style={styles.suggestionItem}
-                      onPress={() => applySuggestion(suggestion)}
-                    >
-                      <View style={styles.suggestionLeft}>
-                        <View
-                          style={[
-                            styles.suggestionIcon,
-                            { backgroundColor: catInfo.color + "20" },
-                          ]}
-                        >
-                          <Text style={styles.suggestionEmoji}>
-                            {catInfo.icon}
-                          </Text>
-                        </View>
-                        <View style={styles.suggestionInfo}>
-                          <Text style={styles.suggestionTitle}>
-                            {suggestion.title}
-                          </Text>
-                          <Text style={styles.suggestionMeta}>
-                            {catInfo.label} • {account?.name || "Unknown"}
-                          </Text>
-                        </View>
-                      </View>
-                      <View style={styles.suggestionRight}>
-                        <Text
-                          style={[
-                            styles.suggestionAmount,
-                            {
-                              color:
-                                suggestion.type === "expense"
-                                  ? Colors.expense
-                                  : Colors.income,
-                            },
-                          ]}
-                        >
-                          {suggestion.type === "expense" ? "-" : "+"}
-                          {symbol}
-                          {suggestion.amount.toFixed(2)}
-                        </Text>
-                        <Text style={styles.suggestionCount}>
-                          Used {suggestion.count}x
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </Animated.View>
-            )}
           </Animated.View>
 
           {/* Account Selector */}
-          <Animated.View entering={FadeInDown.delay(250)} style={styles.field}>
+          <Animated.View
+            entering={FadeInDown.delay(250).springify()}
+            style={styles.field}
+          >
             <Text style={styles.fieldLabel}>Account</Text>
             <TouchableOpacity
               style={styles.selector}
@@ -601,14 +494,14 @@ export default function CreateTransactionScreen() {
                     styles.accountIconWrap,
                     {
                       backgroundColor:
-                        (activeAccount?.color || Colors.primary.main) + "20",
+                        activeAccount?.color || Colors.primary.main,
                     },
                   ]}
                 >
                   <MaterialCommunityIcons
                     name={getValidAccountIcon(activeAccount?.icon) as any}
                     size={18}
-                    color={activeAccount?.color || Colors.primary.main}
+                    color={Colors.surface.background}
                   />
                 </View>
                 <Text style={styles.selectorText}>
@@ -623,40 +516,60 @@ export default function CreateTransactionScreen() {
             </TouchableOpacity>
           </Animated.View>
 
-          {/* Category Selector */}
-          <Animated.View entering={FadeInDown.delay(300)} style={styles.field}>
+          {/* Category — horizontal chip row, default pre-selected */}
+          <Animated.View
+            entering={FadeInDown.delay(300).springify()}
+            style={styles.field}
+          >
             <Text style={styles.fieldLabel}>Category</Text>
-            <TouchableOpacity
-              style={styles.selector}
-              onPress={() => setShowCategoryPicker(true)}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.categoryChipRow}
             >
-              <View style={styles.selectorContent}>
-                <View
-                  style={[
-                    styles.selectorIconBox,
-                    { backgroundColor: selectedCategory.color + "20" },
-                  ]}
-                >
-                  <Ionicons
-                    name={selectedCategory.ionIcon as any}
-                    size={18}
-                    color={selectedCategory.color}
-                  />
-                </View>
-                <Text style={styles.selectorText}>
-                  {selectedCategory.label}
-                </Text>
-              </View>
-              <Ionicons
-                name="chevron-down"
-                size={20}
-                color={Colors.text.muted}
-              />
-            </TouchableOpacity>
+              {(Object.keys(Categories) as CategoryKey[]).map((key) => {
+                const cat = Categories[key];
+                const isSelected = category === key;
+                return (
+                  <TouchableOpacity
+                    key={key}
+                    style={[
+                      styles.categoryChip,
+                      isSelected && {
+                        backgroundColor: Colors.surface.containerHighest,
+                        borderColor: cat.color,
+                      },
+                    ]}
+                    onPress={() => setCategory(key)}
+                    activeOpacity={0.7}
+                  >
+                    <CategoryIcon
+                      name={cat.ionIcon}
+                      size={16}
+                      color={isSelected ? cat.color : Colors.text.secondary}
+                    />
+                    <Text
+                      style={[
+                        styles.categoryChipText,
+                        isSelected && {
+                          color: cat.color,
+                          fontWeight: "700",
+                        },
+                      ]}
+                    >
+                      {cat.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
           </Animated.View>
 
           {/* Note Input */}
-          <Animated.View entering={FadeInDown.delay(350)} style={styles.field}>
+          <Animated.View
+            entering={FadeInDown.delay(350).springify()}
+            style={styles.field}
+          >
             <Text style={styles.fieldLabel}>Note (optional)</Text>
             <View style={[styles.inputContainer, styles.noteContainer]}>
               <TextInput
@@ -674,7 +587,7 @@ export default function CreateTransactionScreen() {
           {/* Split With (for expenses only) */}
           {transactionType === "expense" && (
             <Animated.View
-              entering={FadeInDown.delay(400)}
+              entering={FadeInDown.delay(400).springify()}
               style={styles.field}
             >
               <View style={styles.splitHeader}>
@@ -694,7 +607,11 @@ export default function CreateTransactionScreen() {
                   <Ionicons
                     name={showPeopleSearch ? "close" : "search"}
                     size={16}
-                    color={showPeopleSearch ? "#FFF" : Colors.text.muted}
+                    color={
+                      showPeopleSearch
+                        ? Colors.primary.onMain
+                        : Colors.text.muted
+                    }
                   />
                   <Text
                     style={[
@@ -798,7 +715,7 @@ export default function CreateTransactionScreen() {
                               <Ionicons
                                 name="checkmark-circle"
                                 size={16}
-                                color="#FFFFFF"
+                                color={Colors.primary.onMain}
                               />
                             )}
                           </TouchableOpacity>
@@ -842,7 +759,7 @@ export default function CreateTransactionScreen() {
                               <Ionicons
                                 name="checkmark-circle"
                                 size={16}
-                                color="#FFFFFF"
+                                color={Colors.primary.onMain}
                               />
                             )}
                           </TouchableOpacity>
@@ -864,7 +781,7 @@ export default function CreateTransactionScreen() {
                       color={Colors.text.muted}
                     />
                     <Text style={styles.noResultsText}>
-                      No matches for "{peopleSearch}"
+                      No matches for &quot;{peopleSearch}&quot;
                     </Text>
                   </View>
                 )}
@@ -907,7 +824,11 @@ export default function CreateTransactionScreen() {
                     onPress={() => setShowSplitModal(true)}
                     style={styles.adjustBtn}
                   >
-                    <Ionicons name="options" size={16} color="#FFFFFF" />
+                    <Ionicons
+                      name="options"
+                      size={16}
+                      color={Colors.primary.onMain}
+                    />
                     <Text style={styles.adjustBtnText}>Adjust</Text>
                   </TouchableOpacity>
                 </View>
@@ -1002,64 +923,6 @@ export default function CreateTransactionScreen() {
         </View>
       </KeyboardAvoidingView>
 
-      {/* Category Picker Modal */}
-      <Modal visible={showCategoryPicker} transparent animationType="fade">
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setShowCategoryPicker(false)}
-        >
-          <Animated.View entering={FadeIn} style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Select Category</Text>
-            <ScrollView style={styles.modalScroll}>
-              {(Object.keys(Categories) as CategoryKey[]).map((key) => {
-                const cat = Categories[key];
-                const isSelected = category === key;
-                return (
-                  <TouchableOpacity
-                    key={key}
-                    style={[
-                      styles.modalItem,
-                      isSelected && { backgroundColor: cat.color + "20" },
-                    ]}
-                    onPress={() => {
-                      setCategory(key);
-                      setShowCategoryPicker(false);
-                    }}
-                  >
-                    <View style={styles.modalItemLeft}>
-                      <View
-                        style={[
-                          styles.categoryIconBox,
-                          { backgroundColor: cat.color + "20" },
-                        ]}
-                      >
-                        <Ionicons
-                          name={cat.ionIcon as any}
-                          size={20}
-                          color={cat.color}
-                        />
-                      </View>
-                      <Text
-                        style={[
-                          styles.modalItemText,
-                          isSelected && { color: cat.color },
-                        ]}
-                      >
-                        {cat.label}
-                      </Text>
-                    </View>
-                    {isSelected && (
-                      <Ionicons name="checkmark" size={20} color={cat.color} />
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </Animated.View>
-        </TouchableOpacity>
-      </Modal>
-
       {/* Account Picker Modal */}
       <Modal visible={showAccountPicker} transparent animationType="fade">
         <TouchableOpacity
@@ -1076,7 +939,7 @@ export default function CreateTransactionScreen() {
                   key={account.id}
                   style={[
                     styles.modalItem,
-                    isSelected && { backgroundColor: account.color + "20" },
+                    isSelected && { backgroundColor: Colors.surface.containerHigh },
                   ]}
                   onPress={() => {
                     setSelectedAccountId(account.id);
@@ -1087,13 +950,13 @@ export default function CreateTransactionScreen() {
                     <View
                       style={[
                         styles.modalItemIconWrap,
-                        { backgroundColor: account.color + "20" },
+                        { backgroundColor: account.color },
                       ]}
                     >
                       <MaterialCommunityIcons
                         name={getValidAccountIcon(account.icon) as any}
                         size={20}
-                        color={account.color}
+                        color={Colors.surface.background}
                       />
                     </View>
                     <View>
@@ -1157,13 +1020,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingBottom: 120,
   },
-  // Type Toggle
+  // Hero group — connected type toggle + amount block
+  heroGroup: {
+    gap: 3,
+    marginBottom: Spacing.xl,
+  },
   typeToggle: {
     flexDirection: "row",
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.lg,
-    padding: Spacing.xs,
-    marginBottom: Spacing.xl,
+    gap: 3,
   },
   typeBtn: {
     flex: 1,
@@ -1171,43 +1035,45 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: Spacing.md,
-    borderRadius: Shape.md,
+    borderRadius: Shape.xs,
     gap: Spacing.xs,
+    backgroundColor: Colors.surface.container,
+  },
+  typeBtnLeft: {
+    borderTopLeftRadius: Shape.xxl,
+  },
+  typeBtnRight: {
+    borderTopRightRadius: Shape.xxl,
   },
   typeBtnExpense: {
-    backgroundColor: Colors.expense,
+    backgroundColor: Colors.errorContainer,
   },
   typeBtnIncome: {
-    backgroundColor: Colors.income,
+    backgroundColor: Colors.successContainer,
   },
   typeText: {
     ...Typography.labelLarge,
     color: Colors.text.muted,
   },
-  typeTextActive: {
-    color: "#FFFFFF",
-  },
-  // Amount
-  amountSection: {
+  // Amount hero
+  amountHero: {
     alignItems: "center",
-    marginBottom: Spacing.xxl,
-  },
-  amountLabel: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
-    marginBottom: Spacing.sm,
+    paddingVertical: Spacing.xl,
+    borderTopLeftRadius: Shape.xs,
+    borderTopRightRadius: Shape.xs,
+    borderBottomLeftRadius: Shape.xxl,
+    borderBottomRightRadius: Shape.xxl,
   },
   amountRow: {
     flexDirection: "row",
     alignItems: "center",
   },
   currencySymbol: {
-    ...Typography.displayMedium,
+    ...Typography.amountLarge,
     marginRight: Spacing.xs,
   },
   amountInput: {
-    ...Typography.displayMedium,
-    color: Colors.text.primary,
+    ...Typography.amountLarge,
     minWidth: 100,
   },
   // Fields
@@ -1227,12 +1093,10 @@ const styles = StyleSheet.create({
   inputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
     borderRadius: Shape.lg,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.outline,
     gap: Spacing.md,
   },
   textInput: {
@@ -1253,12 +1117,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
     borderRadius: Shape.lg,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.outline,
   },
   selectorContent: {
     flexDirection: "row",
@@ -1285,6 +1147,26 @@ const styles = StyleSheet.create({
   selectorText: {
     ...Typography.bodyMedium,
     color: Colors.text.primary,
+  },
+  // Category chip row (M3 filter chips)
+  categoryChipRow: {
+    gap: Spacing.sm,
+    paddingVertical: 2,
+  },
+  categoryChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm + 2,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.surface.containerHigh,
+    borderWidth: 1.5,
+    borderColor: "transparent",
+  },
+  categoryChipText: {
+    ...Typography.labelMedium,
+    color: Colors.text.secondary,
   },
   // Modal item styles
   modalItemIconWrap: {
@@ -1347,23 +1229,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
-    borderRadius: Shape.md,
-    borderWidth: 1,
-    borderColor: Colors.outline,
+    borderRadius: Shape.full,
   },
   splitSearchBtnActive: {
     backgroundColor: Colors.primary.main,
-    borderColor: Colors.primary.main,
   },
   splitSearchBtnText: {
     ...Typography.labelSmall,
     color: Colors.text.muted,
   },
   splitSearchBtnTextActive: {
-    color: "#FFFFFF",
+    color: Colors.primary.onMain,
   },
   // Selected People Row
   selectedPeopleRow: {
@@ -1393,13 +1272,11 @@ const styles = StyleSheet.create({
   peopleSearchContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
     borderRadius: Shape.lg,
     paddingHorizontal: Spacing.md,
     marginBottom: Spacing.md,
     gap: Spacing.sm,
-    borderWidth: 1,
-    borderColor: Colors.outline,
   },
   peopleSearchInput: {
     flex: 1,
@@ -1420,7 +1297,7 @@ const styles = StyleSheet.create({
   },
   selectedPeopleCount: {
     ...Typography.labelMedium,
-    color: Colors.primary.main,
+    color: Colors.primary.onContainer,
     fontWeight: "600",
   },
   clearAllText: {
@@ -1460,7 +1337,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderRadius: Shape.full,
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
     gap: Spacing.sm,
     maxWidth: 150,
   },
@@ -1476,12 +1353,12 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   friendNameSelected: {
-    color: "#FFFFFF",
+    color: Colors.primary.onMain,
   },
   // Split Summary
   splitSummary: {
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.lg,
+    backgroundColor: Colors.surface.containerHigh,
+    borderRadius: Shape.xl,
     padding: Spacing.lg,
     marginTop: Spacing.sm,
   },
@@ -1505,19 +1382,14 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary.main,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.full,
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xs,
-    shadowColor: Colors.primary.main,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
   },
   adjustBtnText: {
     ...Typography.labelMedium,
-    color: "#FFFFFF",
+    color: Colors.primary.onMain,
     fontWeight: "700",
   },
   splitTitle: {
@@ -1531,7 +1403,7 @@ const styles = StyleSheet.create({
   },
   splitDivider: {
     height: 1,
-    backgroundColor: Colors.outline,
+    backgroundColor: Colors.outlineVariant,
     marginVertical: Spacing.sm,
   },
   // Split Breakdown
@@ -1551,7 +1423,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingVertical: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.outline + "40",
+    borderBottomColor: Colors.outlineVariant,
   },
   splitPersonInfo: {
     flexDirection: "row",
@@ -1568,11 +1440,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   splitContactAvatar: {
-    backgroundColor: Colors.income + "30",
+    backgroundColor: Colors.successContainer,
   },
   splitPersonAvatarText: {
     ...Typography.labelMedium,
-    color: Colors.primary.main,
+    color: Colors.primary.onContainer,
     fontWeight: "600",
   },
   splitPersonName: {
@@ -1604,8 +1476,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.lg,
     backgroundColor: Colors.surface.background,
-    borderTopWidth: 1,
-    borderTopColor: Colors.outline,
   },
   // Modal
   modalOverlay: {
@@ -1624,6 +1494,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     ...Typography.titleLarge,
     color: Colors.text.primary,
+    fontWeight: "700",
     textAlign: "center",
     marginBottom: Spacing.lg,
   },
@@ -1658,74 +1529,6 @@ const styles = StyleSheet.create({
   },
   modalItemSub: {
     ...Typography.bodySmall,
-    color: Colors.text.muted,
-    marginTop: 2,
-  },
-  // Suggestions Styles
-  suggestionsContainer: {
-    position: "absolute",
-    top: "100%",
-    left: 0,
-    right: 0,
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.md,
-    marginTop: Spacing.xs,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
-    zIndex: 1000,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-  },
-  suggestionItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.outline,
-  },
-  suggestionLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-    gap: Spacing.md,
-  },
-  suggestionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  suggestionEmoji: {
-    fontSize: 18,
-  },
-  suggestionInfo: {
-    flex: 1,
-  },
-  suggestionTitle: {
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
-    fontWeight: "600",
-  },
-  suggestionMeta: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-    marginTop: 2,
-  },
-  suggestionRight: {
-    alignItems: "flex-end",
-  },
-  suggestionAmount: {
-    ...Typography.bodyMedium,
-    fontWeight: "700",
-  },
-  suggestionCount: {
-    ...Typography.labelSmall,
     color: Colors.text.muted,
     marginTop: 2,
   },

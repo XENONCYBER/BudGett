@@ -1,9 +1,9 @@
 import { GradientButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Colors, Spacing, Typography } from "@/constants/theme";
+import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
 import { useUserStore } from "@/store/user-store";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -27,8 +27,24 @@ export default function LoginScreen() {
     {}
   );
 
-  const { signIn, loading } = useAuthStore();
+  const { signIn, resetPassword, loading } = useAuthStore();
   const { fetchProfile } = useUserStore();
+
+  const handleForgotPassword = async () => {
+    if (!email || !/\S+@\S+\.\S+/.test(email)) {
+      setErrors({ email: "Enter your email above, then tap Forgot Password" });
+      return;
+    }
+    try {
+      await resetPassword(email);
+      Alert.alert(
+        "Reset Email Sent",
+        `A password reset link has been sent to ${email}. Check your inbox.`
+      );
+    } catch (error: any) {
+      Alert.alert("Reset Failed", error.message || "Please try again");
+    }
+  };
 
   const validateForm = () => {
     const newErrors: typeof errors = {};
@@ -82,7 +98,7 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <Animated.View
-            entering={FadeInDown.delay(100)}
+            entering={FadeInDown.delay(100).springify()}
             style={styles.formContainer}
           >
             {/* Back Button */}
@@ -143,6 +159,14 @@ export default function LoginScreen() {
               />
             </View>
 
+            {/* Forgot Password */}
+            <TouchableOpacity
+              onPress={handleForgotPassword}
+              style={styles.forgotBtn}
+            >
+              <Text style={styles.forgotText}>Forgot Password?</Text>
+            </TouchableOpacity>
+
             {/* Login Button */}
             <View style={styles.actions}>
               <GradientButton
@@ -155,7 +179,7 @@ export default function LoginScreen() {
 
             {/* Sign Up Link */}
             <View style={styles.footer}>
-              <Text style={styles.footerText}>Don't have an account? </Text>
+              <Text style={styles.footerText}>Don&apos;t have an account? </Text>
               <TouchableOpacity
                 onPress={() => router.replace("/(auth)/signup")}
               >
@@ -189,10 +213,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xl,
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.surface.container,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: Spacing.xl,
@@ -215,6 +239,15 @@ const styles = StyleSheet.create({
   },
   actions: {
     marginTop: Spacing.md,
+  },
+  forgotBtn: {
+    alignSelf: "flex-end",
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+  },
+  forgotText: {
+    ...Typography.labelLarge,
+    color: Colors.primary.main,
   },
   footer: {
     flexDirection: "row",

@@ -1,9 +1,11 @@
 import { TransactionCard } from "@/components/transaction/TransactionCard";
 import { Avatar } from "@/components/ui/Avatar";
+import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import {
   Categories,
   CategoryKey,
   Colors,
+  GroupPosition,
   Shape,
   Spacing,
   Typography,
@@ -16,15 +18,14 @@ import { useQuickTransactionStore } from "@/store/quick-transaction-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Alert,
   Dimensions,
   Modal,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -38,10 +39,9 @@ const { width } = Dimensions.get("window");
 
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
-  const [refreshing, setRefreshing] = useState(false);
   const [showQuickModal, setShowQuickModal] = useState(false);
 
-  const { transactions, settlements, addTransaction } = useTransactionStore();
+  const { transactions, addTransaction } = useTransactionStore();
   const { friends } = useFriendsStore();
   const { accounts } = useAccountStore();
   const { formatCurrency, getCurrencySymbol } = useSettingsStore();
@@ -51,12 +51,19 @@ export default function DashboardScreen() {
   const { getCategoryById } = useCategoryStore();
 
   // Total account balance
-  const totalAccountBalance = accounts.reduce((sum, a) => sum + a.balance, 0);
+  const totalAccountBalance = useMemo(
+    () => accounts.reduce((sum, a) => sum + a.balance, 0),
+    [accounts]
+  );
 
   // Sort transactions by date descending
-  const recentTransactions = [...transactions]
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-    .slice(0, 20);
+  const recentTransactions = useMemo(
+    () =>
+      [...transactions]
+        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+        .slice(0, 20),
+    [transactions]
+  );
 
   // Income/Expense for period (defaulting to current month for stats)
   const { periodIncome, periodExpense } = useMemo(() => {
@@ -82,12 +89,6 @@ export default function DashboardScreen() {
       { periodIncome: 0, periodExpense: 0 }
     );
   }, [transactions]);
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    setRefreshing(false);
-  }, []);
 
   // Handle quick transaction selection
   const handleQuickTransaction = async (
@@ -130,16 +131,9 @@ export default function DashboardScreen() {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={Colors.primary.main}
-          />
-        }
       >
         {/* Header - Avatar & Bell */}
-        <Animated.View entering={FadeInDown.delay(100)} style={styles.header}>
+        <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.header}>
           <TouchableOpacity
             onPress={() => router.push("/(tabs)/profile")}
             activeOpacity={0.8}
@@ -172,14 +166,9 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         </Animated.View>
 
-        {/* Total Balance Card (Subtle style as requested) */}
-        <Animated.View entering={FadeInDown.delay(200)}>
-          <LinearGradient
-            colors={["rgba(255, 0, 84, 0.15)", "rgba(255, 0, 84, 0.05)"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.balanceCard}
-          >
+        {/* Total Balance Card — M3E tonal color block */}
+        <Animated.View entering={FadeInDown.delay(200).springify()}>
+          <View style={styles.balanceCard}>
             <View style={styles.balanceHeader}>
               <Text style={styles.balanceLabel}>Total Balance</Text>
             </View>
@@ -187,45 +176,40 @@ export default function DashboardScreen() {
               {formatCurrency(totalAccountBalance)}
             </Text>
 
-            {/* Glassmorphic Stats Row */}
-            <View style={styles.glassStatsContainer}>
-              <View style={styles.statItem}>
-                <View
-                  style={[
-                    styles.statIcon,
-                    { backgroundColor: "rgba(74, 222, 128, 0.15)" },
-                  ]}
+            {/* Income / Expense — M3E connected pair, solid tonal colors,
+                icon + big bold amount only */}
+            <View style={styles.statsGroup}>
+              <View style={[styles.statSegment, styles.statSegmentLeft]}>
+                <MaterialCommunityIcons
+                  name="arrow-bottom-left"
+                  size={22}
+                  color={Colors.secondary.onMain}
+                />
+                <Text
+                  style={[styles.statValue, { color: Colors.secondary.onMain }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
                 >
-                  <Ionicons name="arrow-down" size={16} color="#4ADE80" />
-                </View>
-                <View>
-                  <Text style={styles.statLabel}>Income</Text>
-                  <Text style={[styles.statValue, { color: "#4ADE80" }]}>
-                    {formatCurrency(periodIncome)}
-                  </Text>
-                </View>
+                  {formatCurrency(periodIncome)}
+                </Text>
               </View>
 
-              <View style={styles.divider} />
-
-              <View style={styles.statItem}>
-                <View
-                  style={[
-                    styles.statIcon,
-                    { backgroundColor: "rgba(255, 0, 84, 0.15)" },
-                  ]}
+              <View style={[styles.statSegment, styles.statSegmentRight]}>
+                <MaterialCommunityIcons
+                  name="arrow-top-right"
+                  size={22}
+                  color={Colors.tertiary.onMain}
+                />
+                <Text
+                  style={[styles.statValue, { color: Colors.tertiary.onMain }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
                 >
-                  <Ionicons name="arrow-up" size={16} color="#FF0054" />
-                </View>
-                <View>
-                  <Text style={styles.statLabel}>Expense</Text>
-                  <Text style={[styles.statValue, { color: "#FF0054" }]}>
-                    {formatCurrency(periodExpense)}
-                  </Text>
-                </View>
+                  {formatCurrency(periodExpense)}
+                </Text>
               </View>
             </View>
-          </LinearGradient>
+          </View>
         </Animated.View>
 
         {/* Accounts Section */}
@@ -241,39 +225,41 @@ export default function DashboardScreen() {
           snapToInterval={width * 0.85 + Spacing.md}
         >
           {accounts.map((acc) => (
-            <LinearGradient
+            <TouchableOpacity
               key={acc.id}
-              colors={[acc.color + "80", acc.color + "20"]} // Tinted Glass
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
               style={styles.walletCard}
+              activeOpacity={0.85}
+              onPress={() => router.push("/settings/accounts")}
             >
               <View style={styles.walletHeader}>
-                <View style={styles.walletIconGlass}>
+                <View
+                  style={[
+                    styles.walletIcon,
+                    { backgroundColor: acc.color },
+                  ]}
+                >
                   <MaterialCommunityIcons
                     name={getValidAccountIcon(acc.icon) as any}
                     size={24}
-                    color="#FFF"
+                    color={Colors.surface.background}
                   />
                 </View>
-                <Text style={styles.walletType}>{acc.type.toUpperCase()}</Text>
+                <View style={styles.walletTypeChip}>
+                  <Text style={styles.walletType}>{acc.type.toUpperCase()}</Text>
+                </View>
               </View>
 
               <View style={styles.walletBody}>
                 <Text style={styles.walletName}>{acc.name}</Text>
-                <Text style={styles.walletBalance}>
+                <Text
+                  style={[styles.walletBalance, { color: acc.color }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
                   {formatCurrency(acc.balance)}
                 </Text>
               </View>
-
-              <View style={styles.walletDecor}>
-                <Ionicons
-                  name="wallet-outline"
-                  size={100}
-                  color="rgba(255,255,255,0.1)"
-                />
-              </View>
-            </LinearGradient>
+            </TouchableOpacity>
           ))}
           <TouchableOpacity
             style={styles.addWalletCard}
@@ -284,77 +270,69 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         </ScrollView>
 
-        {/* Quick Actions - Cashew Style */}
+        {/* Quick Actions — M3E connected button group */}
         <Animated.View
-          entering={FadeInDown.delay(350)}
+          entering={FadeInDown.delay(350).springify()}
           style={styles.quickActionsContainer}
         >
           <TouchableOpacity
-            style={styles.quickAction}
-            onPress={() => router.push("/transaction/create")}
-          >
-            <View
-              style={[
-                styles.quickActionIcon,
-                { backgroundColor: Colors.primary.main + "20" },
-              ]}
-            >
-              <Ionicons name="add" size={20} color={Colors.primary.main} />
-            </View>
-            <Text style={styles.quickActionText}>New</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.quickAction}
+            style={[styles.segment, styles.segmentLeft]}
+            activeOpacity={0.7}
             onPress={() => setShowQuickModal(true)}
           >
-            <View
+            <MaterialCommunityIcons
+              name="lightning-bolt"
+              size={24}
+              color={Colors.secondary.onContainer}
+            />
+            <Text
               style={[
-                styles.quickActionIcon,
-                { backgroundColor: Colors.secondary.main + "20" },
+                styles.segmentLabel,
+                { color: Colors.secondary.onContainer },
               ]}
             >
-              <Ionicons name="flash" size={20} color={Colors.secondary.main} />
-            </View>
-            <Text style={styles.quickActionText}>Quick</Text>
+              Quick
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.quickAction}
+            style={[styles.segment, styles.segmentMiddle]}
+            activeOpacity={0.7}
             onPress={() => router.push("/settle")}
           >
-            <View
+            <MaterialCommunityIcons
+              name="swap-horizontal"
+              size={24}
+              color={Colors.tertiary.onContainer}
+            />
+            <Text
               style={[
-                styles.quickActionIcon,
-                { backgroundColor: Colors.income + "20" },
+                styles.segmentLabel,
+                { color: Colors.tertiary.onContainer },
               ]}
             >
-              <Ionicons
-                name="swap-horizontal"
-                size={20}
-                color={Colors.income}
-              />
-            </View>
-            <Text style={styles.quickActionText}>Settle</Text>
+              Settle
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.quickAction}
+            style={[styles.segment, styles.segmentRight]}
+            activeOpacity={0.7}
             onPress={() => router.push("/(tabs)/stats")}
           >
-            <View
+            <MaterialCommunityIcons
+              name="chart-donut"
+              size={24}
+              color={Colors.primary.onContainer}
+            />
+            <Text
               style={[
-                styles.quickActionIcon,
-                { backgroundColor: Colors.expense + "20" },
+                styles.segmentLabel,
+                { color: Colors.primary.onContainer },
               ]}
             >
-              <Ionicons
-                name="pie-chart"
-                size={20}
-                color={Colors.primary.main}
-              />
-            </View>
-            <Text style={styles.quickActionText}>Stats</Text>
+              Stats
+            </Text>
           </TouchableOpacity>
         </Animated.View>
 
@@ -368,35 +346,55 @@ export default function DashboardScreen() {
             <Text style={styles.actionChipText}>See All</Text>
             <Ionicons
               name="chevron-forward"
-              size={12}
+              size={14}
               color={Colors.primary.main}
             />
           </TouchableOpacity>
         </View>
 
         <View style={styles.transactionsList}>
-          {recentTransactions.map((t) => (
-            <TouchableOpacity
-              key={t.id}
-              onPress={() =>
-                router.push({
-                  pathname: "/transaction/[id]",
-                  params: { id: t.id },
-                })
-              }
-            >
-              <TransactionCard
-                title={t.title}
-                amount={t.amount}
-                category={t.category}
-                date={t.date}
-                isExpense={t.type === "expense" || t.amount < 0}
-                note={t.note}
-                participants={t.participants || []}
-                formatCurrency={formatCurrency}
-              />
-            </TouchableOpacity>
-          ))}
+          {recentTransactions.map((t, i) => {
+            // M3E connected grouping — cards on the same date share tight seams
+            const dayKey = new Date(t.date).toDateString();
+            const prevSame =
+              i > 0 &&
+              new Date(recentTransactions[i - 1].date).toDateString() === dayKey;
+            const nextSame =
+              i < recentTransactions.length - 1 &&
+              new Date(recentTransactions[i + 1].date).toDateString() === dayKey;
+            const pos: GroupPosition =
+              prevSame && nextSame
+                ? "middle"
+                : prevSame
+                ? "last"
+                : nextSame
+                ? "first"
+                : "single";
+            return (
+              <View key={t.id} style={!nextSame && { marginBottom: Spacing.sm }}>
+                <TouchableOpacity
+                  onPress={() =>
+                    router.push({
+                      pathname: "/transaction/[id]",
+                      params: { id: t.id },
+                    })
+                  }
+                >
+                  <TransactionCard
+                    title={t.title}
+                    amount={t.amount}
+                    category={t.category}
+                    date={t.date}
+                    isExpense={t.type === "expense" || t.amount < 0}
+                    note={t.note}
+                    participants={t.participants || []}
+                    formatCurrency={formatCurrency}
+                    groupPosition={pos}
+                  />
+                </TouchableOpacity>
+              </View>
+            );
+          })}
           {recentTransactions.length === 0 && (
             <Text style={styles.emptyText}>No recent activity</Text>
           )}
@@ -462,18 +460,13 @@ export default function DashboardScreen() {
                       style={styles.quickItem}
                       onPress={() => handleQuickTransaction(qt)}
                     >
-                      <View
-                        style={[
-                          styles.quickItemIcon,
-                          { backgroundColor: catColor + "20" },
-                        ]}
-                      >
-                        <Ionicons
-                          name={catIcon as any}
-                          size={22}
-                          color={catColor}
-                        />
-                      </View>
+                      <CategoryIcon
+                        name={catIcon}
+                        color={catColor}
+                        size={22}
+                        contained
+                        style={{ marginRight: Spacing.md }}
+                      />
                       <View style={styles.quickItemInfo}>
                         <Text style={styles.quickItemTitle}>{qt.title}</Text>
                         <Text style={styles.quickItemMeta}>{catLabel}</Text>
@@ -559,12 +552,10 @@ const styles = StyleSheet.create({
   iconBtn: {
     width: 44,
     height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: Colors.outline,
   },
   badge: {
     position: "absolute",
@@ -582,8 +573,7 @@ const styles = StyleSheet.create({
     padding: Spacing.xl,
     borderRadius: Shape.xxl,
     marginBottom: Spacing.xl,
-    borderWidth: 1,
-    borderColor: "rgba(255, 0, 84, 0.2)", // Subtle border
+    backgroundColor: Colors.primary.container,
   },
   balanceHeader: {
     flexDirection: "row",
@@ -593,15 +583,14 @@ const styles = StyleSheet.create({
   },
   balanceLabel: {
     ...Typography.labelMedium,
-    color: Colors.text.secondary,
+    color: Colors.primary.onContainer,
+    opacity: 0.8,
   },
   currencyBadge: {
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: Colors.surface.containerHigh,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderRadius: Shape.full,
   },
   currencyText: {
     ...Typography.labelSmall,
@@ -609,47 +598,39 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   balanceAmount: {
-    ...Typography.displaySmall,
-    color: Colors.text.primary,
+    ...Typography.amountLarge,
+    color: Colors.primary.onContainer,
     marginBottom: Spacing.xl,
-    letterSpacing: -0.5,
   },
-  glassStatsContainer: {
+  statsGroup: {
     flexDirection: "row",
-    backgroundColor: "rgba(255,255,255,0.03)", // Very subtle glass
-    borderRadius: Shape.xl,
-    padding: Spacing.md,
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.05)",
+    gap: 3,
   },
-  divider: {
-    width: 1,
-    height: "60%",
-    backgroundColor: "rgba(255,255,255,0.1)",
-    marginHorizontal: Spacing.lg,
-  },
-  statItem: {
+  statSegment: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.md,
-  },
-  statIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
     justifyContent: "center",
+    gap: Spacing.sm,
+    paddingVertical: Spacing.lg,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Shape.xs,
   },
-  statLabel: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
+  // Connected pair — outward-facing corners rounded big
+  statSegmentLeft: {
+    backgroundColor: Colors.income,
+    borderTopLeftRadius: Shape.lg,
+    borderBottomLeftRadius: Shape.lg,
+  },
+  statSegmentRight: {
+    backgroundColor: Colors.expense,
+    borderTopRightRadius: Shape.lg,
+    borderBottomRightRadius: Shape.lg,
   },
   statValue: {
-    ...Typography.titleSmall,
-    color: Colors.text.primary,
-    fontWeight: "700",
+    ...Typography.titleLarge,
+    fontWeight: "800",
+    letterSpacing: -0.25,
   },
   sectionHeader: {
     flexDirection: "row",
@@ -659,24 +640,20 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   sectionTitle: {
-    ...Typography.titleMedium,
+    ...Typography.titleLarge,
     color: Colors.text.primary,
+    fontWeight: "700",
   },
   actionChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    backgroundColor: Colors.surface.container,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.outline,
+    gap: 2,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
   },
   actionChipText: {
-    ...Typography.labelSmall,
-    color: Colors.text.secondary,
-    fontWeight: "500",
+    ...Typography.labelLarge,
+    color: Colors.primary.main,
   },
   filterRow: {
     flexDirection: "row",
@@ -701,7 +678,7 @@ const styles = StyleSheet.create({
     color: Colors.text.secondary,
   },
   filterTextActive: {
-    color: "#FFF",
+    color: Colors.primary.onMain,
   },
   chartCard: {
     marginHorizontal: Spacing.lg,
@@ -720,52 +697,41 @@ const styles = StyleSheet.create({
     borderRadius: Shape.xl,
     padding: Spacing.xl,
     justifyContent: "space-between",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
     overflow: "hidden",
+    backgroundColor: Colors.surface.container,
   },
   walletHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
   },
-  walletIconGlass: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(255,255,255,0.2)",
+  walletIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",
-    backdropFilter: "blur(10px)", // Works on web, ignored on RN but useful intent
+  },
+  walletTypeChip: {
+    backgroundColor: Colors.surface.containerHighest,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Shape.full,
   },
   walletType: {
     ...Typography.labelSmall,
-    color: "rgba(255,255,255,0.8)",
-    backgroundColor: "rgba(0,0,0,0.2)",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    overflow: "hidden",
+    color: Colors.text.secondary,
+    fontWeight: "700",
   },
   walletBody: {
-    gap: 4,
+    gap: 2,
   },
   walletName: {
-    ...Typography.bodyMedium,
-    color: "rgba(255,255,255,0.9)",
-    fontSize: 16,
+    ...Typography.labelMedium,
+    color: Colors.text.secondary,
   },
   walletBalance: {
-    ...Typography.headlineMedium,
-    color: "#FFFFFF",
-    fontWeight: "700",
-    letterSpacing: -0.5,
-  },
-  walletDecor: {
-    position: "absolute",
-    bottom: -20,
-    right: -20,
-    transform: [{ rotate: "-15deg" }],
+    ...Typography.amountMedium,
   },
   addWalletCard: {
     width: 100,
@@ -826,27 +792,34 @@ const styles = StyleSheet.create({
   },
   quickActionsContainer: {
     flexDirection: "row",
-    justifyContent: "space-around",
+    gap: 3,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.xl,
   },
-  quickAction: {
-    alignItems: "center",
-    gap: Spacing.xs,
-  },
-  quickActionIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+  segment: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
+    gap: Spacing.xs,
+    paddingVertical: Spacing.lg,
+    borderRadius: Shape.xs,
   },
-  quickActionText: {
-    ...Typography.labelSmall,
-    color: Colors.text.secondary,
+  segmentLeft: {
+    backgroundColor: Colors.secondary.container,
+    borderTopLeftRadius: Shape.lg,
+    borderBottomLeftRadius: Shape.lg,
+  },
+  segmentMiddle: {
+    backgroundColor: Colors.tertiary.container,
+  },
+  segmentRight: {
+    backgroundColor: Colors.primary.container,
+    borderTopRightRadius: Shape.lg,
+    borderBottomRightRadius: Shape.lg,
+  },
+  segmentLabel: {
+    ...Typography.labelMedium,
+    fontWeight: "600",
   },
   modalOverlay: {
     flex: 1,
@@ -900,14 +873,6 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     marginBottom: Spacing.sm,
   },
-  quickItemIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: Shape.lg,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: Spacing.md,
-  },
   quickItemInfo: {
     flex: 1,
   },
@@ -933,12 +898,12 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     marginHorizontal: Spacing.xl,
     marginTop: Spacing.sm,
-    backgroundColor: Colors.primary.main + "15",
+    backgroundColor: Colors.primary.container,
     borderRadius: Shape.lg,
   },
   manageQuickText: {
     ...Typography.labelMedium,
-    color: Colors.primary.main,
+    color: Colors.primary.onContainer,
     fontWeight: "600",
   },
 });

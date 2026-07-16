@@ -113,23 +113,24 @@ export const CATEGORY_ICONS = [
 
 export type CategoryIconName = (typeof CATEGORY_ICONS)[number];
 
-// Available colors for categories
+// Available colors for categories — pastel tone-80 set, harmonious with the
+// M3 Expressive dark theme (see Colors.categoryColors in constants/theme.ts)
 export const CATEGORY_COLORS = [
-  "#FF0054", // Primary Pink
-  "#FF9500", // Orange
-  "#FBBF24", // Yellow
-  "#4ADE80", // Green
-  "#00D9FF", // Cyan
-  "#3B82F6", // Blue
-  "#8B5CF6", // Purple
-  "#EC4899", // Pink
-  "#EF4444", // Red
-  "#14B8A6", // Teal
-  "#F97316", // Deep Orange
-  "#A855F7", // Violet
-  "#6B7280", // Gray
-  "#84CC16", // Lime
-  "#06B6D4", // Light Cyan
+  "#D0BCFF", // Lavender
+  "#FFB68F", // Peach
+  "#E7C449", // Gold
+  "#A6D48E", // Green
+  "#8FCDE6", // Sky
+  "#A9C7FF", // Blue
+  "#DFB8E8", // Lilac
+  "#F5B7CE", // Pink
+  "#FFB4AB", // Coral
+  "#8CD5C3", // Mint
+  "#CBDD87", // Lime
+  "#EADDFF", // Pale Lavender
+  "#938F99", // Gray
+  "#E2F3A2", // Pale Lime
+  "#FFDBC8", // Pale Peach
 ];
 
 export interface CustomCategory {

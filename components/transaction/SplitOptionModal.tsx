@@ -3,7 +3,8 @@ import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { useUserStore } from "@/store/user-store";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import React, { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -200,7 +201,7 @@ export function SplitOptionModal({
               </Text>
             </View>
 
-            {/* Split Mode Toggle */}
+            {/* Split Mode Toggle — M3 segmented button */}
             <View style={styles.modeToggle}>
               <TouchableOpacity
                 style={[
@@ -209,10 +210,14 @@ export function SplitOptionModal({
                 ]}
                 onPress={() => handleModeChange("equal")}
               >
-                <Ionicons
-                  name="people"
-                  size={18}
-                  color={mode === "equal" ? "#FFF" : Colors.text.muted}
+                <MaterialCommunityIcons
+                  name={mode === "equal" ? "check" : "account-group"}
+                  size={16}
+                  color={
+                    mode === "equal"
+                      ? Colors.secondary.onContainer
+                      : Colors.text.muted
+                  }
                 />
                 <Text
                   style={[
@@ -230,10 +235,14 @@ export function SplitOptionModal({
                 ]}
                 onPress={() => handleModeChange("exact")}
               >
-                <Ionicons
-                  name="create"
-                  size={18}
-                  color={mode === "exact" ? "#FFF" : Colors.text.muted}
+                <MaterialCommunityIcons
+                  name={mode === "exact" ? "check" : "pencil"}
+                  size={16}
+                  color={
+                    mode === "exact"
+                      ? Colors.secondary.onContainer
+                      : Colors.text.muted
+                  }
                 />
                 <Text
                   style={[
@@ -377,8 +386,8 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.lg,
+    backgroundColor: Colors.surface.containerHigh,
+    borderRadius: Shape.full,
   },
   title: {
     ...Typography.titleLarge,
@@ -388,8 +397,8 @@ const styles = StyleSheet.create({
   doneBtn: {
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
-    borderRadius: Shape.lg,
-    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.surface.containerHigh,
   },
   doneBtnActive: {
     backgroundColor: Colors.primary.main,
@@ -400,30 +409,30 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   doneTextActive: {
-    color: "#FFFFFF",
+    color: Colors.primary.onMain,
   },
   totalDisplay: {
     alignItems: "center",
     paddingVertical: Spacing.lg,
     marginBottom: Spacing.md,
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.xl,
+    backgroundColor: Colors.secondary.container,
+    borderRadius: Shape.xxl,
   },
   totalLabel: {
     ...Typography.labelMedium,
-    color: Colors.text.muted,
+    color: Colors.secondary.onContainer,
+    opacity: 0.8,
     marginBottom: Spacing.xs,
   },
   totalValue: {
-    ...Typography.displaySmall,
-    color: Colors.text.primary,
-    fontWeight: "700",
+    ...Typography.amountMedium,
+    color: Colors.secondary.onContainer,
   },
   // Mode Toggle
   modeToggle: {
     flexDirection: "row",
     backgroundColor: Colors.surface.container,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.full,
     padding: Spacing.xs,
     marginBottom: Spacing.lg,
     gap: Spacing.xs,
@@ -434,19 +443,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: Spacing.md,
-    borderRadius: Shape.md,
+    borderRadius: Shape.full,
     gap: Spacing.sm,
   },
   modeBtnActive: {
-    backgroundColor: Colors.primary.main,
+    backgroundColor: Colors.secondary.container,
   },
   modeBtnText: {
     ...Typography.labelMedium,
     color: Colors.text.muted,
   },
   modeBtnTextActive: {
-    color: "#FFFFFF",
-    fontWeight: "600",
+    color: Colors.secondary.onContainer,
+    fontWeight: "700",
   },
   // Your Share Box
   yourShareBox: {
@@ -454,12 +463,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     backgroundColor: Colors.primary.container,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.xl,
     padding: Spacing.lg,
     marginBottom: Spacing.lg,
   },
   yourShareBoxError: {
-    backgroundColor: Colors.error + "15",
+    backgroundColor: Colors.errorContainer,
   },
   yourShareLeft: {
     flexDirection: "row",
@@ -476,25 +485,26 @@ const styles = StyleSheet.create({
   },
   yourAvatarText: {
     ...Typography.titleMedium,
-    color: "#FFFFFF",
+    color: Colors.primary.onMain,
     fontWeight: "600",
   },
   yourShareLabel: {
     ...Typography.bodyLarge,
-    color: Colors.text.primary,
+    color: Colors.primary.onContainer,
     fontWeight: "600",
   },
   yourShareSubtext: {
     ...Typography.labelSmall,
-    color: Colors.text.muted,
+    color: Colors.primary.onContainer,
+    opacity: 0.7,
   },
   yourShareAmount: {
     ...Typography.titleLarge,
-    color: Colors.primary.main,
+    color: Colors.primary.onContainer,
     fontWeight: "700",
   },
   yourShareAmountError: {
-    color: Colors.error,
+    color: Colors.primary.onContainer,
   },
   // Section Label
   sectionLabel: {
@@ -517,7 +527,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingVertical: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.outline,
+    borderBottomColor: Colors.outlineVariant,
   },
   userInfo: {
     flexDirection: "row",
@@ -547,10 +557,10 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   contactBadge: {
-    backgroundColor: Colors.income + "20",
+    backgroundColor: Colors.successContainer,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 2,
-    borderRadius: Shape.sm,
+    borderRadius: Shape.full,
     alignSelf: "flex-start",
     marginTop: 2,
   },
@@ -583,7 +593,7 @@ const styles = StyleSheet.create({
   inputWrap: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: Colors.surface.background,
+    backgroundColor: Colors.surface.containerHigh,
     borderRadius: Shape.md,
     paddingHorizontal: Spacing.md,
     minWidth: 120,

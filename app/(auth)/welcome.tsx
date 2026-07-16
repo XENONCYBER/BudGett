@@ -1,5 +1,4 @@
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React from "react";
 import {
@@ -35,7 +34,7 @@ export default function WelcomeScreen() {
 
         {/* Text Content */}
         <Animated.View
-          entering={FadeInDown.duration(600).delay(400)}
+          entering={FadeInDown.duration(600).delay(400).springify()}
           style={styles.textSection}
         >
           <Text style={styles.title}>Budgett</Text>
@@ -69,7 +68,7 @@ export default function WelcomeScreen() {
 
       {/* Bottom Buttons */}
       <Animated.View
-        entering={FadeInDown.duration(600).delay(600)}
+        entering={FadeInDown.duration(600).delay(600).springify()}
         style={[styles.bottomSection, { paddingBottom: insets.bottom + 48 }]}
       >
         <View style={styles.buttonRow}>
@@ -86,14 +85,7 @@ export default function WelcomeScreen() {
             onPress={() => router.push("/(auth)/login")}
             activeOpacity={0.8}
           >
-            <LinearGradient
-              colors={[Colors.primary.main, Colors.primary.dark]}
-              style={styles.signInGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-            >
-              <Text style={styles.signInBtnText}>Sign In</Text>
-            </LinearGradient>
+            <Text style={styles.signInBtnText}>Sign In</Text>
           </TouchableOpacity>
         </View>
       </Animated.View>
@@ -122,14 +114,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   title: {
-    ...Typography.displayLarge,
+    ...Typography.displayMedium,
     color: Colors.text.primary,
-    fontWeight: "700",
     marginBottom: Spacing.xl,
   },
   featureList: {
     alignSelf: "stretch",
-    paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.primary.container,
+    borderRadius: Shape.xxl,
+    padding: Spacing.xl,
     gap: Spacing.md,
   },
   featureItem: {
@@ -139,11 +132,11 @@ const styles = StyleSheet.create({
   },
   bullet: {
     ...Typography.titleLarge,
-    color: Colors.primary.main,
+    color: Colors.primary.onContainer,
   },
   featureText: {
     ...Typography.bodyLarge,
-    color: Colors.text.secondary,
+    color: Colors.primary.onContainer,
   },
   bottomSection: {
     paddingHorizontal: Spacing.xl,
@@ -156,11 +149,9 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 56,
     borderRadius: Shape.full,
-    backgroundColor: Colors.surface.containerHigh,
+    backgroundColor: Colors.surface.containerHighest,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: Colors.outline,
   },
   registerBtnText: {
     ...Typography.labelLarge,
@@ -171,16 +162,13 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 56,
     borderRadius: Shape.full,
-    overflow: "hidden",
-  },
-  signInGradient: {
-    flex: 1,
+    backgroundColor: Colors.primary.main,
     alignItems: "center",
     justifyContent: "center",
   },
   signInBtnText: {
     ...Typography.labelLarge,
-    color: "#FFFFFF",
+    color: Colors.primary.onMain,
     fontWeight: "600",
   },
 });

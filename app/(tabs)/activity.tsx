@@ -1,18 +1,22 @@
 import { MonthPicker } from "@/components/activity/MonthPicker";
 import { TransactionCard } from "@/components/transaction/TransactionCard";
+import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { Card } from "@/components/ui/GlassCard";
 import {
   Categories,
   CategoryKey,
   Colors,
+  GroupPosition,
   Shape,
   Spacing,
   Typography,
+  groupPositionFor,
+  groupedCorners,
 } from "@/constants/theme";
-import { useCategoryStore } from "@/store/category-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { File, Paths } from "expo-file-system";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
@@ -23,7 +27,6 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -67,18 +70,10 @@ export default function ActivityScreen() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [searchQuery, setSearchQuery] = useState("");
   const [showFilterModal, setShowFilterModal] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(new Date());
 
   const { transactions, settlements } = useTransactionStore();
   const { formatCurrency } = useSettingsStore();
-  const { customCategories } = useCategoryStore();
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    setRefreshing(false);
-  };
 
   // Calculate date range based on time period
   const getDateRange = (period: TimePeriod): DateRange => {
@@ -217,7 +212,7 @@ export default function ActivityScreen() {
   const groupedActivity = useMemo(() => {
     const groups: Record<
       string,
-      { items: typeof monthFilteredActivity; dateObj: Date }
+      { items: typeof monthFilteredActivity; dateObj: Date; expenseTotal: number }
     > = {};
 
     monthFilteredActivity.forEach((item) => {
@@ -247,9 +242,12 @@ export default function ActivityScreen() {
       }
 
       if (!groups[displayLabel]) {
-        groups[displayLabel] = { items: [], dateObj: date };
+        groups[displayLabel] = { items: [], dateObj: date, expenseTotal: 0 };
       }
       groups[displayLabel].items.push(item);
+      if (item.activityType === "transaction" && item.isExpense) {
+        groups[displayLabel].expenseTotal += Math.abs(item.amount);
+      }
     });
 
     return groups;
@@ -276,6 +274,12 @@ export default function ActivityScreen() {
     if (filters.minAmount !== null || filters.maxAmount !== null) count++;
     return count;
   }, [filters]);
+
+  // Dates for the month picker markers
+  const transactionDates = useMemo(
+    () => filteredActivity.map((item) => new Date(item.date)),
+    [filteredActivity]
+  );
 
   const clearFilters = () => {
     setFilters(DEFAULT_FILTERS);
@@ -345,7 +349,7 @@ export default function ActivityScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
-      <Animated.View entering={FadeInDown.delay(100)} style={styles.header}>
+      <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.header}>
         <Text style={styles.title}>Transactions</Text>
         <TouchableOpacity style={styles.exportBtn} onPress={exportToCSV}>
           <Ionicons
@@ -358,11 +362,11 @@ export default function ActivityScreen() {
 
       {/* Search Bar */}
       <Animated.View
-        entering={FadeInDown.delay(150)}
+        entering={FadeInDown.delay(150).springify()}
         style={styles.searchContainer}
       >
         <View style={styles.searchBar}>
-          <Ionicons name="search" size={20} color={Colors.text.muted} />
+          <MaterialCommunityIcons name="magnify" size={20} color={Colors.text.muted} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search transactions..."
@@ -387,10 +391,10 @@ export default function ActivityScreen() {
           ]}
           onPress={() => setShowFilterModal(true)}
         >
-          <Ionicons
-            name="options-outline"
+          <MaterialCommunityIcons
+            name="tune-variant"
             size={20}
-            color={activeFiltersCount > 0 ? "#FFF" : Colors.text.primary}
+            color={activeFiltersCount > 0 ? Colors.primary.onMain : Colors.text.primary}
           />
           {activeFiltersCount > 0 && (
             <View style={styles.filterBadge}>
@@ -400,8 +404,8 @@ export default function ActivityScreen() {
         </TouchableOpacity>
       </Animated.View>
 
-      {/* Quick Filters */}
-      <Animated.View entering={FadeInDown.delay(200)}>
+      {/* Quick Filters — M3 filter chips */}
+      <Animated.View entering={FadeInDown.delay(200).springify()}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -417,6 +421,13 @@ export default function ActivityScreen() {
                   filters.type === type && styles.quickFilterBtnActive,
                 ]}
               >
+                {filters.type === type && (
+                  <MaterialCommunityIcons
+                    name="check"
+                    size={16}
+                    color={Colors.secondary.onContainer}
+                  />
+                )}
                 <Text
                   style={[
                     styles.quickFilterText,
@@ -446,6 +457,13 @@ export default function ActivityScreen() {
                   filters.timePeriod === period && styles.quickFilterBtnActive,
                 ]}
               >
+                {filters.timePeriod === period && (
+                  <MaterialCommunityIcons
+                    name="check"
+                    size={16}
+                    color={Colors.secondary.onContainer}
+                  />
+                )}
                 <Text
                   style={[
                     styles.quickFilterText,
@@ -463,20 +481,20 @@ export default function ActivityScreen() {
 
       {/* Stats Summary */}
       {activeFiltersCount > 0 && (
-        <Animated.View entering={FadeInUp} style={styles.statsBar}>
+        <Animated.View entering={FadeInUp.springify()} style={styles.statsBar}>
           <View style={styles.statItem}>
             <Text style={styles.statLabel}>{stats.count} items</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statItem}>
-            <Ionicons name="arrow-down" size={14} color={Colors.income} />
+            <MaterialCommunityIcons name="arrow-bottom-left" size={14} color={Colors.income} />
             <Text style={[styles.statValue, { color: Colors.income }]}>
               {formatCurrency(stats.totalIncome)}
             </Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statItem}>
-            <Ionicons name="arrow-up" size={14} color={Colors.expense} />
+            <MaterialCommunityIcons name="arrow-top-right" size={14} color={Colors.expense} />
             <Text style={[styles.statValue, { color: Colors.expense }]}>
               {formatCurrency(stats.totalExpense)}
             </Text>
@@ -493,22 +511,15 @@ export default function ActivityScreen() {
         onMonthChange={setSelectedMonth}
         monthlyStats={monthlyStats}
         formatCurrency={formatCurrency}
-        transactionDates={filteredActivity.map((item) => new Date(item.date))}
+        transactionDates={transactionDates}
       />
 
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={Colors.primary.main}
-          />
-        }
       >
         {Object.keys(groupedActivity).length === 0 ? (
-          <Card variant="outlined" style={styles.emptyCard}>
+          <Card variant="filled" style={styles.emptyCard}>
             <Ionicons
               name="receipt-outline"
               size={48}
@@ -533,23 +544,18 @@ export default function ActivityScreen() {
           Object.entries(groupedActivity).map(([date, group], groupIndex) => (
             <Animated.View
               key={date}
-              entering={FadeInDown.delay(100 + groupIndex * 30)}
+              entering={FadeInDown.delay(100 + Math.min(groupIndex, 5) * 30).springify()}
               style={styles.dateGroup}
             >
               <View style={styles.dateHeader}>
                 <Text style={styles.dateLabel}>{date}</Text>
                 <Text style={styles.dateSummary}>
-                  {formatCurrency(
-                    group.items
-                      .filter(
-                        (i) => i.activityType === "transaction" && i.isExpense
-                      )
-                      .reduce((sum, i) => sum + Math.abs(i.amount), 0)
-                  )}
+                  {formatCurrency(group.expenseTotal)}
                 </Text>
               </View>
-              {group.items.map((item) =>
-                item.activityType === "transaction" ? (
+              {group.items.map((item, itemIndex) => {
+                const pos = groupPositionFor(itemIndex, group.items.length);
+                return item.activityType === "transaction" ? (
                   <TouchableOpacity
                     key={item.id}
                     onPress={() =>
@@ -568,6 +574,7 @@ export default function ActivityScreen() {
                       note={item.note}
                       participants={item.participants || []}
                       formatCurrency={formatCurrency}
+                      groupPosition={pos}
                     />
                   </TouchableOpacity>
                 ) : (
@@ -575,9 +582,10 @@ export default function ActivityScreen() {
                     key={item.id}
                     item={item as any}
                     formatCurrency={formatCurrency}
+                    groupPosition={pos}
                   />
-                )
-              )}
+                );
+              })}
             </Animated.View>
           ))
         )}
@@ -699,14 +707,14 @@ function FilterModal({
                     style={[
                       styles.categoryChip,
                       localFilters.categories.includes(key as CategoryKey) && {
-                        backgroundColor: cat.color + "30",
+                        backgroundColor: Colors.surface.containerHighest,
                         borderColor: cat.color,
                       },
                     ]}
                     onPress={() => toggleCategory(key as CategoryKey)}
                   >
-                    <Ionicons
-                      name={cat.ionIcon as any}
+                    <CategoryIcon
+                      name={cat.ionIcon}
                       size={16}
                       color={
                         localFilters.categories.includes(key as CategoryKey)
@@ -791,17 +799,19 @@ function FilterModal({
 function SettlementCard({
   item,
   formatCurrency,
+  groupPosition = "single",
 }: {
   item: any;
   formatCurrency: (n: number) => string;
+  groupPosition?: GroupPosition;
 }) {
   return (
-    <Card variant="filled" style={styles.card}>
+    <View style={[styles.card, groupedCorners(groupPosition)]}>
       <View style={styles.cardRow}>
         <View
           style={[
             styles.iconContainer,
-            { backgroundColor: Colors.income + "20" },
+            { backgroundColor: Colors.successContainer },
           ]}
         >
           <Ionicons name="swap-horizontal" size={20} color={Colors.income} />
@@ -814,7 +824,7 @@ function SettlementCard({
           {formatCurrency(item.amount)}
         </Text>
       </View>
-    </Card>
+    </View>
   );
 }
 
@@ -835,10 +845,10 @@ const styles = StyleSheet.create({
     color: Colors.text.primary,
   },
   exportBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.surface.container,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -852,13 +862,11 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.lg,
+    backgroundColor: Colors.surface.containerHigh,
+    borderRadius: Shape.full,
     paddingHorizontal: Spacing.md,
     height: 44,
     gap: Spacing.sm,
-    borderWidth: 1,
-    borderColor: Colors.outline,
   },
   searchInput: {
     flex: 1,
@@ -868,16 +876,13 @@ const styles = StyleSheet.create({
   filterBtn: {
     width: 44,
     height: 44,
-    borderRadius: Shape.lg,
-    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: Colors.outline,
   },
   filterBtnActive: {
     backgroundColor: Colors.primary.main,
-    borderColor: Colors.primary.main,
   },
   filterBadge: {
     position: "absolute",
@@ -892,7 +897,7 @@ const styles = StyleSheet.create({
   },
   filterBadgeText: {
     ...Typography.labelSmall,
-    color: "#FFF",
+    color: Colors.primary.onMain,
     fontSize: 10,
   },
   quickFilters: {
@@ -901,23 +906,27 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   quickFilterBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    height: 32,
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: Shape.full,
-    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.sm,
     borderWidth: 1,
     borderColor: Colors.outline,
+    backgroundColor: "transparent",
   },
   quickFilterBtnActive: {
-    backgroundColor: Colors.primary.main,
-    borderColor: Colors.primary.main,
+    backgroundColor: Colors.secondary.container,
+    borderColor: Colors.secondary.container,
   },
   quickFilterText: {
     ...Typography.labelMedium,
     color: Colors.text.secondary,
   },
   quickFilterTextActive: {
-    color: "#FFFFFF",
+    color: Colors.secondary.onContainer,
+    fontWeight: "700",
   },
   filterDivider: {
     width: 1,
@@ -932,8 +941,8 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
+    borderRadius: Shape.lg,
   },
   statItem: {
     flexDirection: "row",
@@ -976,7 +985,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
   },
   dateLabel: {
-    ...Typography.titleMedium,
+    ...Typography.titleLarge,
     color: Colors.text.primary,
     fontWeight: "700",
   },
@@ -986,7 +995,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   card: {
-    marginBottom: Spacing.sm,
+    marginBottom: 3,
+    padding: Spacing.md,
+    backgroundColor: Colors.surface.container,
   },
   cardRow: {
     flexDirection: "row",
@@ -1052,7 +1063,7 @@ const styles = StyleSheet.create({
   },
   clearFiltersText: {
     ...Typography.labelMedium,
-    color: "#FFF",
+    color: Colors.primary.onMain,
   },
   // Modal styles
   modalOverlay: {
@@ -1067,10 +1078,10 @@ const styles = StyleSheet.create({
     maxHeight: "80%",
   },
   modalHandle: {
-    width: 40,
+    width: 32,
     height: 4,
-    backgroundColor: Colors.outline,
-    borderRadius: 2,
+    backgroundColor: Colors.outlineVariant,
+    borderRadius: Shape.full,
     alignSelf: "center",
     marginTop: Spacing.md,
   },
@@ -1080,11 +1091,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.outline,
   },
   modalTitle: {
     ...Typography.titleLarge,
+    fontWeight: "700",
     color: Colors.text.primary,
   },
   modalScroll: {
@@ -1103,23 +1113,25 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   filterChip: {
+    height: 32,
+    justifyContent: "center",
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: Shape.full,
-    backgroundColor: Colors.surface.background,
+    borderRadius: Shape.sm,
     borderWidth: 1,
     borderColor: Colors.outline,
+    backgroundColor: "transparent",
   },
   filterChipActive: {
-    backgroundColor: Colors.primary.main,
-    borderColor: Colors.primary.main,
+    backgroundColor: Colors.secondary.container,
+    borderColor: Colors.secondary.container,
   },
   filterChipText: {
     ...Typography.labelMedium,
     color: Colors.text.secondary,
   },
   filterChipTextActive: {
-    color: "#FFF",
+    color: Colors.secondary.onContainer,
+    fontWeight: "700",
   },
   categoryGrid: {
     flexDirection: "row",
@@ -1130,10 +1142,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xs,
+    height: 32,
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: Shape.full,
-    backgroundColor: Colors.surface.background,
+    borderRadius: Shape.sm,
+    backgroundColor: "transparent",
     borderWidth: 1,
     borderColor: Colors.outline,
   },
@@ -1158,14 +1170,12 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   amountField: {
-    backgroundColor: Colors.surface.background,
+    backgroundColor: Colors.surface.containerHigh,
     borderRadius: Shape.md,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     ...Typography.bodyMedium,
     color: Colors.text.primary,
-    borderWidth: 1,
-    borderColor: Colors.outline,
   },
   amountSeparator: {
     ...Typography.bodySmall,
@@ -1177,17 +1187,13 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: Colors.outline,
   },
   resetBtn: {
     flex: 1,
     paddingVertical: Spacing.md,
     alignItems: "center",
-    borderRadius: Shape.lg,
-    backgroundColor: Colors.surface.background,
-    borderWidth: 1,
-    borderColor: Colors.outline,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.surface.containerHigh,
   },
   resetBtnText: {
     ...Typography.labelLarge,
@@ -1197,12 +1203,12 @@ const styles = StyleSheet.create({
     flex: 2,
     paddingVertical: Spacing.md,
     alignItems: "center",
-    borderRadius: Shape.lg,
+    borderRadius: Shape.full,
     backgroundColor: Colors.primary.main,
   },
   applyBtnText: {
     ...Typography.labelLarge,
-    color: "#FFF",
+    color: Colors.primary.onMain,
     fontWeight: "600",
   },
 });

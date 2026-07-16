@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/GlassCard";
-import { Colors, Spacing, Typography } from "@/constants/theme";
+import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useSettingsStore } from "@/store/settings-store";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import React from "react";
 import {
@@ -34,7 +34,7 @@ export default function NotificationsScreen() {
 
       <ScrollView contentContainerStyle={styles.content}>
         {/* Push Notifications */}
-        <Animated.View entering={FadeInDown.delay(100)}>
+        <Animated.View entering={FadeInDown.delay(100).springify()}>
           <Text style={styles.sectionTitle}>Push Notifications</Text>
           <Card variant="filled" style={styles.card}>
             <NotificationToggle
@@ -48,7 +48,7 @@ export default function NotificationsScreen() {
         </Animated.View>
 
         {/* Notification Types */}
-        <Animated.View entering={FadeInDown.delay(200)}>
+        <Animated.View entering={FadeInDown.delay(200).springify()}>
           <Text style={styles.sectionTitle}>Notification Types</Text>
           <Card variant="filled" style={styles.card}>
             <NotificationToggle
@@ -141,9 +141,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -156,14 +157,16 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   sectionTitle: {
-    ...Typography.labelLarge,
-    color: Colors.text.secondary,
+    ...Typography.titleLarge,
+    fontWeight: "700",
+    color: Colors.text.primary,
     marginTop: Spacing.lg,
     marginBottom: Spacing.sm,
   },
   card: {
     padding: 0,
     overflow: "hidden",
+    borderRadius: Shape.xl,
   },
   toggleItem: {
     flexDirection: "row",
@@ -192,7 +195,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: Colors.outline,
+    backgroundColor: Colors.outlineVariant,
     marginHorizontal: Spacing.lg,
   },
 });

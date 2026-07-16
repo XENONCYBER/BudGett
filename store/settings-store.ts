@@ -37,6 +37,23 @@ interface SettingsState {
     setNotificationsEnabled: (enabled: boolean) => void;
 }
 
+// Cache formatters — Intl.NumberFormat construction is expensive on Hermes
+// and formatCurrency is called inside list rows
+const formatterCache: Partial<Record<CurrencyCode, Intl.NumberFormat>> = {};
+
+const getFormatter = (code: CurrencyCode): Intl.NumberFormat => {
+    if (!formatterCache[code]) {
+        const config = CURRENCIES[code];
+        formatterCache[code] = new Intl.NumberFormat(config.locale, {
+            style: 'currency',
+            currency: config.code,
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
+        });
+    }
+    return formatterCache[code]!;
+};
+
 export const useSettingsStore = create<SettingsState>()(
     persist(
         (set, get) => ({
@@ -52,13 +69,7 @@ export const useSettingsStore = create<SettingsState>()(
             },
 
             formatCurrency: (amount: number) => {
-                const config = CURRENCIES[get().currency];
-                return new Intl.NumberFormat(config.locale, {
-                    style: 'currency',
-                    currency: config.code,
-                    minimumFractionDigits: 0,
-                    maximumFractionDigits: 2,
-                }).format(amount);
+                return getFormatter(get().currency).format(amount);
             },
 
             setCurrency: (currency) => set({ currency }),

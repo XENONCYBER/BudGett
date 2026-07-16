@@ -1,14 +1,14 @@
-import { Colors } from "@/constants/theme";
-import { Ionicons } from "@expo/vector-icons";
+import { Colors, Motion, Shape } from "@/constants/theme";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { router } from "expo-router";
 import React, { useEffect } from "react";
-import { StyleSheet, TouchableOpacity, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
     interpolateColor,
     useAnimatedStyle,
     useSharedValue,
-    withTiming,
+    withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -35,11 +35,11 @@ const TAB_CONFIG: Record<
 // Order of tabs to display
 const TAB_ORDER = ["index", "friends", "activity", "stats", "profile"];
 
-const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 // Dimensions
-const NAVBAR_HEIGHT = 60;
-const FAB_SIZE = 52;
+const NAVBAR_HEIGHT = 64;
+const FAB_SIZE = 56;
 const NAVBAR_HORIZONTAL_PADDING = 12;
 const FAB_GAP = 10;
 
@@ -62,13 +62,15 @@ function TabButton({
   };
 
   useEffect(() => {
-    progress.value = withTiming(isFocused ? 1 : 0, { duration: 150 });
+    // M3E: springy (not timed) selection transition
+    progress.value = withSpring(isFocused ? 1 : 0, Motion.spring);
   }, [isFocused]);
 
   const containerStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
 
+  // Active tab becomes a tonal primary-container pill that springs open
   const bgStyle = useAnimatedStyle(() => {
     const backgroundColor = interpolateColor(
       progress.value,
@@ -77,75 +79,85 @@ function TabButton({
     );
     return {
       backgroundColor,
-      paddingHorizontal: withTiming(progress.value === 1 ? 14 : 10, {
-        duration: 150,
-      }),
+      paddingHorizontal: 10 + progress.value * 6,
     };
   });
 
   const labelStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
-    width: withTiming(progress.value === 1 ? 45 : 0, { duration: 150 }),
-    marginLeft: withTiming(progress.value === 1 ? 4 : 0, { duration: 150 }),
+    maxWidth: progress.value * 60,
+    marginLeft: progress.value * 5,
   }));
 
   const handlePressIn = () => {
-    scale.value = withTiming(0.95, { duration: 100 });
+    scale.value = withSpring(Motion.pressScaleSmall, Motion.springFast);
   };
 
   const handlePressOut = () => {
-    scale.value = withTiming(1, { duration: 100 });
+    scale.value = withSpring(1, Motion.springBouncy);
   };
 
   return (
-    <AnimatedTouchable
+    <AnimatedPressable
       onPress={onPress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       style={[styles.tab, containerStyle]}
-      activeOpacity={1}
     >
       <Animated.View style={[styles.tabInner, bgStyle]}>
         <Ionicons
           name={isFocused ? config.active : config.inactive}
           size={20}
-          color={isFocused ? "#FFFFFF" : "rgba(255, 255, 255, 0.5)"}
+          color={isFocused ? Colors.primary.onMain : Colors.text.secondary}
         />
         <Animated.Text style={[styles.tabLabel, labelStyle]} numberOfLines={1}>
           {config.label}
         </Animated.Text>
       </Animated.View>
-    </AnimatedTouchable>
+    </AnimatedPressable>
   );
 }
 
 function AddButton() {
-  const scale = useSharedValue(1);
+  const pressed = useSharedValue(0);
 
+  // M3E FAB shape-morph: rounded square that softens + shrinks on press
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
+    transform: [
+      {
+        scale: withSpring(pressed.value ? Motion.pressScaleSmall : 1, Motion.springFast),
+      },
+      {
+        rotate: withSpring(pressed.value ? "45deg" : "0deg", Motion.springBouncy),
+      },
+    ],
+    borderRadius: withSpring(
+      pressed.value ? Shape.morph.fab.pressed : Shape.morph.fab.rest,
+      Motion.springBouncy
+    ),
   }));
 
-  const handlePressIn = () => {
-    scale.value = withTiming(0.92, { duration: 100 });
-  };
-
-  const handlePressOut = () => {
-    scale.value = withTiming(1, { duration: 100 });
-  };
+  const iconStyle = useAnimatedStyle(() => ({
+    transform: [
+      { rotate: withSpring(pressed.value ? "-45deg" : "0deg", Motion.springBouncy) },
+    ],
+  }));
 
   return (
-    <AnimatedTouchable
+    <AnimatedPressable
       onPress={() => router.push("/transaction/create")}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      style={[styles.fabTouchable, animatedStyle]}
-      activeOpacity={1}
+      onPressIn={() => {
+        pressed.value = 1;
+      }}
+      onPressOut={() => {
+        pressed.value = 0;
+      }}
+      style={[styles.fab, animatedStyle]}
     >
-      <View style={styles.fab}>
-        <Ionicons name="add" size={24} color="#FFFFFF" />
-      </View>
-    </AnimatedTouchable>
+      <Animated.View style={iconStyle}>
+        <Ionicons name="add" size={26} color={Colors.primary.onMain} />
+      </Animated.View>
+    </AnimatedPressable>
   );
 }
 
@@ -163,10 +175,8 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
       style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) }]}
     >
       <View style={styles.bottomBar}>
-        {/* Main navbar with glassmorphism */}
+        {/* Tonal navbar surface (M3E: solid container, no glass) */}
         <View style={styles.navbarWrapper}>
-          
-          <View style={styles.blurView} />
           <View style={styles.navbar}>
             {orderedRoutes.map((route) => {
               if (!route) return null;
@@ -210,19 +220,13 @@ const styles = StyleSheet.create({
     height: NAVBAR_HEIGHT,
     borderRadius: NAVBAR_HEIGHT / 2,
     overflow: "hidden",
-    // Border glow
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
+    backgroundColor: Colors.surface.containerHigh,
     // Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.35,
     shadowRadius: 16,
     elevation: 12,
-  },
-  blurView: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(24, 24, 27, 0.95)",
   },
   navbar: {
     flex: 1,
@@ -240,33 +244,31 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    height: 40,
-    borderRadius: 20,
+    height: 44,
+    borderRadius: 22,
     overflow: "hidden",
-    minWidth: 40,
+    minWidth: 44,
   },
   tabLabel: {
     fontSize: 12,
-    color: "#FFFFFF",
-    fontWeight: "600",
+    color: Colors.primary.onMain,
+    fontWeight: "700",
     letterSpacing: 0.2,
     overflow: "hidden",
-  },
-  fabTouchable: {
-    flexShrink: 0,
   },
   fab: {
     width: FAB_SIZE,
     height: FAB_SIZE,
-    borderRadius: FAB_SIZE / 2,
+    borderRadius: Shape.morph.fab.rest,
     backgroundColor: Colors.primary.main,
     alignItems: "center",
     justifyContent: "center",
-    // Glow effect
-    shadowColor: Colors.primary.main,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 12,
-    elevation: 8,
+    flexShrink: 0,
+    // M3 elevation — neutral shadow, no neon glow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 6,
   },
 });

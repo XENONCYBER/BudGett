@@ -2,7 +2,9 @@ import { GradientButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { useSettingsStore } from "@/store/settings-store";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
@@ -23,14 +25,14 @@ const ACCOUNT_TYPES = [
 ] as const;
 
 const COLORS = [
-  "#FF0054", // Pink
-  "#4ADE80", // Green
-  "#3B82F6", // Blue
-  "#F59E0B", // Amber
-  "#8B5CF6", // Purple
-  "#EC4899", // Pink-500
-  "#06B6D4", // Cyan
-  "#6366F1", // Indigo
+  "#D0BCFF", // Lavender
+  "#A6D48E", // Green
+  "#A9C7FF", // Blue
+  "#FFB68F", // Peach
+  "#DFB8E8", // Lilac
+  "#F5B7CE", // Pink
+  "#8FCDE6", // Sky
+  "#CBDD87", // Lime
 ];
 
 export default function AccountFormScreen() {
@@ -39,6 +41,7 @@ export default function AccountFormScreen() {
   const isNew = id === "new";
 
   const { accounts, addAccount, updateAccount, loading } = useAccountStore();
+  const getCurrencySymbol = useSettingsStore((s) => s.getCurrencySymbol);
 
   const existingAccount = accounts.find((a) => a.id === id);
 
@@ -130,7 +133,7 @@ export default function AccountFormScreen() {
           onChangeText={setBalance}
           keyboardType="numeric"
           containerStyle={styles.input}
-          leftIcon={<Text style={{ color: Colors.text.muted }}>₹</Text>}
+          leftIcon={<Text style={{ color: Colors.text.muted }}>{getCurrencySymbol()}</Text>}
         />
 
         {/* Account Type */}
@@ -146,17 +149,16 @@ export default function AccountFormScreen() {
               style={[
                 styles.typeCard,
                 type === t.id && {
-                  borderColor: Colors.primary.main,
-                  backgroundColor: Colors.primary.main + "10",
+                  backgroundColor: Colors.primary.container,
                 },
               ]}
               onPress={() => setType(t.id)}
             >
-              <MaterialCommunityIcons name={t.icon as any} size={24} color={type === t.id ? Colors.primary.main : Colors.text.muted} style={{ marginBottom: 8 }} />
+              <MaterialCommunityIcons name={t.icon as any} size={24} color={type === t.id ? Colors.primary.onContainer : Colors.text.muted} style={{ marginBottom: 8 }} />
               <Text
                 style={[
                   styles.typeLabel,
-                  type === t.id && { color: Colors.primary.main },
+                  type === t.id && { color: Colors.primary.onContainer },
                 ]}
               >
                 {t.label}
@@ -212,12 +214,12 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     justifyContent: "center",
     alignItems: "center",
-    borderRadius: 20,
-    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
   },
   title: {
     ...Typography.headlineSmall,
@@ -246,8 +248,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: Colors.surface.container,
-    borderWidth: 2,
-    borderColor: "transparent",
     marginRight: Spacing.md,
   },
   typeLabel: {
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
   },
   colorSelected: {
     borderWidth: 2,
-    borderColor: "#FFF",
+    borderColor: Colors.text.primary,
     transform: [{ scale: 1.1 }],
   },
   footer: {

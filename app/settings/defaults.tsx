@@ -1,14 +1,17 @@
 import { Card } from "@/components/ui/GlassCard";
+import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import {
     Categories,
     CategoryKey,
     Colors,
+    Shape,
     Spacing,
     Typography,
 } from "@/constants/theme";
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useSettingsStore } from "@/store/settings-store";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React from "react";
 import {
@@ -43,7 +46,7 @@ export default function ManageDefaultsScreen() {
 
       <ScrollView contentContainerStyle={styles.content}>
         {/* Default Account */}
-        <Animated.View entering={FadeInDown.delay(100)}>
+        <Animated.View entering={FadeInDown.delay(100).springify()}>
           <Text style={styles.sectionTitle}>Default Payment Account</Text>
           <Card variant="filled" style={styles.card}>
             {accounts.map((account) => {
@@ -58,13 +61,13 @@ export default function ManageDefaultsScreen() {
                     <View
                       style={[
                         styles.iconBox,
-                        { backgroundColor: account.color + "20" },
+                        { backgroundColor: account.color },
                       ]}
                     >
                       <MaterialCommunityIcons
                         name={getValidAccountIcon(account.icon) as any}
                         size={20}
-                        color={account.color}
+                        color={Colors.surface.background}
                       />
                     </View>
                     <Text
@@ -80,7 +83,7 @@ export default function ManageDefaultsScreen() {
                     <Ionicons
                       name="checkmark-circle"
                       size={24}
-                      color={Colors.primary.main}
+                      color={Colors.primary.onContainer}
                     />
                   )}
                 </TouchableOpacity>
@@ -90,7 +93,7 @@ export default function ManageDefaultsScreen() {
         </Animated.View>
 
         {/* Default Category */}
-        <Animated.View entering={FadeInDown.delay(200)}>
+        <Animated.View entering={FadeInDown.delay(200).springify()}>
           <Text style={styles.sectionTitle}>Default Category</Text>
           <Card variant="filled" style={styles.card}>
             {(Object.keys(Categories) as CategoryKey[]).map((key) => {
@@ -108,18 +111,13 @@ export default function ManageDefaultsScreen() {
                   onPress={() => setDefaultCategoryId(key)}
                 >
                   <View style={styles.itemInfo}>
-                    <View
-                      style={[
-                        styles.iconBox,
-                        { backgroundColor: category.color + "20" },
-                      ]}
-                    >
-                      <Ionicons
-                        name={category.ionIcon as any}
-                        size={20}
-                        color={category.color}
-                      />
-                    </View>
+                    <CategoryIcon
+                      name={category.ionIcon}
+                      color={category.color}
+                      size={20}
+                      contained
+                      containerSize={40}
+                    />
                     <Text
                       style={[
                         styles.itemText,
@@ -133,7 +131,7 @@ export default function ManageDefaultsScreen() {
                     <Ionicons
                       name="checkmark-circle"
                       size={24}
-                      color={Colors.primary.main}
+                      color={Colors.primary.onContainer}
                     />
                   )}
                 </TouchableOpacity>
@@ -159,9 +157,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -174,25 +173,25 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   sectionTitle: {
-    ...Typography.labelLarge,
-    color: Colors.text.secondary,
+    ...Typography.titleLarge,
+    fontWeight: "700",
+    color: Colors.text.primary,
     marginTop: Spacing.lg,
     marginBottom: Spacing.sm,
   },
   card: {
     padding: 0,
     overflow: "hidden",
+    borderRadius: Shape.xl,
   },
   item: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     padding: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.outline,
   },
   itemSelected: {
-    backgroundColor: Colors.primary.container + "20", // subtle tint
+    backgroundColor: Colors.primary.container,
   },
   itemInfo: {
     flexDirection: "row",
@@ -202,7 +201,7 @@ const styles = StyleSheet.create({
   iconBox: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: Shape.sm,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -211,7 +210,7 @@ const styles = StyleSheet.create({
     color: Colors.text.primary,
   },
   itemTextSelected: {
-    color: Colors.primary.main,
+    color: Colors.primary.onContainer,
     fontWeight: "600",
   },
 });

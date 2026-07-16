@@ -22,7 +22,6 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Image, StyleSheet, Text, View } from "react-native";
 import "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import "../global.css";
 
 // Custom dark theme for the app
 const BudgettDarkTheme = {
@@ -57,8 +56,7 @@ function useProtectedRoute(onNavigationComplete: () => void) {
     const navigateAndComplete = (route: string) => {
       router.replace(route as any);
       setHasNavigated(true);
-      // Small delay to ensure navigation is complete
-      setTimeout(onNavigationComplete, 100);
+      onNavigationComplete();
     };
 
     if (!user && !inAuthGroup) {
@@ -93,41 +91,28 @@ function useProtectedRoute(onNavigationComplete: () => void) {
 }
 
 function useFirebaseSubscriptions() {
-  const { user } = useAuthStore();
-  const { subscribeToFriends, subscribeToRequests } = useFriendsStore();
-  const { subscribeToTransactions, subscribeToSettlements } =
-    useTransactionStore();
-  const { subscribeToAccounts } = useAccountStore();
-  const {
-    subscribeToContacts,
-    subscribeToTransactions: subscribeToContactTxs,
-  } = useContactsStore();
-  const { subscribeToSharedTransactions } = useSharedTransactionStore();
+  const uid = useAuthStore((s) => s.user?.uid);
 
   useEffect(() => {
-    if (!user) return;
+    if (!uid) return;
 
-    // Subscribe to real-time updates
-    const unsubFriends = subscribeToFriends(user.uid);
-    const unsubRequests = subscribeToRequests(user.uid);
-    const unsubTransactions = subscribeToTransactions(user.uid);
-    const unsubSettlements = subscribeToSettlements(user.uid);
-    const unsubAccounts = subscribeToAccounts(user.uid);
-    const unsubContacts = subscribeToContacts(user.uid);
-    const unsubContactTxs = subscribeToContactTxs(user.uid);
-    const unsubSharedTxs = subscribeToSharedTransactions(user.uid);
+    // Subscribe to real-time updates. Actions are read via getState() so an
+    // auth-state refresh doesn't tear down and recreate every listener.
+    const unsubs = [
+      useFriendsStore.getState().subscribeToFriends(uid),
+      useFriendsStore.getState().subscribeToRequests(uid),
+      useTransactionStore.getState().subscribeToTransactions(uid),
+      useTransactionStore.getState().subscribeToSettlements(uid),
+      useAccountStore.getState().subscribeToAccounts(uid),
+      useContactsStore.getState().subscribeToContacts(uid),
+      useContactsStore.getState().subscribeToTransactions(uid),
+      useSharedTransactionStore.getState().subscribeToSharedTransactions(uid),
+    ];
 
     return () => {
-      unsubFriends();
-      unsubRequests();
-      unsubTransactions();
-      unsubSettlements();
-      unsubAccounts();
-      unsubContacts();
-      unsubContactTxs();
-      unsubSharedTxs();
+      unsubs.forEach((unsub) => unsub());
     };
-  }, [user]);
+  }, [uid]);
 }
 
 // Keep the splash screen visible while loading
@@ -186,7 +171,7 @@ export default function RootLayout() {
           <Text style={styles.splashSubtitle}>Smart Money Management</Text>
         </View>
         <View style={styles.splashFooter}>
-          <ActivityIndicator size="small" color="#4ADE80" />
+          <ActivityIndicator size="small" color={Colors.income} />
           <Text style={styles.loadingText}>Loading...</Text>
         </View>
       </View>
@@ -325,6 +310,15 @@ export default function RootLayout() {
               }}
             />
             <Stack.Screen
+              name="category/[key]"
+              options={{
+                headerShown: false,
+                contentStyle: { backgroundColor: Colors.surface.background },
+                animation: "slide_from_right",
+                animationDuration: 150,
+              }}
+            />
+            <Stack.Screen
               name="settings/quick-transactions"
               options={{
                 headerShown: false,
@@ -344,7 +338,7 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   splashContainer: {
     flex: 1,
-    backgroundColor: "#0A0A0F",
+    backgroundColor: Colors.surface.background,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 32,

@@ -1,13 +1,13 @@
 import { Card } from "@/components/ui/GlassCard";
 import { SearchInput } from "@/components/ui/Input";
-import { Toast } from "@/components/ui/Toast";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { Notification, useNotificationStore } from "@/store/notification-store";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
-    ScrollView,
+    FlatList,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -16,18 +16,21 @@ import {
 import Animated, { FadeInDown, FadeOutRight } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const NOTIFICATION_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
-  transaction: "receipt-outline",
-  settlement: "swap-horizontal-outline",
-  friend_request: "person-add-outline",
-  reminder: "alarm-outline",
-  system: "information-circle-outline",
+const NOTIFICATION_ICONS: Record<
+  string,
+  keyof typeof MaterialCommunityIcons.glyphMap
+> = {
+  transaction: "receipt-text-outline",
+  settlement: "cash-check",
+  friend_request: "account-plus",
+  reminder: "bell-ring-outline",
+  system: "bell-outline",
 };
 
 const NOTIFICATION_COLORS: Record<string, string> = {
   transaction: Colors.primary.main,
   settlement: Colors.income,
-  friend_request: Colors.secondary.main,
+  friend_request: Colors.tertiary.main,
   reminder: Colors.warning,
   system: Colors.text.secondary,
 };
@@ -36,12 +39,10 @@ function NotificationItem({
   notification,
   onPress,
   onDelete,
-  loading,
 }: {
   notification: Notification;
   onPress: () => void;
   onDelete: () => void;
-  loading?: boolean;
 }) {
   const timeAgo = getTimeAgo(new Date(notification.createdAt));
   const iconColor =
@@ -54,7 +55,7 @@ function NotificationItem({
     notification.relatedTransactionId;
 
   return (
-    <Animated.View entering={FadeInDown} exiting={FadeOutRight}>
+    <Animated.View entering={FadeInDown.springify()} exiting={FadeOutRight}>
       <TouchableOpacity onPress={onPress} activeOpacity={0.7}>
         <Card
           variant="filled"
@@ -66,13 +67,13 @@ function NotificationItem({
           <View
             style={[
               styles.iconContainer,
-              { backgroundColor: iconColor + "20" },
+              { backgroundColor: iconColor },
             ]}
           >
-            <Ionicons
-              name={NOTIFICATION_ICONS[notification.type]}
+            <MaterialCommunityIcons
+              name={NOTIFICATION_ICONS[notification.type] || "bell-outline"}
               size={22}
-              color={iconColor}
+              color={Colors.surface.background}
             />
           </View>
 
@@ -100,10 +101,15 @@ function NotificationItem({
                   style={[
                     styles.statusBadge,
                     {
-                      backgroundColor: Colors.income + "20",
+                      backgroundColor: Colors.successContainer,
                     },
                   ]}
                 >
+                  <MaterialCommunityIcons
+                    name="check"
+                    size={12}
+                    color={Colors.income}
+                  />
                   <Text
                     style={[
                       styles.statusText,
@@ -112,7 +118,7 @@ function NotificationItem({
                       },
                     ]}
                   >
-                    ✓ Approved
+                    Approved
                   </Text>
                 </View>
               )}
@@ -144,11 +150,6 @@ export default function NotificationsScreen() {
     "transactions"
   );
   const [searchQuery, setSearchQuery] = useState("");
-  const [toast, setToast] = useState<{
-    visible: boolean;
-    message: string;
-    type: "success" | "error" | "warning" | "info";
-  }>({ visible: false, message: "", type: "info" });
 
   const {
     notifications,
@@ -158,13 +159,6 @@ export default function NotificationsScreen() {
     removeNotification,
     clearAll,
   } = useNotificationStore();
-
-  const showToast = (
-    message: string,
-    type: "success" | "error" | "warning" | "info" = "info"
-  ) => {
-    setToast({ visible: true, message, type });
-  };
 
   const handleNotificationPress = (notification: Notification) => {
     markAsRead(notification.id);
@@ -195,24 +189,29 @@ export default function NotificationsScreen() {
   };
 
   // Filter notifications by tab and search
-  const filterBySearch = (notifications: Notification[]) => {
-    if (!searchQuery.trim()) return notifications;
-    const query = searchQuery.toLowerCase();
-    return notifications.filter(
-      (n) =>
-        n.title.toLowerCase().includes(query) ||
-        n.message.toLowerCase().includes(query)
-    );
-  };
+  const { transactionNotifications, settlementNotifications } = useMemo(() => {
+    const filterBySearch = (items: Notification[]) => {
+      if (!searchQuery.trim()) return items;
+      const query = searchQuery.toLowerCase();
+      return items.filter(
+        (n) =>
+          n.title.toLowerCase().includes(query) ||
+          n.message.toLowerCase().includes(query)
+      );
+    };
 
-  const transactionNotifications = filterBySearch(
-    notifications.filter(
-      (n) => n.type === "transaction" || n.type === "friend_request"
-    )
-  );
-  const settlementNotifications = filterBySearch(
-    notifications.filter((n) => n.type === "settlement")
-  );
+    return {
+      transactionNotifications: filterBySearch(
+        notifications.filter(
+          (n) => n.type === "transaction" || n.type === "friend_request"
+        )
+      ),
+      settlementNotifications: filterBySearch(
+        notifications.filter((n) => n.type === "settlement")
+      ),
+    };
+  }, [notifications, searchQuery]);
+
   const displayedNotifications =
     activeTab === "transactions"
       ? transactionNotifications
@@ -227,14 +226,6 @@ export default function NotificationsScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Toast */}
-      <Toast
-        visible={toast.visible}
-        message={toast.message}
-        type={toast.type}
-        onDismiss={() => setToast({ ...toast, visible: false })}
-      />
-
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
@@ -260,12 +251,19 @@ export default function NotificationsScreen() {
         />
       </View>
 
-      {/* Tabs */}
+      {/* Tabs — M3 segmented button */}
       <View style={styles.tabsContainer}>
         <TouchableOpacity
           style={[styles.tab, activeTab === "transactions" && styles.tabActive]}
           onPress={() => setActiveTab("transactions")}
         >
+          {activeTab === "transactions" && (
+            <MaterialCommunityIcons
+              name="check"
+              size={16}
+              color={Colors.secondary.onContainer}
+            />
+          )}
           <Text
             style={[
               styles.tabText,
@@ -284,6 +282,13 @@ export default function NotificationsScreen() {
           style={[styles.tab, activeTab === "settlements" && styles.tabActive]}
           onPress={() => setActiveTab("settlements")}
         >
+          {activeTab === "settlements" && (
+            <MaterialCommunityIcons
+              name="check"
+              size={16}
+              color={Colors.secondary.onContainer}
+            />
+          )}
           <Text
             style={[
               styles.tabText,
@@ -301,47 +306,44 @@ export default function NotificationsScreen() {
       </View>
 
       {/* Notification List */}
-      <ScrollView
+      <FlatList
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-      >
-        {displayedNotifications.length === 0 ? (
+        data={displayedNotifications}
+        keyExtractor={(notification) => notification.id}
+        renderItem={({ item: notification }) => (
+          <NotificationItem
+            notification={notification}
+            onPress={() => handleNotificationPress(notification)}
+            onDelete={() => removeNotification(notification.id)}
+          />
+        )}
+        ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Ionicons
-              name="notifications-off-outline"
-              size={64}
-              color={Colors.text.muted}
-            />
-            <Text style={styles.emptyTitle}>
-              No {activeTab === "transactions" ? "transactions" : "settlements"}{" "}
-              yet
-            </Text>
+            <View style={styles.emptyIconHolder}>
+              <MaterialCommunityIcons
+                name="bell-sleep-outline"
+                size={56}
+                color={Colors.text.muted}
+              />
+            </View>
+            <Text style={styles.emptyTitle}>All caught up!</Text>
             <Text style={styles.emptySubtext}>
               {activeTab === "transactions"
-                ? "You'll see transaction updates and friend requests here"
+                ? "Transaction updates and friend requests will appear here"
                 : "Settlement requests will appear here"}
             </Text>
           </View>
-        ) : (
-          <>
-            {displayedNotifications.map((notification, index) => (
-              <NotificationItem
-                key={notification.id}
-                notification={notification}
-                onPress={() => handleNotificationPress(notification)}
-                onDelete={() => removeNotification(notification.id)}
-              />
-            ))}
-
-            {displayedNotifications.length > 0 && (
-              <TouchableOpacity style={styles.clearAllBtn} onPress={clearAll}>
-                <Text style={styles.clearAllText}>Clear All</Text>
-              </TouchableOpacity>
-            )}
-          </>
-        )}
-      </ScrollView>
+        }
+        ListFooterComponent={
+          displayedNotifications.length > 0 ? (
+            <TouchableOpacity style={styles.clearAllBtn} onPress={clearAll}>
+              <Text style={styles.clearAllText}>Clear All</Text>
+            </TouchableOpacity>
+          ) : null
+        }
+      />
     </View>
   );
 }
@@ -363,12 +365,12 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   backBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     justifyContent: "center",
     alignItems: "center",
-    borderRadius: 20,
-    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
   },
   headerTitle: {
     ...Typography.headlineSmall,
@@ -384,33 +386,34 @@ const styles = StyleSheet.create({
   },
   tabsContainer: {
     flexDirection: "row",
-    paddingHorizontal: Spacing.lg,
+    alignSelf: "center",
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.full,
+    padding: 4,
     marginBottom: Spacing.md,
-    gap: Spacing.sm,
   },
   tab: {
-    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: Spacing.xs,
-    paddingVertical: Spacing.sm,
-    borderRadius: Shape.md,
-    backgroundColor: Colors.surface.container,
+    height: 40,
+    paddingHorizontal: Spacing.xl,
+    borderRadius: Shape.full,
   },
   tabActive: {
-    backgroundColor: Colors.primary.main,
+    backgroundColor: Colors.secondary.container,
   },
   tabText: {
     ...Typography.labelMedium,
     color: Colors.text.secondary,
   },
   tabTextActive: {
-    color: "#FFFFFF",
-    fontWeight: "600",
+    color: Colors.secondary.onContainer,
+    fontWeight: "700",
   },
   tabBadge: {
-    backgroundColor: Colors.expense,
+    backgroundColor: Colors.primary.main,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 10,
@@ -419,7 +422,7 @@ const styles = StyleSheet.create({
   },
   tabBadgeText: {
     ...Typography.labelSmall,
-    color: "#FFFFFF",
+    color: Colors.primary.onMain,
     fontSize: 10,
     fontWeight: "700",
   },
@@ -435,10 +438,10 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     padding: Spacing.md,
     marginBottom: Spacing.sm,
+    borderRadius: Shape.lg,
   },
   unreadCard: {
-    borderLeftWidth: 3,
-    borderLeftColor: Colors.primary.main,
+    backgroundColor: Colors.surface.containerHigh,
   },
   iconContainer: {
     width: 44,
@@ -491,10 +494,13 @@ const styles = StyleSheet.create({
     fontStyle: "italic",
   },
   statusBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
     alignSelf: "flex-start",
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
-    borderRadius: Shape.sm,
+    borderRadius: Shape.full,
     marginTop: Spacing.sm,
   },
   statusText: {
@@ -508,9 +514,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: Spacing.xxl * 2,
   },
+  emptyIconHolder: {
+    width: 96,
+    height: 96,
+    borderRadius: Shape.xl,
+    backgroundColor: Colors.surface.containerHigh,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   emptyTitle: {
     ...Typography.titleMedium,
-    color: Colors.text.muted,
+    color: Colors.text.primary,
     marginTop: Spacing.lg,
   },
   emptySubtext: {

@@ -8,7 +8,8 @@ import {
   useSettingsStore,
 } from "@/store/settings-store";
 import { useUserStore } from "@/store/user-store";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -67,7 +68,7 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <Animated.View entering={FadeInDown.delay(100)} style={styles.header}>
+        <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.header}>
           <TouchableOpacity
             onPress={() => router.back()}
             style={styles.backBtn}
@@ -79,7 +80,7 @@ export default function SettingsScreen() {
         </Animated.View>
 
         {/* General */}
-        <Animated.View entering={FadeInDown.delay(200)}>
+        <Animated.View entering={FadeInDown.delay(200).springify()}>
           <Text style={styles.sectionTitle}>General</Text>
           <Card variant="filled" style={styles.settingCard}>
             {/* Edit Profile */}
@@ -94,10 +95,10 @@ export default function SettingsScreen() {
                     { backgroundColor: Colors.primary.container },
                   ]}
                 >
-                  <Ionicons
-                    name="person-outline"
+                  <MaterialCommunityIcons
+                    name="account-edit-outline"
                     size={20}
-                    color={Colors.primary.main}
+                    color={Colors.primary.onContainer}
                   />
                 </View>
                 <View>
@@ -126,10 +127,10 @@ export default function SettingsScreen() {
                     { backgroundColor: Colors.tertiary.container },
                   ]}
                 >
-                  <Ionicons
-                    name="card-outline"
+                  <MaterialCommunityIcons
+                    name="wallet-outline"
                     size={20}
-                    color={Colors.tertiary.main}
+                    color={Colors.tertiary.onContainer}
                   />
                 </View>
                 <View>
@@ -158,10 +159,10 @@ export default function SettingsScreen() {
                     { backgroundColor: Colors.secondary.container },
                   ]}
                 >
-                  <Ionicons
-                    name="settings-outline"
+                  <MaterialCommunityIcons
+                    name="tune-variant"
                     size={20}
-                    color={Colors.secondary.main}
+                    color={Colors.secondary.onContainer}
                   />
                 </View>
                 <View>
@@ -181,7 +182,7 @@ export default function SettingsScreen() {
         </Animated.View>
 
         {/* Preferences */}
-        <Animated.View entering={FadeInDown.delay(300)}>
+        <Animated.View entering={FadeInDown.delay(300).springify()}>
           <Text style={styles.sectionTitle}>Preferences</Text>
           <Card variant="filled" style={styles.settingCard}>
             {/* Currency */}
@@ -196,8 +197,8 @@ export default function SettingsScreen() {
                     { backgroundColor: Colors.surface.containerHigh },
                   ]}
                 >
-                  <Ionicons
-                    name="cash-outline"
+                  <MaterialCommunityIcons
+                    name="currency-usd"
                     size={20}
                     color={Colors.text.primary}
                   />
@@ -245,7 +246,7 @@ export default function SettingsScreen() {
                         <Ionicons
                           name="checkmark"
                           size={20}
-                          color={Colors.primary.main}
+                          color={Colors.primary.onContainer}
                         />
                       )}
                     </TouchableOpacity>
@@ -265,8 +266,8 @@ export default function SettingsScreen() {
                     { backgroundColor: Colors.surface.containerHigh },
                   ]}
                 >
-                  <Ionicons
-                    name="navigate-circle-outline"
+                  <MaterialCommunityIcons
+                    name="vibrate"
                     size={20}
                     color={Colors.text.primary}
                   />
@@ -282,14 +283,14 @@ export default function SettingsScreen() {
                   false: Colors.outline,
                   true: Colors.primary.main,
                 }}
-                thumbColor="#FFFFFF"
+                thumbColor={Colors.primary.onMain}
               />
             </View>
           </Card>
         </Animated.View>
 
         {/* Account Actions */}
-        <Animated.View entering={FadeInDown.delay(400)}>
+        <Animated.View entering={FadeInDown.delay(400).springify()}>
           <Text style={styles.sectionTitle}>Account</Text>
           <Card variant="filled" style={styles.settingCard}>
             <TouchableOpacity style={styles.settingRow} onPress={handleSignOut}>
@@ -300,8 +301,8 @@ export default function SettingsScreen() {
                     { backgroundColor: Colors.errorContainer },
                   ]}
                 >
-                  <Ionicons
-                    name="log-out-outline"
+                  <MaterialCommunityIcons
+                    name="logout"
                     size={20}
                     color={Colors.error}
                   />
@@ -341,9 +342,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.lg,
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -352,14 +354,16 @@ const styles = StyleSheet.create({
     color: Colors.text.primary,
   },
   sectionTitle: {
-    ...Typography.labelLarge,
-    color: Colors.text.secondary,
+    ...Typography.titleLarge,
+    fontWeight: "700",
+    color: Colors.text.primary,
     marginTop: Spacing.lg,
     marginBottom: Spacing.sm,
   },
   settingCard: {
     padding: 0,
     overflow: "hidden",
+    borderRadius: Shape.xl,
   },
   settingRow: {
     flexDirection: "row",
@@ -392,12 +396,12 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: Colors.outline,
+    backgroundColor: Colors.outlineVariant,
     marginHorizontal: Spacing.lg,
   },
   picker: {
     borderTopWidth: 1,
-    borderTopColor: Colors.outline,
+    borderTopColor: Colors.outlineVariant,
     paddingVertical: Spacing.sm,
   },
   pickerItem: {
@@ -415,7 +419,7 @@ const styles = StyleSheet.create({
     color: Colors.text.primary,
   },
   pickerTextSelected: {
-    color: Colors.primary.main,
+    color: Colors.primary.onContainer,
     fontWeight: "600",
   },
 });

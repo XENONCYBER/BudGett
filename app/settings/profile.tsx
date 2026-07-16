@@ -1,10 +1,10 @@
 // Edit Profile Screen with Firebase backend
 import { Avatar } from "@/components/ui/Avatar";
 import { Card } from "@/components/ui/GlassCard";
-import { Colors, Spacing, Typography } from "@/constants/theme";
+import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
 import { useUserStore } from "@/store/user-store";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
@@ -26,7 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function EditProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user } = useAuthStore();
+  const { user, changePassword } = useAuthStore();
   const {
     profile,
     updateProfile,
@@ -36,7 +36,7 @@ export default function EditProfileScreen() {
   } = useUserStore();
 
   const [displayName, setDisplayName] = useState(
-    profile?.displayName || user?.displayName || ""
+    profile?.displayName || ""
   );
   const [username, setUsername] = useState(profile?.username || "");
   const [originalUsername, setOriginalUsername] = useState(profile?.username || "");
@@ -45,6 +45,36 @@ export default function EditProfileScreen() {
   const [avatarUrl, setAvatarUrl] = useState(profile?.avatarUrl || "");
   const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
   const [checkingUsername, setCheckingUsername] = useState(false);
+
+  // Change password form
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  const canChangePassword =
+    currentPassword.length >= 6 &&
+    newPassword.length >= 6 &&
+    newPassword === confirmPassword &&
+    !changingPassword;
+
+  const handleChangePassword = async () => {
+    if (!canChangePassword) return;
+    setChangingPassword(true);
+    try {
+      await changePassword(currentPassword, newPassword);
+      setShowPasswordForm(false);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      Alert.alert("Success", "Your password has been updated");
+    } catch (error: any) {
+      Alert.alert("Error", error.message || "Failed to change password");
+    } finally {
+      setChangingPassword(false);
+    }
+  };
 
   // Fetch profile on mount if not loaded
   useEffect(() => {
@@ -238,7 +268,7 @@ export default function EditProfileScreen() {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        <Animated.View entering={FadeInDown.delay(100)} style={styles.content}>
+        <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.content}>
           {/* Avatar Section */}
           <View style={styles.avatarSection}>
             <Avatar
@@ -254,7 +284,7 @@ export default function EditProfileScreen() {
               <Ionicons
                 name="camera-outline"
                 size={16}
-                color={Colors.primary.main}
+                color={Colors.primary.onContainer}
               />
               <Text style={styles.changeAvatarText}>Change Photo</Text>
             </TouchableOpacity>
@@ -333,6 +363,106 @@ export default function EditProfileScreen() {
             Your display name and username will be visible to friends.
             Username must be 3-20 characters (a-z, 0-9, underscore).
           </Text>
+
+          {/* Security */}
+          <Text style={styles.sectionTitle}>Security</Text>
+          <Card variant="filled" style={styles.formCard}>
+            {!showPasswordForm ? (
+              <TouchableOpacity
+                style={styles.securityRow}
+                onPress={() => setShowPasswordForm(true)}
+              >
+                <View style={styles.securityRowLeft}>
+                  <View style={styles.securityIcon}>
+                    <Ionicons
+                      name="key-outline"
+                      size={20}
+                      color={Colors.primary.main}
+                    />
+                  </View>
+                  <Text style={styles.securityRowText}>Change Password</Text>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={20}
+                  color={Colors.text.muted}
+                />
+              </TouchableOpacity>
+            ) : (
+              <View>
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>Current Password</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={currentPassword}
+                    onChangeText={setCurrentPassword}
+                    placeholder="Enter current password"
+                    placeholderTextColor={Colors.text.muted}
+                    secureTextEntry
+                    autoCapitalize="none"
+                  />
+                </View>
+                <View style={styles.divider} />
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>New Password</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={newPassword}
+                    onChangeText={setNewPassword}
+                    placeholder="At least 6 characters"
+                    placeholderTextColor={Colors.text.muted}
+                    secureTextEntry
+                    autoCapitalize="none"
+                  />
+                </View>
+                <View style={styles.divider} />
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>Confirm New Password</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                    placeholder="Repeat new password"
+                    placeholderTextColor={Colors.text.muted}
+                    secureTextEntry
+                    autoCapitalize="none"
+                  />
+                </View>
+                <View style={styles.passwordActions}>
+                  <TouchableOpacity
+                    style={styles.passwordCancelBtn}
+                    onPress={() => {
+                      setShowPasswordForm(false);
+                      setCurrentPassword("");
+                      setNewPassword("");
+                      setConfirmPassword("");
+                    }}
+                  >
+                    <Text style={styles.passwordCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.passwordSaveBtn,
+                      !canChangePassword && styles.passwordSaveBtnDisabled,
+                    ]}
+                    disabled={!canChangePassword}
+                    onPress={handleChangePassword}
+                  >
+                    {changingPassword ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={Colors.primary.onMain}
+                      />
+                    ) : (
+                      <Text style={styles.passwordSaveText}>
+                        Update Password
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+          </Card>
         </Animated.View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -352,9 +482,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -390,20 +521,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.xs,
     marginTop: Spacing.md,
-    paddingHorizontal: Spacing.md,
+    paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
-    borderRadius: 20,
-    backgroundColor: Colors.surface.container,
-    borderWidth: 1,
-    borderColor: Colors.outline,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.primary.container,
   },
   changeAvatarText: {
     ...Typography.labelMedium,
-    color: Colors.primary.main,
+    color: Colors.primary.onContainer,
   },
   formCard: {
     padding: 0,
     overflow: "hidden",
+    borderRadius: Shape.xl,
   },
   inputGroup: {
     padding: Spacing.lg,
@@ -421,7 +551,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: Colors.outline,
+    backgroundColor: Colors.outlineVariant,
     marginHorizontal: Spacing.lg,
   },
   readOnlyContainer: {
@@ -441,6 +571,67 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingHorizontal: Spacing.lg,
     lineHeight: 18,
+  },
+  // Security section
+  sectionTitle: {
+    ...Typography.titleLarge,
+    fontWeight: "700",
+    color: Colors.text.primary,
+    marginTop: Spacing.xl,
+    marginBottom: Spacing.sm,
+  },
+  securityRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: Spacing.sm,
+  },
+  securityRowLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+  },
+  securityIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: Shape.sm,
+    backgroundColor: Colors.primary.container,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  securityRowText: {
+    ...Typography.bodyLarge,
+    color: Colors.text.primary,
+  },
+  passwordActions: {
+    flexDirection: "row",
+    gap: Spacing.md,
+    marginTop: Spacing.lg,
+  },
+  passwordCancelBtn: {
+    flex: 1,
+    paddingVertical: Spacing.md,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.surface.containerHigh,
+    alignItems: "center",
+  },
+  passwordCancelText: {
+    ...Typography.labelLarge,
+    color: Colors.text.primary,
+  },
+  passwordSaveBtn: {
+    flex: 1,
+    paddingVertical: Spacing.md,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.primary.main,
+    alignItems: "center",
+  },
+  passwordSaveBtnDisabled: {
+    opacity: 0.38,
+  },
+  passwordSaveText: {
+    ...Typography.labelLarge,
+    color: Colors.primary.onMain,
   },
   // Username input styles
   usernameInputContainer: {

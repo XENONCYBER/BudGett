@@ -1,13 +1,15 @@
 import { Colors, Shape, Spacing } from '@/constants/theme';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useState } from 'react';
 import {
     TextInput as RNTextInput,
     StyleSheet,
+    StyleProp,
     Text,
     TextInputProps,
     TouchableOpacity,
     View,
+    ViewStyle,
 } from 'react-native';
 
 interface InputProps extends TextInputProps {
@@ -15,6 +17,7 @@ interface InputProps extends TextInputProps {
   error?: string;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
+  containerStyle?: StyleProp<ViewStyle>;
 }
 
 export function Input({
@@ -23,6 +26,7 @@ export function Input({
   leftIcon,
   rightIcon,
   style,
+  containerStyle,
   secureTextEntry,
   ...props
 }: InputProps) {
@@ -32,7 +36,7 @@ export function Input({
   const isPassword = secureTextEntry !== undefined;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, containerStyle]}>
       {label && (
         <Text style={styles.label}>{label}</Text>
       )}
@@ -111,19 +115,21 @@ const styles = StyleSheet.create({
     color: Colors.text.secondary,
     fontSize: 14,
     marginBottom: Spacing.sm,
-    fontWeight: '500',
+    fontWeight: '600',
   },
+  // M3 Expressive filled field: tonal surface, big corners, borderless at rest
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
+    borderRadius: Shape.lg,
     paddingHorizontal: Spacing.lg,
-    borderWidth: 1,
-    borderColor: Colors.outline,
+    borderWidth: 2,
+    borderColor: 'transparent',
   },
   focusBorder: {
     borderColor: Colors.primary.main,
+    backgroundColor: Colors.surface.containerHighest,
   },
   errorBorder: {
     borderColor: Colors.error,
@@ -149,11 +155,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: Spacing.xs,
   },
+  // Search: full pill, M3E style
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHigh,
+    borderRadius: Shape.full,
     paddingHorizontal: Spacing.lg,
   },
   searchInput: {

@@ -88,7 +88,8 @@ export function Surface({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: Shape.lg,
+    // M3 Expressive: large friendly corners, tonal (not glassy) surfaces
+    borderRadius: Shape.xl,
     padding: Spacing.lg,
   },
   filled: {
@@ -97,20 +98,20 @@ const styles = StyleSheet.create({
   outlined: {
     backgroundColor: Colors.surface.container,
     borderWidth: 1,
-    borderColor: Colors.outline,
+    borderColor: Colors.outlineVariant,
   },
   elevated: {
     backgroundColor: Colors.surface.containerHigh,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.15,
     shadowRadius: 8,
-    elevation: 4,
+    elevation: 3,
   },
   gradientCard: {
     backgroundColor: Colors.primary.container,
   },
   surface: {
-    borderRadius: Shape.lg,
+    borderRadius: Shape.xl,
   },
 });
