@@ -605,37 +605,19 @@ function PersonCard({
             {person.name}
           </Text>
           <View style={styles.personMetaRow}>
-            <View
-              style={[
-                styles.typeBadge,
-                {
-                  backgroundColor:
-                    person.type === "friend"
-                      ? Colors.primary.container
-                      : Colors.secondary.container,
-                },
-              ]}
-            >
-              <MaterialCommunityIcons
-                name={person.type === "friend" ? "account-check" : "account"}
-                size={11}
-                color={
-                  person.type === "friend"
-                    ? Colors.primary.onContainer
-                    : Colors.secondary.onContainer
-                }
-              />
-              <Text
+            <View style={styles.typeBadge}>
+              <View
                 style={[
-                  styles.typeText,
+                  styles.typeDot,
                   {
-                    color:
+                    backgroundColor:
                       person.type === "friend"
-                        ? Colors.primary.onContainer
-                        : Colors.secondary.onContainer,
+                        ? Colors.primary.main
+                        : Colors.secondary.main,
                   },
                 ]}
-              >
+              />
+              <Text style={styles.typeText}>
                 {person.type === "friend" ? "Friend" : "Contact"}
               </Text>
             </View>
@@ -968,15 +950,24 @@ const styles = StyleSheet.create({
   typeBadge: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 3,
+    gap: 5,
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 3,
     borderRadius: Shape.full,
+    borderWidth: 1,
+    borderColor: Colors.outline,
+    backgroundColor: 'transparent',
+  },
+  typeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   typeText: {
     ...Typography.labelSmall,
     fontSize: 10,
-    fontWeight: "700",
+    fontWeight: "600",
+    color: Colors.text.muted,
   },
   balanceContainer: {
     alignItems: "flex-end",

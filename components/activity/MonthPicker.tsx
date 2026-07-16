@@ -168,10 +168,17 @@ export function MonthPicker({
               style={styles.monthItem}
               onPress={() => onMonthChange(month)}
             >
-              {/* Single complete style per state — merging a background-only
-                  style over the base makes Android drop borderRadius after
-                  re-renders inside the snapping ScrollView */}
-              <View style={selected ? styles.monthPillSelected : styles.monthPill}>
+              {/* Inline background + border so Android never drops borderRadius
+                  after re-render inside the snapping ScrollView */}
+              <View
+                style={[
+                  styles.monthPillBase,
+                  selected && {
+                    backgroundColor: Colors.primary.container,
+                    borderColor: Colors.primary.main,
+                  },
+                ]}
+              >
                 <Text
                   style={[
                     styles.monthText,
@@ -190,7 +197,7 @@ export function MonthPicker({
                   {month.getFullYear()}
                 </Text>
               </View>
-              {/* Dot marks the current month when it isn't selected */}
+              {/* Dot marks the current month when it isn’t selected */}
               {isCurrentMonth(month) && !selected && (
                 <View style={styles.currentDot} />
               )}
@@ -269,22 +276,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  monthPill: {
+  monthPillBase: {
     alignItems: "center",
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.full,
     minWidth: 96,
-  },
-  monthPillSelected: {
-    alignItems: "center",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    // Fixed radius — Shape.full (9999) collapses to 0 on Android after
-    // re-render inside the snapping ScrollView
-    borderRadius: Shape.lg,
-    minWidth: 96,
-    backgroundColor: Colors.secondary.container,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    backgroundColor: 'transparent',
   },
   monthText: {
     ...Typography.bodySmall,
@@ -293,7 +293,7 @@ const styles = StyleSheet.create({
   },
   monthTextSelected: {
     ...Typography.titleSmall,
-    color: Colors.secondary.onContainer,
+    color: Colors.primary.onContainer,
     fontWeight: "700",
   },
   yearText: {
@@ -303,7 +303,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   yearTextSelected: {
-    color: Colors.secondary.onContainer,
+    color: Colors.primary.onContainer,
   },
   currentDot: {
     width: 4,

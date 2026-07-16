@@ -700,7 +700,7 @@ export default function PersonDetailScreen() {
         <View style={{ width: 44 }} />
       </View>
 
-      {/* Contextual selection bar (M3 contextual app bar) */}
+      {/* Contextual selection bar — M3E contextual top bar */}
       {selectionMode && (
         <Animated.View entering={FadeIn.duration(150)} style={styles.selectionBar}>
           <TouchableOpacity
@@ -713,10 +713,51 @@ export default function PersonDetailScreen() {
             {selectedIds.length} selected
           </Text>
           <View style={styles.selectionActions}>
+            {/* Edit — enabled only when exactly 1 editable entry is selected */}
             <TouchableOpacity
               style={[
                 styles.selectionActionBtn,
-                { backgroundColor: Colors.successContainer },
+                styles.selectionActionEdit,
+                (selectedIds.length !== 1 ||
+                  !activeEntries.find(
+                    (e) => e.id === selectedIds[0] && e.canEdit
+                  )) &&
+                  styles.actionDisabled,
+              ]}
+              disabled={
+                selectedIds.length !== 1 ||
+                !activeEntries.find(
+                  (e) => e.id === selectedIds[0] && e.canEdit
+                )
+              }
+              onPress={() => {
+                const entry = activeEntries.find(
+                  (e) => e.id === selectedIds[0]
+                );
+                if (entry) {
+                  cancelSelectionMode();
+                  openEditModal(entry);
+                }
+              }}
+            >
+              <MaterialCommunityIcons
+                name="pencil-outline"
+                size={18}
+                color={Colors.primary.onContainer}
+              />
+              <Text
+                style={[
+                  styles.selectionActionText,
+                  { color: Colors.primary.onContainer },
+                ]}
+              >
+                Edit
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.selectionActionBtn,
+                styles.selectionActionSettle,
                 selectedIds.length === 0 && styles.actionDisabled,
               ]}
               disabled={selectedIds.length === 0}
@@ -734,7 +775,7 @@ export default function PersonDetailScreen() {
             <TouchableOpacity
               style={[
                 styles.selectionActionBtn,
-                { backgroundColor: Colors.errorContainer },
+                styles.selectionActionDelete,
                 deletableSelectedCount === 0 && styles.actionDisabled,
               ]}
               disabled={deletableSelectedCount === 0}
@@ -1498,41 +1539,58 @@ const styles = StyleSheet.create({
     paddingBottom: 60,
   },
 
-  // Selection contextual bar
+  // Selection contextual bar — M3E contextual top bar
   selectionBar: {
     flexDirection: "row",
     alignItems: "center",
     marginHorizontal: Spacing.lg,
     marginBottom: Spacing.sm,
-    paddingHorizontal: Spacing.sm,
+    paddingLeft: Spacing.sm,
+    paddingRight: Spacing.sm,
     paddingVertical: Spacing.sm,
-    borderRadius: Shape.full,
+    borderRadius: Shape.xl,
     backgroundColor: Colors.surface.containerHigh,
     gap: Spacing.sm,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
   },
   selectionCloseBtn: {
-    width: 36,
-    height: 36,
+    width: 40,
+    height: 40,
     borderRadius: Shape.full,
+    backgroundColor: Colors.surface.containerHighest,
     alignItems: "center",
     justifyContent: "center",
   },
   selectionCount: {
     ...Typography.titleSmall,
     color: Colors.text.primary,
+    fontWeight: '700',
     flex: 1,
   },
   selectionActions: {
     flexDirection: "row",
-    gap: Spacing.sm,
+    gap: 6,
   },
   selectionActionBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xs,
     paddingHorizontal: Spacing.md,
-    height: 36,
+    height: 38,
     borderRadius: Shape.full,
+  },
+  selectionActionEdit: {
+    backgroundColor: Colors.primary.container,
+  },
+  selectionActionSettle: {
+    backgroundColor: Colors.successContainer,
+  },
+  selectionActionDelete: {
+    backgroundColor: Colors.errorContainer,
   },
   selectionActionText: {
     ...Typography.labelMedium,

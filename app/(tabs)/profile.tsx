@@ -1,10 +1,13 @@
 import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
-import { Card } from "@/components/ui/GlassCard";
-import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import { Colors, Group, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
+import { useContactsStore } from "@/store/contacts-store";
+import { useFriendsStore } from "@/store/friends-store";
+import { useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -21,6 +24,9 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { signOut } = useAuthStore();
   const { profile } = useUserStore();
+  const { friends } = useFriendsStore();
+  const { contacts } = useContactsStore();
+  const { transactions } = useTransactionStore();
   const [showSignOutDialog, setShowSignOutDialog] = useState(false);
 
   const handleSignOut = async () => {
@@ -51,9 +57,13 @@ export default function SettingsScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Profile Card */}
-        <Animated.View entering={FadeInDown.delay(100).springify()}>
-          <View style={styles.profileCard}>
+        {/* Profile Hero — M3E connected group: identity + stats */}
+        <Animated.View
+          entering={FadeInDown.delay(100).springify()}
+          style={styles.heroGroup}
+        >
+          {/* Identity block — top segment */}
+          <View style={styles.heroIdentity}>
             <Avatar
               name={displayName}
               size="xl"
@@ -63,70 +73,126 @@ export default function SettingsScreen() {
             <Text style={styles.displayName}>{displayName}</Text>
             <Text style={styles.username}>@{username}</Text>
           </View>
+
+          {/* Stats block — bottom segment */}
+          <View style={styles.heroStats}>
+            <View style={styles.statItem}>
+              <Text style={[styles.statValue, { color: Colors.primary.main }]}>
+                {friends.length}
+              </Text>
+              <Text style={styles.statLabel}>Friends</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <Text
+                style={[styles.statValue, { color: Colors.secondary.main }]}
+              >
+                {contacts.length}
+              </Text>
+              <Text style={styles.statLabel}>Contacts</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <Text
+                style={[styles.statValue, { color: Colors.tertiary.main }]}
+              >
+                {transactions.length}
+              </Text>
+              <Text style={styles.statLabel}>Transactions</Text>
+            </View>
+          </View>
         </Animated.View>
 
         {/* Account Section */}
-        <Animated.View entering={FadeInDown.delay(200).springify()} style={styles.section}>
-          <Text style={styles.sectionTitle}>Account</Text>
-          <Card variant="filled" style={styles.menuCard}>
+        <Animated.View
+          entering={FadeInDown.delay(200).springify()}
+          style={styles.section}
+        >
+          <Text style={styles.sectionLabel}>ACCOUNT</Text>
+          <View style={styles.menuGroup}>
             <SettingsItem
               icon="person-outline"
+              iconColor={Colors.primary.main}
               title="Edit Profile"
               onPress={() => router.push("/settings/profile")}
+              position="first"
             />
             <SettingsItem
               icon="wallet-outline"
+              iconColor={Colors.secondary.main}
               title="Manage Accounts"
               onPress={() => router.push("/settings/accounts")}
-              showDivider={false}
+              position="last"
             />
-          </Card>
+          </View>
         </Animated.View>
 
         {/* Preferences Section */}
-        <Animated.View entering={FadeInDown.delay(300).springify()} style={styles.section}>
-          <Text style={styles.sectionTitle}>Preferences</Text>
-          <Card variant="filled" style={styles.menuCard}>
+        <Animated.View
+          entering={FadeInDown.delay(300).springify()}
+          style={styles.section}
+        >
+          <Text style={styles.sectionLabel}>PREFERENCES</Text>
+          <View style={styles.menuGroup}>
             <SettingsItem
               icon="options-outline"
+              iconColor={Colors.tertiary.main}
               title="Defaults"
               subtitle="Default account, category"
               onPress={() => router.push("/settings/defaults")}
+              position="first"
             />
             <SettingsItem
               icon="grid-outline"
+              iconColor={Colors.categoryColors.entertainment}
               title="Custom Categories"
               subtitle="Create your own categories"
               onPress={() => router.push("/settings/categories")}
+              position="middle"
             />
             <SettingsItem
               icon="flash-outline"
+              iconColor={Colors.warning}
               title="Quick Transactions"
               subtitle="One-tap expense templates"
               onPress={() => router.push("/settings/quick-transactions")}
+              position="middle"
             />
             <SettingsItem
               icon="notifications-outline"
+              iconColor={Colors.accent.cyan}
               title="Notifications"
               onPress={() => router.push("/settings/notifications")}
-              showDivider={false}
+              position="last"
             />
-          </Card>
+          </View>
         </Animated.View>
 
         {/* Sign Out */}
-        <Animated.View entering={FadeInDown.delay(400).springify()} style={styles.section}>
-          <TouchableOpacity onPress={() => setShowSignOutDialog(true)}>
-            <Card variant="filled" style={styles.signOutCard}>
-              <Ionicons
-                name="log-out-outline"
+        <Animated.View
+          entering={FadeInDown.delay(400).springify()}
+          style={styles.section}
+        >
+          <TouchableOpacity
+            onPress={() => setShowSignOutDialog(true)}
+            activeOpacity={0.7}
+          >
+            <View style={styles.signOutCard}>
+              <MaterialCommunityIcons
+                name="logout"
                 size={20}
-                color={Colors.primary.onContainer}
+                color={Colors.error}
               />
               <Text style={styles.signOutText}>Sign Out</Text>
-            </Card>
+            </View>
           </TouchableOpacity>
         </Animated.View>
+
+        {/* App Footer */}
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>Budgett</Text>
+          <Text style={styles.footerVersion}>Material 3 Expressive</Text>
+        </View>
       </ScrollView>
     </View>
   );
@@ -134,29 +200,57 @@ export default function SettingsScreen() {
 
 function SettingsItem({
   icon,
+  iconColor,
   title,
   subtitle,
   onPress,
-  showDivider = true,
+  position = "single",
 }: {
   icon: keyof typeof Ionicons.glyphMap;
+  iconColor: string;
   title: string;
   subtitle?: string;
   onPress: () => void;
-  showDivider?: boolean;
+  position?: "single" | "first" | "middle" | "last";
 }) {
+  const cornerStyle = (() => {
+    switch (position) {
+      case "first":
+        return {
+          borderTopLeftRadius: Shape.xl,
+          borderTopRightRadius: Shape.xl,
+          borderBottomLeftRadius: Shape.xs,
+          borderBottomRightRadius: Shape.xs,
+        };
+      case "last":
+        return {
+          borderTopLeftRadius: Shape.xs,
+          borderTopRightRadius: Shape.xs,
+          borderBottomLeftRadius: Shape.xl,
+          borderBottomRightRadius: Shape.xl,
+        };
+      case "middle":
+        return { borderRadius: Shape.xs };
+      default:
+        return { borderRadius: Shape.xl };
+    }
+  })();
+
   return (
-    <>
-      <TouchableOpacity style={styles.menuItem} onPress={onPress}>
-        <Ionicons name={icon} size={20} color={Colors.text.secondary} />
-        <View style={styles.menuItemContent}>
-          <Text style={styles.menuItemText}>{title}</Text>
-          {subtitle && <Text style={styles.menuItemSubtitle}>{subtitle}</Text>}
-        </View>
-        <Ionicons name="chevron-forward" size={20} color={Colors.text.muted} />
-      </TouchableOpacity>
-      {showDivider && <View style={styles.menuDivider} />}
-    </>
+    <TouchableOpacity
+      style={[styles.menuItem, cornerStyle]}
+      onPress={onPress}
+      activeOpacity={0.7}
+    >
+      <View style={styles.menuItemIcon}>
+        <Ionicons name={icon} size={20} color={iconColor} />
+      </View>
+      <View style={styles.menuItemContent}>
+        <Text style={styles.menuItemText}>{title}</Text>
+        {subtitle && <Text style={styles.menuItemSubtitle}>{subtitle}</Text>}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={Colors.text.muted} />
+    </TouchableOpacity>
   );
 }
 
@@ -172,110 +266,137 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     paddingBottom: 120,
   },
-  // Profile Card
-  profileCard: {
+
+  // Hero — M3E connected group
+  heroGroup: {
+    gap: Group.gap,
+    marginTop: Spacing.lg,
+    marginBottom: Spacing.md,
+  },
+  heroIdentity: {
     alignItems: "center",
     paddingVertical: Spacing.xxl,
-    marginTop: Spacing.lg,
-    borderRadius: Shape.xxl,
-    backgroundColor: Colors.tertiary.container,
+    paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.surface.container,
+    borderTopLeftRadius: Shape.xxl,
+    borderTopRightRadius: Shape.xxl,
+    borderBottomLeftRadius: Shape.xs,
+    borderBottomRightRadius: Shape.xs,
   },
   displayName: {
     ...Typography.headlineMedium,
-    color: Colors.tertiary.onContainer,
+    color: Colors.text.primary,
     marginTop: Spacing.lg,
   },
   username: {
     ...Typography.bodyMedium,
-    color: Colors.tertiary.onContainer,
-    opacity: 0.8,
+    color: Colors.text.muted,
     marginTop: Spacing.xs,
   },
-  statsRow: {
+  heroStats: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: Spacing.xl,
-    paddingTop: Spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: Colors.outline,
-    width: "100%",
+    backgroundColor: Colors.surface.containerHigh,
+    borderTopLeftRadius: Shape.xs,
+    borderTopRightRadius: Shape.xs,
+    borderBottomLeftRadius: Shape.xxl,
+    borderBottomRightRadius: Shape.xxl,
+    paddingVertical: Spacing.lg,
+    paddingHorizontal: Spacing.md,
   },
   statItem: {
     flex: 1,
     alignItems: "center",
+    gap: 2,
   },
   statValue: {
-    ...Typography.titleLarge,
-    fontWeight: "700",
+    ...Typography.headlineSmall,
+    fontWeight: "800",
   },
   statLabel: {
-    ...Typography.bodySmall,
+    ...Typography.labelSmall,
     color: Colors.text.muted,
-    marginTop: Spacing.xs,
   },
   statDivider: {
     width: 1,
-    height: 40,
-    backgroundColor: Colors.outline,
+    height: 32,
+    backgroundColor: Colors.outlineVariant,
   },
+
   // Sections
   section: {
     marginTop: Spacing.xl,
   },
-  sectionTitle: {
-    ...Typography.titleLarge,
-    fontWeight: "700",
-    color: Colors.text.primary,
+  sectionLabel: {
+    ...Typography.labelMedium,
+    color: Colors.text.muted,
+    letterSpacing: 1,
     marginBottom: Spacing.sm,
+    marginLeft: Spacing.xs,
   },
-  menuCard: {
-    padding: 0,
-    overflow: "hidden",
-    borderRadius: Shape.xl,
+  // M3E connected menu group
+  menuGroup: {
+    gap: Group.gap,
   },
   menuItem: {
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: Spacing.lg,
     paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.surface.container,
+    gap: Spacing.md,
+  },
+  menuItemIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHighest,
+    alignItems: "center",
+    justifyContent: "center",
   },
   menuItemContent: {
     flex: 1,
-    marginLeft: Spacing.md,
   },
   menuItemText: {
-    ...Typography.bodyMedium,
+    ...Typography.bodyLarge,
     color: Colors.text.primary,
+    fontWeight: "500",
   },
   menuItemSubtitle: {
     ...Typography.bodySmall,
     color: Colors.text.muted,
     marginTop: 2,
   },
-  menuDivider: {
-    height: 1,
-    backgroundColor: Colors.outlineVariant,
-    marginHorizontal: Spacing.lg,
-  },
+
+  // Sign out
   signOutCard: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: Spacing.sm,
     paddingVertical: Spacing.lg,
     borderRadius: Shape.full,
     backgroundColor: Colors.errorContainer,
   },
   signOutText: {
     ...Typography.labelLarge,
-    color: Colors.primary.onContainer,
-    marginLeft: Spacing.sm,
+    color: Colors.error,
   },
-  version: {
+
+  // Footer
+  footer: {
     alignItems: "center",
-    marginTop: Spacing.xxl,
+    marginTop: Spacing.xxxl,
+    gap: 2,
   },
-  versionText: {
-    ...Typography.bodySmall,
+  footerText: {
+    ...Typography.labelMedium,
     color: Colors.text.muted,
+    fontWeight: "600",
+  },
+  footerVersion: {
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+    opacity: 0.6,
   },
 });

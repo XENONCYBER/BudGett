@@ -39,6 +39,22 @@ This document outlines a step‑by‑step, feature‑by‑feature plan to build 
     - Respect system theme.
     - Provide a manual override toggle (optional, can be a later enhancement).
 
+  **Material 3 Expressive (M3E) Design Decisions** [x]
+
+  The app follows M3E design language with these established patterns:
+
+  - **Color system:** Violet-seeded dark tonal palette (`#6750A4`). Constant neutral surfaces with colored text/icons for state. See `constants/theme.ts` for full palette.
+  - **Shape system:** Big friendly corners (`Shape.xxl` = 32px, `Shape.lg` = 24px). Connected groups with 3px gaps, inner seams at `Shape.xs` (8px). Helpers: `groupedCorners()`, `groupedCornersH()`, `groupPositionFor()`.
+  - **Typography:** Emphasized type scale with bold display fonts, negative letter-spacing. Field labels use `titleSmall` with `fontWeight: 600` for prominence.
+  - **Motion:** Springy entrance animations via `FadeInDown.springify()`. Four spring presets: fast, default, slow, bouncy.
+  - **Component patterns:**
+    - Chips: Filter (tonal fill), Input (container + border ring), Assist (outline + dot)
+    - Selection bar: M3E contextual top bar with tonal action pills (Edit/Settle/Delete)
+    - Connected groups: Hero blocks, menu lists, action button rows
+    - Month picker: Full-round pill with primary container fill + border ring
+    - Cards/lists: Connected group pattern with `Group.gap` spacing
+  - **Full design guidelines documented in `CONTEXT.md`.**
+
 - **0.4. Navigation Structure**
   - Define high‑level navigation map in `expo-router`:
     - Onboarding/Auth stack.

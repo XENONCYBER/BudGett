@@ -624,6 +624,8 @@ export default function CreateTransactionScreen() {
                 </TouchableOpacity>
               </View>
 
+              <View style={styles.splitContainer}>
+
               {/* Search Input */}
               {showPeopleSearch && (
                 <Animated.View
@@ -798,6 +800,7 @@ export default function CreateTransactionScreen() {
                   </Text>
                 </View>
               )}
+              </View>
             </Animated.View>
           )}
 
@@ -1086,9 +1089,10 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   fieldLabel: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
-    marginBottom: Spacing.sm,
+    ...Typography.titleSmall,
+    color: Colors.text.primary,
+    fontWeight: '600' as const,
+    marginBottom: Spacing.md,
   },
   inputContainer: {
     flexDirection: "row",
@@ -1200,15 +1204,19 @@ const styles = StyleSheet.create({
   splitActionBtnActive: {
     backgroundColor: Colors.primary.main,
   },
+  splitContainer: {
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.xl,
+    padding: Spacing.md,
+  },
   splitSection: {
     marginBottom: Spacing.md,
   },
   splitSectionLabel: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-    marginBottom: Spacing.xs,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
+    ...Typography.labelLarge,
+    color: Colors.text.secondary,
+    fontWeight: '600' as const,
+    marginBottom: Spacing.sm,
   },
   splitOptionsBtn: {
     flexDirection: "row",
@@ -1342,10 +1350,14 @@ const styles = StyleSheet.create({
     maxWidth: 150,
   },
   friendChipSelected: {
-    backgroundColor: Colors.primary.main,
+    backgroundColor: Colors.primary.container,
+    borderWidth: 1.5,
+    borderColor: Colors.primary.main,
   },
   contactChipSelected: {
-    backgroundColor: Colors.income,
+    backgroundColor: Colors.successContainer,
+    borderWidth: 1.5,
+    borderColor: Colors.income,
   },
   friendName: {
     ...Typography.labelMedium,
@@ -1353,7 +1365,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   friendNameSelected: {
-    color: Colors.primary.onMain,
+    color: Colors.primary.onContainer,
+    fontWeight: '700',
   },
   // Split Summary
   splitSummary: {
