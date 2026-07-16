@@ -764,7 +764,7 @@ export default function PersonDetailScreen() {
               onPress={handleMarkSelectedAsSettled}
             >
               <MaterialCommunityIcons
-                name="check-all"
+                name="swap-horizontal"
                 size={18}
                 color={Colors.income}
               />

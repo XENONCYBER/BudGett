@@ -574,7 +574,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: Spacing.sm,
     padding: Spacing.md,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.xl,
   },
   templateIcon: {
     width: 48,
@@ -621,7 +621,7 @@ const modalStyles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   container: {
-    backgroundColor: Colors.surface.background,
+    backgroundColor: Colors.surface.containerHigh,
     borderTopLeftRadius: Shape.xxl,
     borderTopRightRadius: Shape.xxl,
     maxHeight: "90%",
@@ -629,14 +629,13 @@ const modalStyles = StyleSheet.create({
     paddingBottom: Spacing.xl,
   },
   handle: {
-    width: 36,
+    width: 32,
     height: 4,
-    backgroundColor: Colors.text.muted,
-    borderRadius: 2,
+    backgroundColor: Colors.outlineVariant,
+    borderRadius: Shape.full,
     alignSelf: "center",
     marginTop: Spacing.sm,
     marginBottom: Spacing.md,
-    opacity: 0.4,
   },
   header: {
     flexDirection: "row",
@@ -680,13 +679,14 @@ const modalStyles = StyleSheet.create({
     fontWeight: "700",
   },
   label: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
+    ...Typography.titleSmall,
+    color: Colors.text.primary,
+    fontWeight: "600",
     marginBottom: Spacing.sm,
     marginTop: Spacing.md,
   },
   input: {
-    backgroundColor: Colors.surface.containerHigh,
+    backgroundColor: Colors.surface.containerHighest,
     borderRadius: Shape.lg,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,

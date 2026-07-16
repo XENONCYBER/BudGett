@@ -685,6 +685,7 @@ function AddContactModal({
       >
         <View style={styles.modalOverlay}>
           <View style={styles.addContactModal}>
+            <View style={styles.modalHandle} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Add Contact</Text>
               <TouchableOpacity onPress={onClose}>
@@ -812,13 +813,13 @@ const styles = StyleSheet.create({
   tab: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: Spacing.md,
-    borderRadius: Shape.sm,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Shape.full,
     borderWidth: 1,
     borderColor: Colors.outline,
     backgroundColor: "transparent",
     gap: Spacing.xs,
-    height: 32,
+    height: 36,
   },
   tabActive: {
     backgroundColor: Colors.secondary.container,
@@ -1058,16 +1059,23 @@ const styles = StyleSheet.create({
   modalTitle: {
     ...Typography.titleLarge,
     color: Colors.text.primary,
-    textAlign: "center",
-    marginBottom: Spacing.xl,
+    fontWeight: "700",
   },
   // Add Contact Modal
   addContactModal: {
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
     borderTopLeftRadius: Shape.xxl,
     borderTopRightRadius: Shape.xxl,
     padding: Spacing.xl,
     paddingBottom: Spacing.xxl,
+  },
+  modalHandle: {
+    width: 32,
+    height: 4,
+    backgroundColor: Colors.outlineVariant,
+    borderRadius: Shape.full,
+    alignSelf: "center",
+    marginBottom: Spacing.md,
   },
   modalHeader: {
     flexDirection: "row",
@@ -1079,8 +1087,9 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
   },
   inputLabel: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
+    ...Typography.titleSmall,
+    color: Colors.text.primary,
+    fontWeight: "600",
     marginBottom: Spacing.sm,
   },
   input: {

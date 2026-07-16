@@ -490,7 +490,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   title: {
-    ...Typography.headlineMedium,
+    ...Typography.titleLarge,
+    fontWeight: "700",
     color: Colors.text.primary,
   },
   saveBtn: {
@@ -539,8 +540,9 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
   },
   label: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
+    ...Typography.titleSmall,
+    color: Colors.text.primary,
+    fontWeight: "600",
     marginBottom: Spacing.sm,
   },
   input: {

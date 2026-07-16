@@ -165,7 +165,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   title: {
-    ...Typography.headlineMedium,
+    ...Typography.titleLarge,
+    fontWeight: "700",
     color: Colors.text.primary,
   },
   content: {
