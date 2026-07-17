@@ -12,6 +12,8 @@ import {
   Shape,
   Spacing,
   Typography,
+  groupPositionFor,
+  groupedCorners,
 } from "@/constants/theme";
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
@@ -591,7 +593,9 @@ export default function CreateTransactionScreen() {
               style={styles.field}
             >
               <View style={styles.splitHeader}>
-                <Text style={styles.fieldLabel}>Split with</Text>
+                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>
+                  Split with
+                </Text>
                 <TouchableOpacity
                   onPress={() => {
                     if (showPeopleSearch) {
@@ -604,15 +608,26 @@ export default function CreateTransactionScreen() {
                     showPeopleSearch && styles.splitSearchBtnActive,
                   ]}
                 >
-                  <Ionicons
-                    name={showPeopleSearch ? "close" : "search"}
-                    size={20}
+                  <MaterialCommunityIcons
+                    name={showPeopleSearch ? "close" : "magnify"}
+                    size={18}
                     color={
                       showPeopleSearch
-                        ? Colors.primary.onContainer
-                        : Colors.text.primary
+                        ? Colors.secondary.onContainer
+                        : Colors.text.secondary
                     }
                   />
+                  <Text
+                    style={[
+                      styles.splitSearchText,
+                      showPeopleSearch && {
+                        color: Colors.secondary.onContainer,
+                        fontWeight: "700",
+                      },
+                    ]}
+                  >
+                    {showPeopleSearch ? "Close" : "Search"}
+                  </Text>
                 </TouchableOpacity>
               </View>
 
@@ -681,40 +696,48 @@ export default function CreateTransactionScreen() {
                 <View style={styles.splitSection}>
                   <Text style={styles.splitSectionLabel}>Friends</Text>
                   <View style={styles.friendsGrid}>
-                    {filteredFriends.map((friend) => {
+                    {filteredFriends.map((friend, i) => {
                       const isSelected = selectedFriends.includes(friend.uid);
                       return (
                         <Animated.View
                           key={friend.uid}
                           entering={SlideInRight.delay(50)}
                         >
-                            <TouchableOpacity
-                              onPress={() => toggleFriend(friend.uid)}
+                          <TouchableOpacity
+                            onPress={() => toggleFriend(friend.uid)}
+                            activeOpacity={0.7}
+                            style={[
+                              styles.friendChip,
+                              groupedCorners(
+                                groupPositionFor(i, filteredFriends.length)
+                              ),
+                              isSelected && styles.friendChipSelected,
+                            ]}
+                          >
+                            <Avatar name={friend.displayName} size="md" />
+                            <Text
                               style={[
-                                styles.friendChip,
-                                isSelected && styles.friendChipSelected,
+                                styles.friendName,
+                                isSelected && styles.friendNameSelected,
                               ]}
+                              numberOfLines={1}
                             >
-                              <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
-                                <Avatar name={friend.displayName} size="md" />
-                                <Text
-                                  style={[
-                                    styles.friendName,
-                                    isSelected && styles.friendNameSelected,
-                                  ]}
-                                  numberOfLines={1}
-                                >
-                                  {friend.displayName}
-                                </Text>
-                              </View>
-                              {isSelected && (
-                                <Ionicons
-                                  name="checkmark-circle"
-                                  size={24}
-                                  color={Colors.primary.onContainer}
-                                />
-                              )}
-                            </TouchableOpacity>
+                              {friend.displayName}
+                            </Text>
+                            <MaterialCommunityIcons
+                              name={
+                                isSelected
+                                  ? "check-circle"
+                                  : "circle-outline"
+                              }
+                              size={24}
+                              color={
+                                isSelected
+                                  ? Colors.primary.onContainer
+                                  : Colors.outline
+                              }
+                            />
+                          </TouchableOpacity>
                         </Animated.View>
                       );
                     })}
@@ -727,40 +750,48 @@ export default function CreateTransactionScreen() {
                 <View style={styles.splitSection}>
                   <Text style={styles.splitSectionLabel}>Contacts</Text>
                   <View style={styles.friendsGrid}>
-                    {filteredContacts.map((contact) => {
+                    {filteredContacts.map((contact, i) => {
                       const isSelected = selectedContacts.includes(contact.id);
                       return (
                         <Animated.View
                           key={contact.id}
                           entering={SlideInRight.delay(50)}
                         >
-                            <TouchableOpacity
-                              onPress={() => toggleContact(contact.id)}
+                          <TouchableOpacity
+                            onPress={() => toggleContact(contact.id)}
+                            activeOpacity={0.7}
+                            style={[
+                              styles.friendChip,
+                              groupedCorners(
+                                groupPositionFor(i, filteredContacts.length)
+                              ),
+                              isSelected && styles.contactChipSelected,
+                            ]}
+                          >
+                            <Avatar name={contact.name} size="md" />
+                            <Text
                               style={[
-                                styles.friendChip,
-                                isSelected && styles.contactChipSelected,
+                                styles.friendName,
+                                isSelected && styles.contactNameSelected,
                               ]}
+                              numberOfLines={1}
                             >
-                              <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
-                                <Avatar name={contact.name} size="md" />
-                                <Text
-                                  style={[
-                                    styles.friendName,
-                                    isSelected && styles.friendNameSelected,
-                                  ]}
-                                  numberOfLines={1}
-                                >
-                                  {contact.name}
-                                </Text>
-                              </View>
-                              {isSelected && (
-                                <Ionicons
-                                  name="checkmark-circle"
-                                  size={24}
-                                  color={Colors.income}
-                                />
-                              )}
-                            </TouchableOpacity>
+                              {contact.name}
+                            </Text>
+                            <MaterialCommunityIcons
+                              name={
+                                isSelected
+                                  ? "check-circle"
+                                  : "circle-outline"
+                              }
+                              size={24}
+                              color={
+                                isSelected
+                                  ? Colors.secondary.onContainer
+                                  : Colors.outline
+                              }
+                            />
+                          </TouchableOpacity>
                         </Animated.View>
                       );
                     })}
@@ -1201,9 +1232,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary.main,
   },
   splitContainer: {
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.xl,
-    padding: Spacing.md,
+    // Rows render as an M3E connected group directly on the background
   },
   splitSection: {
     marginBottom: Spacing.md,
@@ -1228,17 +1257,22 @@ const styles = StyleSheet.create({
     color: Colors.primary.main,
     fontWeight: "600",
   },
-  // Split Search Button
+  // Split Search Button — M3E tonal pill with label, aligned to header baseline
   splitSearchBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: Shape.md,
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Colors.surface.containerHighest,
+    gap: Spacing.xs,
+    height: 36,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Shape.lg,
+    backgroundColor: Colors.surface.container,
   },
   splitSearchBtnActive: {
-    backgroundColor: Colors.primary.container,
+    backgroundColor: Colors.secondary.container,
+  },
+  splitSearchText: {
+    ...Typography.labelMedium,
+    color: Colors.text.secondary,
   },
   // Selected People Row
   selectedPeopleRow: {
@@ -1328,26 +1362,28 @@ const styles = StyleSheet.create({
   friendChip: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: Spacing.md,
     padding: Spacing.md,
-    borderRadius: Shape.xl,
     backgroundColor: Colors.surface.container,
   },
   friendChipSelected: {
     backgroundColor: Colors.primary.container,
   },
   contactChipSelected: {
-    backgroundColor: Colors.successContainer,
+    backgroundColor: Colors.secondary.container,
   },
   friendName: {
     ...Typography.bodyLarge,
     color: Colors.text.primary,
-    fontWeight: "500",
-    marginLeft: Spacing.md,
-    flexShrink: 1,
+    fontWeight: "600",
+    flex: 1,
   },
   friendNameSelected: {
     color: Colors.primary.onContainer,
+    fontWeight: '700',
+  },
+  contactNameSelected: {
+    color: Colors.secondary.onContainer,
     fontWeight: '700',
   },
   // Split Summary

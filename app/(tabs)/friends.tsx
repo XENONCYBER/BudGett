@@ -1,5 +1,4 @@
 import { Avatar } from "@/components/ui/Avatar";
-import { GradientButton } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Card } from "@/components/ui/GlassCard";
 import { SearchInput } from "@/components/ui/Input";
@@ -12,6 +11,7 @@ import {
     Typography,
     groupPositionFor,
     groupedCorners,
+    groupedCornersH,
 } from "@/constants/theme";
 import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
@@ -256,51 +256,57 @@ export default function PeopleScreen() {
         />
       </View>
 
-      {/* Tabs — M3 filter chips */}
+      {/* Tabs — M3E connected button group (like home Quick/Settle/Stats) */}
       <View style={styles.tabsWrapper}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.tabs}
         >
-          {(["all", "friends", "contacts", "requests"] as TabType[]).map(
-            (tab) => (
-              <TouchableOpacity
-                key={tab}
-                onPress={() => setActiveTab(tab)}
-                style={[styles.tab, activeTab === tab && styles.tabActive]}
-              >
-                {activeTab === tab && (
-                  <MaterialCommunityIcons
-                    name="check"
-                    size={16}
-                    color={Colors.secondary.onContainer}
-                  />
-                )}
-                <Text
+          <View style={styles.tabGroup}>
+            {(["all", "friends", "contacts", "requests"] as TabType[]).map(
+              (tab, i, arr) => (
+                <TouchableOpacity
+                  key={tab}
+                  onPress={() => setActiveTab(tab)}
                   style={[
-                    styles.tabText,
-                    activeTab === tab && styles.tabTextActive,
+                    styles.tab,
+                    groupedCornersH(groupPositionFor(i, arr.length)),
+                    activeTab === tab && styles.tabActive,
                   ]}
                 >
-                  {tab === "all"
-                    ? `All (${allPeople.length})`
-                    : tab === "friends"
-                    ? `Friends (${friends.length})`
-                    : tab === "contacts"
-                    ? `Contacts (${contacts.length})`
-                    : `Requests`}
-                </Text>
-                {tab === "requests" && incomingRequests.length > 0 && (
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>
-                      {incomingRequests.length}
-                    </Text>
-                  </View>
-                )}
-              </TouchableOpacity>
-            )
-          )}
+                  {activeTab === tab && (
+                    <MaterialCommunityIcons
+                      name="check"
+                      size={16}
+                      color={Colors.secondary.onContainer}
+                    />
+                  )}
+                  <Text
+                    style={[
+                      styles.tabText,
+                      activeTab === tab && styles.tabTextActive,
+                    ]}
+                  >
+                    {tab === "all"
+                      ? `All (${allPeople.length})`
+                      : tab === "friends"
+                      ? `Friends (${friends.length})`
+                      : tab === "contacts"
+                      ? `Contacts (${contacts.length})`
+                      : `Requests`}
+                  </Text>
+                  {tab === "requests" && incomingRequests.length > 0 && (
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>
+                        {incomingRequests.length}
+                      </Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              )
+            )}
+          </View>
         </ScrollView>
       </View>
 
@@ -688,53 +694,93 @@ function AddContactModal({
             <View style={styles.modalHandle} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Add Contact</Text>
-              <TouchableOpacity onPress={onClose}>
-                <Ionicons name="close" size={24} color={Colors.text.primary} />
+              <TouchableOpacity onPress={onClose} style={styles.modalCloseBtn}>
+                <Ionicons name="close" size={22} color={Colors.text.primary} />
               </TouchableOpacity>
             </View>
 
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Name *</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Enter name"
-                placeholderTextColor={Colors.text.muted}
-                value={name}
-                onChangeText={setName}
-              />
+            {/* Hero — who you're adding */}
+            <View style={styles.addContactHero}>
+              <View style={styles.addContactHeroIcon}>
+                <MaterialCommunityIcons
+                  name="account-plus"
+                  size={28}
+                  color={Colors.primary.onContainer}
+                />
+              </View>
+              <Text style={styles.addContactHeroText}>
+                Track debts with someone who isn't on the app
+              </Text>
             </View>
 
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Phone (optional)</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Phone number"
-                placeholderTextColor={Colors.text.muted}
-                value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
-              />
+            {/* Inputs — vertical connected group */}
+            <View style={styles.inputStack}>
+              <View style={[styles.inputRow, groupedCorners("first")]}>
+                <MaterialCommunityIcons
+                  name="account"
+                  size={20}
+                  color={Colors.text.secondary}
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Name *"
+                  placeholderTextColor={Colors.text.muted}
+                  value={name}
+                  onChangeText={setName}
+                />
+              </View>
+
+              <View style={[styles.inputRow, groupedCorners("middle")]}>
+                <MaterialCommunityIcons
+                  name="phone"
+                  size={20}
+                  color={Colors.text.secondary}
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Phone (optional)"
+                  placeholderTextColor={Colors.text.muted}
+                  value={phone}
+                  onChangeText={setPhone}
+                  keyboardType="phone-pad"
+                />
+              </View>
+
+              <View style={[styles.inputRow, groupedCorners("last")]}>
+                <MaterialCommunityIcons
+                  name="email-outline"
+                  size={20}
+                  color={Colors.text.secondary}
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Email (optional)"
+                  placeholderTextColor={Colors.text.muted}
+                  value={email}
+                  onChangeText={setEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+              </View>
             </View>
 
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Email (optional)</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Email address"
-                placeholderTextColor={Colors.text.muted}
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-            </View>
-
-            <GradientButton
-              title="Add Contact"
+            <TouchableOpacity
+              style={[
+                styles.addContactSubmit,
+                (loading || !name.trim()) && { opacity: 0.38 },
+              ]}
+              disabled={loading || !name.trim()}
               onPress={handleAdd}
-              loading={loading}
-              style={{ marginTop: Spacing.lg }}
-            />
+            >
+              <MaterialCommunityIcons
+                name="check"
+                size={20}
+                color={Colors.primary.onMain}
+              />
+              <Text style={styles.addContactSubmitText}>
+                {loading ? "Adding…" : "Add Contact"}
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -801,29 +847,30 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   tabsWrapper: {
-    height: 48,
+    height: 52,
     marginBottom: Spacing.md,
   },
   tabs: {
     paddingHorizontal: Spacing.lg,
-    gap: Spacing.sm,
     alignItems: "center",
-    height: 48,
+    height: 52,
+  },
+  // M3E connected group — solid tonal segments, 3px seams, big outer corners
+  tabGroup: {
+    flexDirection: "row",
+    gap: 3,
   },
   tab: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: Spacing.lg,
-    borderRadius: Shape.full,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-    backgroundColor: "transparent",
+    justifyContent: "center",
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.surface.container,
     gap: Spacing.xs,
-    height: 36,
+    height: 44,
   },
   tabActive: {
     backgroundColor: Colors.secondary.container,
-    borderColor: Colors.secondary.container,
   },
   tabText: {
     ...Typography.labelMedium,
@@ -1061,7 +1108,7 @@ const styles = StyleSheet.create({
     color: Colors.text.primary,
     fontWeight: "700",
   },
-  // Add Contact Modal
+  // Add Contact Modal — M3E bottom sheet
   addContactModal: {
     backgroundColor: Colors.surface.containerHigh,
     borderTopLeftRadius: Shape.xxl,
@@ -1081,23 +1128,69 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: Spacing.xl,
-  },
-  inputGroup: {
     marginBottom: Spacing.lg,
   },
-  inputLabel: {
-    ...Typography.titleSmall,
-    color: Colors.text.primary,
-    fontWeight: "600",
-    marginBottom: Spacing.sm,
+  modalCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.surface.containerHighest,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addContactHero: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    backgroundColor: Colors.primary.container,
+    borderRadius: Shape.lg,
+    padding: Spacing.lg,
+    marginBottom: Spacing.lg,
+  },
+  addContactHeroIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.primary.main,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addContactHeroText: {
+    ...Typography.bodyMedium,
+    color: Colors.primary.onContainer,
+    flex: 1,
+  },
+  // Inputs — vertical connected group
+  inputStack: {
+    gap: Group.gap,
+    marginBottom: Spacing.lg,
+  },
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    backgroundColor: Colors.surface.container,
+    paddingHorizontal: Spacing.lg,
   },
   input: {
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.lg,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    ...Typography.bodyMedium,
+    flex: 1,
+    ...Typography.bodyLarge,
     color: Colors.text.primary,
+    paddingVertical: Spacing.lg,
+  },
+  addContactSubmit: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    backgroundColor: Colors.primary.main,
+    borderRadius: Shape.full,
+    paddingVertical: Spacing.lg,
+  },
+  addContactSubmitText: {
+    ...Typography.labelLarge,
+    color: Colors.primary.onMain,
+    fontWeight: "700",
+    fontSize: 16,
   },
 });

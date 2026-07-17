@@ -1,5 +1,13 @@
 import { Card } from "@/components/ui/GlassCard";
-import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import {
+  Colors,
+  Group,
+  Shape,
+  Spacing,
+  Typography,
+  groupPositionFor,
+  groupedCorners,
+} from "@/constants/theme";
 import {
   CATEGORY_COLORS,
   CATEGORY_ICONS,
@@ -7,6 +15,7 @@ import {
   useCategoryStore,
 } from "@/store/category-store";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -78,43 +87,56 @@ export default function CustomCategoriesScreen() {
             </TouchableOpacity>
           </Card>
         ) : (
-          customCategories.map((cat, index) => (
-            <Animated.View key={cat.id} entering={FadeInDown.delay(index * 50).springify()}>
-              <Card variant="filled" style={styles.categoryCard}>
+          <View style={styles.categoryGroup}>
+            {customCategories.map((cat, index) => (
+              <Animated.View
+                key={cat.id}
+                entering={FadeInDown.delay(index * 50).springify()}
+              >
                 <View
                   style={[
-                    styles.categoryIcon,
-                    { backgroundColor: cat.color },
+                    styles.categoryCard,
+                    groupedCorners(
+                      groupPositionFor(index, customCategories.length)
+                    ),
                   ]}
                 >
-                  <Ionicons
-                    name={cat.icon as any}
-                    size={24}
-                    color={Colors.surface.background}
-                  />
+                  <View
+                    style={[styles.categoryIcon, { backgroundColor: cat.color }]}
+                  >
+                    <Ionicons
+                      name={cat.icon as any}
+                      size={24}
+                      color={Colors.surface.background}
+                    />
+                  </View>
+                  <View style={styles.categoryInfo}>
+                    <Text style={styles.categoryName}>{cat.name}</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setEditingCategory(cat.id)}
+                    style={styles.editBtn}
+                  >
+                    <MaterialCommunityIcons
+                      name="pencil-outline"
+                      size={18}
+                      color={Colors.secondary.onContainer}
+                    />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => handleDeleteCategory(cat.id, cat.name)}
+                    style={styles.deleteBtn}
+                  >
+                    <MaterialCommunityIcons
+                      name="trash-can-outline"
+                      size={18}
+                      color={Colors.expense}
+                    />
+                  </TouchableOpacity>
                 </View>
-                <View style={styles.categoryInfo}>
-                  <Text style={styles.categoryName}>{cat.name}</Text>
-                </View>
-                <TouchableOpacity
-                  onPress={() => setEditingCategory(cat.id)}
-                  style={styles.editBtn}
-                >
-                  <Ionicons name="pencil" size={18} color={Colors.text.muted} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => handleDeleteCategory(cat.id, cat.name)}
-                  style={styles.deleteBtn}
-                >
-                  <Ionicons
-                    name="trash-outline"
-                    size={18}
-                    color={Colors.error}
-                  />
-                </TouchableOpacity>
-              </Card>
-            </Animated.View>
-          ))
+              </Animated.View>
+            ))}
+          </View>
         )}
       </ScrollView>
 
@@ -188,8 +210,8 @@ function CategoryModal({
               <Text style={modalStyles.title}>
                 {categoryId ? "Edit Category" : "New Category"}
               </Text>
-              <TouchableOpacity onPress={onClose}>
-                <Ionicons name="close" size={24} color={Colors.text.primary} />
+              <TouchableOpacity onPress={onClose} style={modalStyles.closeBtn}>
+                <Ionicons name="close" size={22} color={Colors.text.primary} />
               </TouchableOpacity>
             </View>
 
@@ -197,16 +219,39 @@ function CategoryModal({
               contentContainerStyle={modalStyles.content}
               showsVerticalScrollIndicator={false}
             >
+              {/* Live preview — icon + name in the chosen color */}
+              <View style={modalStyles.preview}>
+                <View
+                  style={[modalStyles.previewIcon, { backgroundColor: color }]}
+                >
+                  <Ionicons
+                    name={icon as any}
+                    size={28}
+                    color={Colors.surface.background}
+                  />
+                </View>
+                <Text style={modalStyles.previewName} numberOfLines={1}>
+                  {name.trim() || "Category name"}
+                </Text>
+              </View>
+
               {/* Name Input */}
               <Text style={modalStyles.label}>Name</Text>
-              <TextInput
-                style={modalStyles.input}
-                value={name}
-                onChangeText={setName}
-                placeholder="Category name"
-                placeholderTextColor={Colors.text.muted}
-                autoFocus
-              />
+              <View style={modalStyles.inputRow}>
+                <MaterialCommunityIcons
+                  name="tag-outline"
+                  size={20}
+                  color={Colors.text.secondary}
+                />
+                <TextInput
+                  style={modalStyles.input}
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="Category name"
+                  placeholderTextColor={Colors.text.muted}
+                  autoFocus
+                />
+              </View>
 
               {/* Color Picker */}
               <Text style={modalStyles.label}>Color</Text>
@@ -222,7 +267,11 @@ function CategoryModal({
                     onPress={() => setColor(c)}
                   >
                     {color === c && (
-                      <Ionicons name="checkmark" size={16} color={Colors.text.inverse} />
+                      <MaterialCommunityIcons
+                        name="check"
+                        size={20}
+                        color={Colors.surface.background}
+                      />
                     )}
                   </TouchableOpacity>
                 ))}
@@ -236,10 +285,7 @@ function CategoryModal({
                     key={iconName}
                     style={[
                       modalStyles.iconItem,
-                      icon === iconName && {
-                        backgroundColor: color,
-                        borderColor: color,
-                      },
+                      icon === iconName && { backgroundColor: color },
                     ]}
                     onPress={() => setIcon(iconName)}
                   >
@@ -258,7 +304,16 @@ function CategoryModal({
             </ScrollView>
 
             {/* Save Button */}
-            <TouchableOpacity style={modalStyles.saveBtn} onPress={handleSave}>
+            <TouchableOpacity
+              style={[modalStyles.saveBtn, !name.trim() && { opacity: 0.38 }]}
+              disabled={!name.trim()}
+              onPress={handleSave}
+            >
+              <MaterialCommunityIcons
+                name="check"
+                size={20}
+                color={Colors.primary.onMain}
+              />
               <Text style={modalStyles.saveBtnText}>
                 {categoryId ? "Update" : "Create"} Category
               </Text>
@@ -333,12 +388,15 @@ const styles = StyleSheet.create({
     color: Colors.primary.onMain,
     fontWeight: "600",
   },
+  // M3E connected list group
+  categoryGroup: {
+    gap: Group.gap,
+  },
   categoryCard: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: Spacing.sm,
     padding: Spacing.md,
-    borderRadius: Shape.xl,
+    backgroundColor: Colors.surface.container,
   },
   categoryIcon: {
     width: 48,
@@ -352,16 +410,27 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.md,
   },
   categoryName: {
-    ...Typography.bodyLarge,
+    ...Typography.titleMedium,
     color: Colors.text.primary,
-    fontWeight: "600",
+    fontWeight: "700",
   },
+  // Solid tonal action chips (M3E — no bare glyph buttons)
   editBtn: {
-    padding: Spacing.sm,
-    marginRight: Spacing.xs,
+    width: 40,
+    height: 40,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.secondary.container,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: Spacing.sm,
   },
   deleteBtn: {
-    padding: Spacing.sm,
+    width: 40,
+    height: 40,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.errorContainer,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });
 
@@ -399,8 +468,38 @@ const modalStyles = StyleSheet.create({
     color: Colors.text.primary,
     fontWeight: "700",
   },
+  closeBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.surface.containerHighest,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   content: {
     paddingBottom: Spacing.lg,
+  },
+  // Live preview block
+  preview: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.lg,
+    padding: Spacing.lg,
+  },
+  previewIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: Shape.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  previewName: {
+    ...Typography.titleLarge,
+    color: Colors.text.primary,
+    fontWeight: "700",
+    flex: 1,
   },
   label: {
     ...Typography.titleSmall,
@@ -409,11 +508,17 @@ const modalStyles = StyleSheet.create({
     marginBottom: Spacing.sm,
     marginTop: Spacing.lg,
   },
-  input: {
-    backgroundColor: Colors.surface.containerHighest,
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    backgroundColor: Colors.surface.container,
     borderRadius: Shape.lg,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+  },
+  input: {
+    flex: 1,
+    paddingVertical: Spacing.lg,
     ...Typography.bodyLarge,
     color: Colors.text.primary,
   },
@@ -423,16 +528,15 @@ const modalStyles = StyleSheet.create({
     gap: Spacing.sm,
   },
   colorItem: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 3,
-    borderColor: "transparent",
   },
+  // Selected color morphs to a circle (M3E shape-shift selection)
   colorItemSelected: {
-    borderColor: Colors.text.primary,
+    borderRadius: Shape.full,
   },
   iconGrid: {
     flexDirection: "row",
@@ -445,20 +549,22 @@ const modalStyles = StyleSheet.create({
     borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Colors.surface.containerHigh,
-    borderWidth: 2,
-    borderColor: "transparent",
+    backgroundColor: Colors.surface.container,
   },
   saveBtn: {
-    backgroundColor: Colors.primary.main,
-    paddingVertical: Spacing.md,
-    borderRadius: Shape.full,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    backgroundColor: Colors.primary.main,
+    paddingVertical: Spacing.lg,
+    borderRadius: Shape.full,
     marginTop: Spacing.md,
   },
   saveBtnText: {
     ...Typography.labelLarge,
     color: Colors.primary.onMain,
     fontWeight: "700",
+    fontSize: 16,
   },
 });

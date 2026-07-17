@@ -1,12 +1,14 @@
-import { Card } from "@/components/ui/GlassCard";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import {
     Categories,
     CategoryKey,
     Colors,
+    Group,
     Shape,
     Spacing,
     Typography,
+    groupPositionFor,
+    groupedCorners,
 } from "@/constants/theme";
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useSettingsStore } from "@/store/settings-store";
@@ -34,6 +36,8 @@ export default function ManageDefaultsScreen() {
     setDefaultCategoryId,
   } = useSettingsStore();
 
+  const categoryKeys = Object.keys(Categories) as CategoryKey[];
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
@@ -45,99 +49,97 @@ export default function ManageDefaultsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {/* Default Account */}
+        {/* Default Account — M3E connected group */}
         <Animated.View entering={FadeInDown.delay(100).springify()}>
           <Text style={styles.sectionTitle}>Default Payment Account</Text>
-          <Card variant="filled" style={styles.card}>
-            {accounts.map((account) => {
+          <View style={styles.group}>
+            {accounts.map((account, i) => {
               const isSelected = defaultAccountId === account.id;
               return (
                 <TouchableOpacity
                   key={account.id}
-                  style={[styles.item, isSelected && styles.itemSelected]}
+                  style={[
+                    styles.item,
+                    groupedCorners(groupPositionFor(i, accounts.length)),
+                    isSelected && styles.itemSelected,
+                  ]}
                   onPress={() => setDefaultAccountId(account.id)}
+                  activeOpacity={0.7}
                 >
-                  <View style={styles.itemInfo}>
-                    <View
-                      style={[
-                        styles.iconBox,
-                        { backgroundColor: account.color },
-                      ]}
-                    >
-                      <MaterialCommunityIcons
-                        name={getValidAccountIcon(account.icon) as any}
-                        size={20}
-                        color={Colors.surface.background}
-                      />
-                    </View>
-                    <Text
-                      style={[
-                        styles.itemText,
-                        isSelected && styles.itemTextSelected,
-                      ]}
-                    >
-                      {account.name}
-                    </Text>
+                  <View
+                    style={[styles.iconBox, { backgroundColor: account.color }]}
+                  >
+                    <MaterialCommunityIcons
+                      name={getValidAccountIcon(account.icon) as any}
+                      size={22}
+                      color={Colors.surface.background}
+                    />
                   </View>
+                  <Text
+                    style={[
+                      styles.itemText,
+                      isSelected && styles.itemTextSelected,
+                    ]}
+                  >
+                    {account.name}
+                  </Text>
                   {isSelected && (
-                    <Ionicons
-                      name="checkmark-circle"
+                    <MaterialCommunityIcons
+                      name="check-circle"
                       size={24}
-                      color={Colors.primary.onContainer}
+                      color={Colors.secondary.onContainer}
                     />
                   )}
                 </TouchableOpacity>
               );
             })}
-          </Card>
+          </View>
         </Animated.View>
 
-        {/* Default Category */}
+        {/* Default Category — M3E connected group */}
         <Animated.View entering={FadeInDown.delay(200).springify()}>
           <Text style={styles.sectionTitle}>Default Category</Text>
-          <Card variant="filled" style={styles.card}>
-            {(Object.keys(Categories) as CategoryKey[]).map((key) => {
+          <View style={styles.group}>
+            {categoryKeys.map((key, i) => {
               const category = Categories[key];
               const isSelected = defaultCategoryId === key;
-
-              // Don't show 'Other' as default if not needed, but user might want it.
-              // The user restricted categories to: Food, Transport, Shopping, Education.
-              // My theme.ts has these 4 + Other.
-
               return (
                 <TouchableOpacity
                   key={key}
-                  style={[styles.item, isSelected && styles.itemSelected]}
+                  style={[
+                    styles.item,
+                    groupedCorners(groupPositionFor(i, categoryKeys.length)),
+                    isSelected && styles.itemSelected,
+                  ]}
                   onPress={() => setDefaultCategoryId(key)}
+                  activeOpacity={0.7}
                 >
-                  <View style={styles.itemInfo}>
-                    <CategoryIcon
-                      name={category.ionIcon}
-                      color={category.color}
-                      size={20}
-                      contained
-                      containerSize={40}
-                    />
-                    <Text
-                      style={[
-                        styles.itemText,
-                        isSelected && styles.itemTextSelected,
-                      ]}
-                    >
-                      {category.label}
-                    </Text>
-                  </View>
+                  <CategoryIcon
+                    name={category.ionIcon}
+                    color={category.color}
+                    size={22}
+                    contained
+                    containerSize={44}
+                  />
+                  <Text
+                    style={[
+                      styles.itemText,
+                      isSelected && styles.itemTextSelected,
+                    ]}
+                  >
+                    {category.label}
+                  </Text>
                   {isSelected && (
-                    <Ionicons
-                      name="checkmark-circle"
+                    <MaterialCommunityIcons
+                      name="check-circle"
                       size={24}
-                      color={Colors.primary.onContainer}
+                      color={Colors.secondary.onContainer}
                     />
                   )}
                 </TouchableOpacity>
               );
             })}
-          </Card>
+          </View>
         </Animated.View>
       </ScrollView>
     </View>
@@ -180,38 +182,35 @@ const styles = StyleSheet.create({
     marginTop: Spacing.lg,
     marginBottom: Spacing.sm,
   },
-  card: {
-    padding: 0,
-    overflow: "hidden",
-    borderRadius: Shape.xl,
+  // M3E connected list group
+  group: {
+    gap: Group.gap,
   },
   item: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: Spacing.md,
     padding: Spacing.md,
+    backgroundColor: Colors.surface.container,
   },
   itemSelected: {
-    backgroundColor: Colors.primary.container,
-  },
-  itemInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.md,
+    backgroundColor: Colors.secondary.container,
   },
   iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: Shape.sm,
+    width: 44,
+    height: 44,
+    borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",
   },
   itemText: {
-    ...Typography.bodyMedium,
+    ...Typography.bodyLarge,
     color: Colors.text.primary,
+    flex: 1,
+    fontWeight: "500",
   },
   itemTextSelected: {
-    color: Colors.primary.onContainer,
-    fontWeight: "600",
+    color: Colors.secondary.onContainer,
+    fontWeight: "700",
   },
 });

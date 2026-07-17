@@ -1,0 +1,95 @@
+adb logcat | findstr /I "AndroidRuntime ReactNative Expo FATAL Exception"
+07-17 04:03:55.331 15625 15625 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS=''; exec logcat'
+07-17 04:03:57.050 17931 17931 D nativeloader: Load /data/app/~~pAELr-z35-rqDhWDAQmb6g==/com.budgett.app-vJbyHj0u6p62l_CQjcBUiQ==/base.apk!/lib/arm64-v8a/libreactnative.so using class loader ns clns-9 (caller=/data/app/~~pAELr-z35-rqDhWDAQmb6g==/com.budgett.app-vJbyHj0u6p62l_CQjcBUiQ==/base.apk): ok
+07-17 04:03:57.051 17931 17931 D jni_lib_merge: Preparing to register libreactnativeblob_so.  onload_func: 0x749be5c5b0
+07-17 04:03:57.051 17931 17931 D jni_lib_merge: Preparing to register libreactnativejni_so.  onload_func: 0x749be76b24
+07-17 04:03:57.051 17931 17931 D jni_lib_merge: Preparing to register libreactnativejni_common_so.  onload_func: 0x749be7d458
+07-17 04:03:57.057 17931 17931 D jni_lib_merge: Preparing to register libreactnativeblob_so.  onload_func: 0x749be5c5b0
+07-17 04:03:57.057 17931 17931 D jni_lib_merge: Preparing to register libreactnativejni_so.  onload_func: 0x749be76b24
+07-17 04:03:57.057 17931 17931 D jni_lib_merge: Preparing to register libreactnativejni_common_so.  onload_func: 0x749be7d458
+07-17 04:03:57.061 17931 17931 D jni_lib_merge: Preparing to register libreactnativeblob_so.  onload_func: 0x749be5c5b0
+07-17 04:03:57.061 17931 17931 D jni_lib_merge: Preparing to register libreactnativejni_so.  onload_func: 0x749be76b24
+07-17 04:03:57.061 17931 17931 D jni_lib_merge: Preparing to register libreactnativejni_common_so.  onload_func: 0x749be7d458
+07-17 04:03:57.334 17931 17966 I ExpoModulesCore: Γ£à AppContext was initialized
+07-17 04:03:57.444 17931 17967 D nativeloader: Load /data/app/~~pAELr-z35-rqDhWDAQmb6g==/com.budgett.app-vJbyHj0u6p62l_CQjcBUiQ==/base.apk!/lib/arm64-v8a/libexpo-modules-core.so using class loader ns clns-9 (caller=/data/app/~~pAELr-z35-rqDhWDAQmb6g==/com.budgett.app-vJbyHj0u6p62l_CQjcBUiQ==/base.apk): ok
+07-17 04:03:57.460 17931 17967 W unknown:ViewManagerPropertyUpdater: Could not find generated setter for class expo.modules.kotlin.views.SimpleViewManagerWrapper
+07-17 04:03:57.561 17931 17967 I ExpoModulesCore: Γ£à JSI interop was installed
+07-17 04:03:57.563 17931 17967 I ExpoModulesCore: Γ£à Constants were exported
+07-17 04:03:57.594 17931 17967 I ReactNativeJS: Running "main"
+07-17 04:03:57.682 17931 17967 V AsyncStorageExpoMigration: No scoped database found
+07-17 04:03:57.703 17931 17967 W ReactNativeJS: '[2026-07-16T22:33:57.703Z]  @firebase/auth:', 'Auth (12.16.0): \nYou are initializing Firebase Auth for React Native without providing\nAsyncStorage. Auth state will default to memory persistence and will not\npersist between sessions. In order to persist auth state, install the package\n"@react-native-async-storage/async-storage" and provide it to\ninitializeAuth:\n\nimport { initializeAuth, getReactNativePersistence } from \'firebase/auth\';\n\n// For @react-native-async-storage/async-storage v3:\nimport { createAsyncStorage } from \'@react-native-async-storage/async-storage\';\nconst appStorage = createAsyncStorage("app");\nconst persistence = getReactNativePersistence(appStorage);\n\n/*\n// For @react-native-async-storage/async-storage v2:\nimport ReactNativeAsyncStorage from \'@react-native-async-storage/async-storage\';\nconst persistence = getReactNativePersistence(ReactNativeAsyncStorage);\n*/\n\n// Then, initialize auth:\nconst auth = initializeAuth(app, {\n  persistence\n});\n'
+07-17 04:03:57.704 17931 17967 E ReactNativeJS: { [FirebaseError: Firebase: Error (auth/invalid-api-key).]
+07-17 04:03:57.704 17931 17967 E ReactNativeJS:   code: 'auth/invalid-api-key',
+07-17 04:03:57.704 17931 17967 E ReactNativeJS:   customData: { appName: '[DEFAULT]' },
+07-17 04:03:57.704 17931 17967 E ReactNativeJS:   name: 'FirebaseError' }
+07-17 04:03:57.707 17931 17967 E ReactNativeJS: { [FirebaseError: Firebase: Error (auth/invalid-api-key).]
+07-17 04:03:57.707 17931 17967 E ReactNativeJS:   code: 'auth/invalid-api-key',
+07-17 04:03:57.707 17931 17967 E ReactNativeJS:   customData: { appName: '[DEFAULT]' },
+07-17 04:03:57.707 17931 17967 E ReactNativeJS:   name: 'FirebaseError' }
+07-17 04:03:57.709 17931 17970 W unknown:BridgelessReact: ReactHost{0}.handleHostException(message = "FirebaseError: Firebase: Error (auth/invalid-api-key)., stack:
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: FATAL EXCEPTION: mqt_v_native
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: Process: com.budgett.app, PID: 17931
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: com.facebook.react.common.JavascriptException: FirebaseError: Firebase: Error (auth/invalid-api-key)., stack:
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: createErrorInternal@1:1588533
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: _assert@1:1588766
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: anonymous@1:1613109
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: getOrInitializeService@1:1553680
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: initialize@1:1553156
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: initializeAuth@1:1599248
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: getAuth@1:1581002
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: anonymous@1:1535333
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: loadModuleImplementation@1:49435
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: guardedLoadModule@1:48958
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: metroRequire@1:48468
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: anonymous@1:2295512
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: loadModuleImplementation@1:49435
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: guardedLoadModule@1:48958
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: metroRequire@1:48468
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: anonymous@1:2538240
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: loadModuleImplementation@1:49435
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: guardedLoadModule@1:48914
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: metroRequire@1:48468
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: get@1:809644
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: metroContext@1:809322
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: loadRoute@1:1103873
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: getLayoutNode@1:1106016
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: _loop3@1:1103765
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: getDirectoryTree@1:1101539
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: getRoutes@1:1100524
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: getRoutes@1:1099520
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: useStore@1:1071050
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: ContextNavigator@1:1137944
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: renderWithHooks@1:237469
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: updateFunctionComponent@1:256282
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: beginWork@1:264132
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: performUnitOfWork@1:282805
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: workLoopSync@1:281813
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: renderRootSync@1:281645
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: performWorkOnRoot@1:279070
+07-17 04:03:57.709 17931 17970 E AndroidRuntime: performWorkOnRootViaSchedulerTask@1:232929
+07-17 04:03:57.709 17931 17970 E AndroidRuntime:
+07-17 04:03:57.709 17931 17970 E AndroidRuntime:        at com.facebook.react.modules.core.ExceptionsManagerModule.reportException(SourceFile:76)
+07-17 04:03:57.709 17931 17970 E AndroidRuntime:        at com.facebook.jni.NativeRunnable.run(Native Method)
+07-17 04:03:57.709 17931 17970 E AndroidRuntime:        at android.os.Handler.handleCallback(Handler.java:1070)
+07-17 04:03:57.709 17931 17970 E AndroidRuntime:        at android.os.Handler.dispatchMessage(Handler.java:125)
+07-17 04:03:57.709 17931 17970 E AndroidRuntime:        at com.facebook.react.bridge.queue.MessageQueueThreadHandler.dispatchMessage(SourceFile:6)
+07-17 04:03:57.709 17931 17970 E AndroidRuntime:        at android.os.Looper.dispatchMessage(Looper.java:358)
+07-17 04:03:57.709 17931 17970 E AndroidRuntime:        at android.os.Looper.loopOnce(Looper.java:288)
+07-17 04:03:57.709 17931 17970 E AndroidRuntime:        at android.os.Looper.loop(Looper.java:392)
+07-17 04:03:57.709 17931 17970 E AndroidRuntime:        at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion.startNewBackgroundThread$lambda$1(SourceFile:38)
+07-17 04:03:57.709 17931 17970 E AndroidRuntime:        at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion.a(SourceFile:1)
+07-17 04:03:57.709 17931 17970 E AndroidRuntime:        at com.facebook.react.bridge.queue.c.run(SourceFile:1)
+07-17 04:03:57.709 17931 17970 E AndroidRuntime:        at java.lang.Thread.run(Thread.java:1572)
+07-17 04:03:57.709 17931 17967 E ReactNativeJS: { [FirebaseError: Firebase: Error (auth/invalid-api-key).]
+07-17 04:03:57.709 17931 17967 E ReactNativeJS:   code: 'auth/invalid-api-key',
+07-17 04:03:57.709 17931 17967 E ReactNativeJS:   customData: { appName: '[DEFAULT]' },
+07-17 04:03:57.709 17931 17967 E ReactNativeJS:   name: 'FirebaseError' }
+07-17 04:03:57.710 17931 17967 E ReactNativeJS: { [FirebaseError: Firebase: Error (auth/invalid-api-key).]
+07-17 04:03:57.710 17931 17967 E ReactNativeJS:   code: 'auth/invalid-api-key',
+07-17 04:03:57.710 17931 17967 E ReactNativeJS:   customData: { appName: '[DEFAULT]' },
+07-17 04:03:57.710 17931 17967 E ReactNativeJS:   name: 'FirebaseError' }
+07-17 04:03:57.712 17931 17967 E ReactNativeJS: { [TypeError: Cannot read property 'ErrorBoundary' of undefined]
+07-17 04:03:57.712 17931 17967 E ReactNativeJS:   componentStack: '\n    at ContextNavigator (address at index.android.bundle:1:1137786)\n    at ExpoRoot (address at index.android.bundle:1:1137429)\n    at App (<anonymous>)\n    at RCTView (<anonymous>)\n    at View (address at index.android.bundle:1:478853)\n    at AppContainer (address at index.android.bundle:1:478180)',
+07-17 04:03:57.712 17931 17967 E ReactNativeJS:   isComponentError: true }
+07-17 04:03:58.110 18512 18512 W HBD     : java.lang.Exception
+07-17 04:03:58.749 17931 17931 E unknown:ReactNative: Tried to remove non-existent frame callbackss

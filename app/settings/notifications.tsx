@@ -1,7 +1,15 @@
-import { Card } from "@/components/ui/GlassCard";
-import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import {
+    Colors,
+    Group,
+    GroupPosition,
+    Shape,
+    Spacing,
+    Typography,
+    groupedCorners,
+} from "@/constants/theme";
 import { useSettingsStore } from "@/store/settings-store";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React from "react";
 import {
@@ -36,48 +44,58 @@ export default function NotificationsScreen() {
         {/* Push Notifications */}
         <Animated.View entering={FadeInDown.delay(100).springify()}>
           <Text style={styles.sectionTitle}>Push Notifications</Text>
-          <Card variant="filled" style={styles.card}>
+          <View style={styles.group}>
             <NotificationToggle
-              icon="notifications-outline"
+              icon="bell"
+              container={Colors.primary.container}
+              onContainer={Colors.primary.onContainer}
               title="Enable Notifications"
               subtitle="Receive updates about splits and settlements"
               value={notificationsEnabled}
               onValueChange={setNotificationsEnabled}
+              position="single"
             />
-          </Card>
+          </View>
         </Animated.View>
 
-        {/* Notification Types */}
+        {/* Notification Types — M3E connected group */}
         <Animated.View entering={FadeInDown.delay(200).springify()}>
           <Text style={styles.sectionTitle}>Notification Types</Text>
-          <Card variant="filled" style={styles.card}>
+          <View style={styles.group}>
             <NotificationToggle
-              icon="cash-outline"
+              icon="cash-plus"
+              container={Colors.secondary.container}
+              onContainer={Colors.secondary.onContainer}
               title="Expense Added"
               subtitle="When someone adds you to an expense"
               value={notificationsEnabled}
               onValueChange={() => {}}
               disabled={!notificationsEnabled}
+              position="first"
             />
-            <View style={styles.divider} />
             <NotificationToggle
-              icon="checkmark-circle-outline"
+              icon="handshake"
+              container={Colors.tertiary.container}
+              onContainer={Colors.tertiary.onContainer}
               title="Settlement Received"
               subtitle="When someone settles up with you"
               value={notificationsEnabled}
               onValueChange={() => {}}
               disabled={!notificationsEnabled}
+              position="middle"
             />
-            <View style={styles.divider} />
             <NotificationToggle
-              icon="person-add-outline"
+              icon="account-plus"
+              container={Colors.primary.container}
+              onContainer={Colors.primary.onContainer}
               title="Friend Requests"
               subtitle="When someone sends you a friend request"
               value={notificationsEnabled}
               onValueChange={() => {}}
               disabled={!notificationsEnabled}
+              position="last"
             />
-          </Card>
+          </View>
         </Animated.View>
       </ScrollView>
     </View>
@@ -86,26 +104,36 @@ export default function NotificationsScreen() {
 
 function NotificationToggle({
   icon,
+  container,
+  onContainer,
   title,
   subtitle,
   value,
   onValueChange,
   disabled = false,
+  position = "single",
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  container: string;
+  onContainer: string;
   title: string;
   subtitle: string;
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
+  position?: GroupPosition;
 }) {
   return (
-    <View style={[styles.toggleItem, disabled && styles.toggleItemDisabled]}>
-      <Ionicons
-        name={icon}
-        size={22}
-        color={disabled ? Colors.text.muted : Colors.text.secondary}
-      />
+    <View
+      style={[
+        styles.toggleItem,
+        groupedCorners(position),
+        disabled && styles.toggleItemDisabled,
+      ]}
+    >
+      <View style={[styles.toggleIcon, { backgroundColor: container }]}>
+        <MaterialCommunityIcons name={icon} size={20} color={onContainer} />
+      </View>
       <View style={styles.toggleContent}>
         <Text
           style={[styles.toggleTitle, disabled && styles.toggleTitleDisabled]}
@@ -119,10 +147,10 @@ function NotificationToggle({
         onValueChange={onValueChange}
         disabled={disabled}
         trackColor={{
-          false: Colors.surface.containerHigh,
+          false: Colors.surface.containerHighest,
           true: Colors.primary.main,
         }}
-        thumbColor={value ? "#fff" : Colors.text.muted}
+        thumbColor={value ? Colors.primary.onMain : Colors.text.muted}
       />
     </View>
   );
@@ -164,27 +192,34 @@ const styles = StyleSheet.create({
     marginTop: Spacing.lg,
     marginBottom: Spacing.sm,
   },
-  card: {
-    padding: 0,
-    overflow: "hidden",
-    borderRadius: Shape.xl,
+  // M3E connected list group
+  group: {
+    gap: Group.gap,
   },
   toggleItem: {
     flexDirection: "row",
     alignItems: "center",
     padding: Spacing.lg,
     gap: Spacing.md,
+    backgroundColor: Colors.surface.container,
   },
   toggleItemDisabled: {
     opacity: 0.5,
+  },
+  toggleIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: Shape.md,
+    alignItems: "center",
+    justifyContent: "center",
   },
   toggleContent: {
     flex: 1,
   },
   toggleTitle: {
-    ...Typography.bodyMedium,
+    ...Typography.bodyLarge,
     color: Colors.text.primary,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   toggleTitleDisabled: {
     color: Colors.text.muted,
@@ -193,10 +228,5 @@ const styles = StyleSheet.create({
     ...Typography.bodySmall,
     color: Colors.text.muted,
     marginTop: 2,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Colors.outlineVariant,
-    marginHorizontal: Spacing.lg,
   },
 });

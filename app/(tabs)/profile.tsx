@@ -6,7 +6,6 @@ import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useState } from "react";
@@ -111,15 +110,17 @@ export default function SettingsScreen() {
           <Text style={styles.sectionLabel}>ACCOUNT</Text>
           <View style={styles.menuGroup}>
             <SettingsItem
-              icon="person-outline"
-              iconColor={Colors.primary.main}
+              icon="account-edit"
+              container={Colors.primary.container}
+              onContainer={Colors.primary.onContainer}
               title="Edit Profile"
               onPress={() => router.push("/settings/profile")}
               position="first"
             />
             <SettingsItem
-              icon="wallet-outline"
-              iconColor={Colors.secondary.main}
+              icon="wallet"
+              container={Colors.secondary.container}
+              onContainer={Colors.secondary.onContainer}
               title="Manage Accounts"
               onPress={() => router.push("/settings/accounts")}
               position="last"
@@ -135,32 +136,36 @@ export default function SettingsScreen() {
           <Text style={styles.sectionLabel}>PREFERENCES</Text>
           <View style={styles.menuGroup}>
             <SettingsItem
-              icon="options-outline"
-              iconColor={Colors.tertiary.main}
+              icon="tune-variant"
+              container={Colors.tertiary.container}
+              onContainer={Colors.tertiary.onContainer}
               title="Defaults"
               subtitle="Default account, category"
               onPress={() => router.push("/settings/defaults")}
               position="first"
             />
             <SettingsItem
-              icon="grid-outline"
-              iconColor={Colors.categoryColors.entertainment}
+              icon="shape"
+              container={Colors.primary.container}
+              onContainer={Colors.primary.onContainer}
               title="Custom Categories"
               subtitle="Create your own categories"
               onPress={() => router.push("/settings/categories")}
               position="middle"
             />
             <SettingsItem
-              icon="flash-outline"
-              iconColor={Colors.warning}
+              icon="lightning-bolt"
+              container={Colors.secondary.container}
+              onContainer={Colors.secondary.onContainer}
               title="Quick Transactions"
               subtitle="One-tap expense templates"
               onPress={() => router.push("/settings/quick-transactions")}
               position="middle"
             />
             <SettingsItem
-              icon="notifications-outline"
-              iconColor={Colors.accent.cyan}
+              icon="bell"
+              container={Colors.tertiary.container}
+              onContainer={Colors.tertiary.onContainer}
               title="Notifications"
               onPress={() => router.push("/settings/notifications")}
               position="last"
@@ -200,14 +205,16 @@ export default function SettingsScreen() {
 
 function SettingsItem({
   icon,
-  iconColor,
+  container,
+  onContainer,
   title,
   subtitle,
   onPress,
   position = "single",
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
-  iconColor: string;
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  container: string;
+  onContainer: string;
   title: string;
   subtitle?: string;
   onPress: () => void;
@@ -242,14 +249,18 @@ function SettingsItem({
       onPress={onPress}
       activeOpacity={0.7}
     >
-      <View style={styles.menuItemIcon}>
-        <Ionicons name={icon} size={20} color={iconColor} />
+      <View style={[styles.menuItemIcon, { backgroundColor: container }]}>
+        <MaterialCommunityIcons name={icon} size={20} color={onContainer} />
       </View>
       <View style={styles.menuItemContent}>
         <Text style={styles.menuItemText}>{title}</Text>
         {subtitle && <Text style={styles.menuItemSubtitle}>{subtitle}</Text>}
       </View>
-      <Ionicons name="chevron-forward" size={18} color={Colors.text.muted} />
+      <MaterialCommunityIcons
+        name="chevron-right"
+        size={20}
+        color={Colors.text.muted}
+      />
     </TouchableOpacity>
   );
 }

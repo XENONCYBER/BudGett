@@ -5,15 +5,19 @@ import {
     Categories,
     CategoryKey,
     Colors,
+    Group,
     Shape,
     Spacing,
     Typography,
+    groupPositionFor,
+    groupedCorners,
 } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
 import { useCategoryStore } from "@/store/category-store";
 import { useQuickTransactionStore } from "@/store/quick-transaction-store";
 import { useSettingsStore } from "@/store/settings-store";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -108,67 +112,76 @@ export default function QuickTransactionsScreen() {
             </TouchableOpacity>
           </Card>
         ) : (
-          quickTransactions.map((qt, index) => {
-            const cat =
-              Categories[qt.category as CategoryKey] || Categories.other;
-            return (
-              <Animated.View
-                key={qt.id}
-                entering={FadeInDown.delay(index * 50).springify()}
-              >
-                <Card variant="filled" style={styles.templateCard}>
-                  <CategoryIcon
-                    name={cat.ionIcon}
-                    color={cat.color}
-                    size={22}
-                    contained
-                    style={styles.templateIcon}
-                  />
-                  <View style={styles.templateInfo}>
-                    <Text style={styles.templateTitle}>{qt.title}</Text>
-                    <Text style={styles.templateMeta}>
-                      {cat.label} • Used {qt.usageCount} times
-                    </Text>
-                  </View>
-                  <Text
+          <View style={styles.templateGroup}>
+            {quickTransactions.map((qt, index) => {
+              const cat =
+                Categories[qt.category as CategoryKey] || Categories.other;
+              return (
+                <Animated.View
+                  key={qt.id}
+                  entering={FadeInDown.delay(index * 50).springify()}
+                >
+                  <View
                     style={[
-                      styles.templateAmount,
-                      {
-                        color:
-                          qt.type === "expense"
-                            ? Colors.expense
-                            : Colors.income,
-                      },
+                      styles.templateCard,
+                      groupedCorners(
+                        groupPositionFor(index, quickTransactions.length)
+                      ),
                     ]}
                   >
-                    {formatCurrency(qt.amount)}
-                  </Text>
-                  <View style={styles.templateActions}>
-                    <TouchableOpacity
-                      onPress={() => setEditingId(qt.id)}
-                      style={styles.actionBtn}
+                    <CategoryIcon
+                      name={cat.ionIcon}
+                      color={cat.color}
+                      size={22}
+                      contained
+                      style={styles.templateIcon}
+                    />
+                    <View style={styles.templateInfo}>
+                      <Text style={styles.templateTitle}>{qt.title}</Text>
+                      <Text style={styles.templateMeta}>
+                        {cat.label} • Used {qt.usageCount} times
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.templateAmount,
+                        {
+                          color:
+                            qt.type === "expense"
+                              ? Colors.expense
+                              : Colors.income,
+                        },
+                      ]}
                     >
-                      <Ionicons
-                        name="pencil"
-                        size={16}
-                        color={Colors.text.muted}
-                      />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => handleDelete(qt.id, qt.title)}
-                      style={styles.actionBtn}
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={16}
-                        color={Colors.error}
-                      />
-                    </TouchableOpacity>
+                      {formatCurrency(qt.amount)}
+                    </Text>
+                    <View style={styles.templateActions}>
+                      <TouchableOpacity
+                        onPress={() => setEditingId(qt.id)}
+                        style={styles.editBtn}
+                      >
+                        <MaterialCommunityIcons
+                          name="pencil-outline"
+                          size={16}
+                          color={Colors.secondary.onContainer}
+                        />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => handleDelete(qt.id, qt.title)}
+                        style={styles.deleteBtn}
+                      >
+                        <MaterialCommunityIcons
+                          name="trash-can-outline"
+                          size={16}
+                          color={Colors.expense}
+                        />
+                      </TouchableOpacity>
+                    </View>
                   </View>
-                </Card>
-              </Animated.View>
-            );
-          })
+                </Animated.View>
+              );
+            })}
+          </View>
         )}
       </ScrollView>
 
@@ -310,8 +323,8 @@ function QuickTransactionModal({
               <Text style={modalStyles.title}>
                 {editId ? "Edit Template" : "New Template"}
               </Text>
-              <TouchableOpacity onPress={onClose}>
-                <Ionicons name="close" size={24} color={Colors.text.primary} />
+              <TouchableOpacity onPress={onClose} style={modalStyles.closeBtn}>
+                <Ionicons name="close" size={22} color={Colors.text.primary} />
               </TouchableOpacity>
             </View>
 
@@ -320,80 +333,134 @@ function QuickTransactionModal({
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
-              {/* Type Toggle */}
-              <View style={modalStyles.typeToggle}>
-                <TouchableOpacity
-                  style={[
-                    modalStyles.typeBtn,
-                    type === "expense" && modalStyles.typeBtnActiveExpense,
-                  ]}
-                  onPress={() => setType("expense")}
-                >
-                  <Text
+              {/* Type + Amount — M3E connected group */}
+              <View style={modalStyles.heroGroup}>
+                <View style={modalStyles.typeToggle}>
+                  <TouchableOpacity
                     style={[
-                      modalStyles.typeBtnText,
-                      type === "expense" && modalStyles.typeBtnTextActive,
+                      modalStyles.typeBtn,
+                      modalStyles.typeBtnLeft,
+                      type === "expense" && modalStyles.typeBtnActiveExpense,
                     ]}
+                    onPress={() => setType("expense")}
                   >
-                    Expense
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    modalStyles.typeBtn,
-                    type === "income" && modalStyles.typeBtnActiveIncome,
-                  ]}
-                  onPress={() => setType("income")}
-                >
-                  <Text
+                    {type === "expense" && (
+                      <MaterialCommunityIcons
+                        name="check"
+                        size={16}
+                        color={Colors.expense}
+                      />
+                    )}
+                    <Text
+                      style={[
+                        modalStyles.typeBtnText,
+                        type === "expense" && {
+                          color: Colors.expense,
+                          fontWeight: "700",
+                        },
+                      ]}
+                    >
+                      Expense
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
                     style={[
-                      modalStyles.typeBtnText,
-                      type === "income" && modalStyles.typeBtnTextActive,
+                      modalStyles.typeBtn,
+                      modalStyles.typeBtnRight,
+                      type === "income" && modalStyles.typeBtnActiveIncome,
                     ]}
+                    onPress={() => setType("income")}
                   >
-                    Income
-                  </Text>
-                </TouchableOpacity>
+                    {type === "income" && (
+                      <MaterialCommunityIcons
+                        name="check"
+                        size={16}
+                        color={Colors.income}
+                      />
+                    )}
+                    <Text
+                      style={[
+                        modalStyles.typeBtnText,
+                        type === "income" && {
+                          color: Colors.income,
+                          fontWeight: "700",
+                        },
+                      ]}
+                    >
+                      Income
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Amount hero */}
+                <View
+                  style={[
+                    modalStyles.amountHero,
+                    {
+                      backgroundColor:
+                        type === "expense"
+                          ? Colors.errorContainer
+                          : Colors.successContainer,
+                    },
+                  ]}
+                >
+                  <TextInput
+                    style={[
+                      modalStyles.amountInput,
+                      {
+                        color:
+                          type === "expense" ? Colors.expense : Colors.income,
+                      },
+                    ]}
+                    value={amount}
+                    onChangeText={setAmount}
+                    placeholder="0"
+                    placeholderTextColor={
+                      type === "expense"
+                        ? Colors.expense + "66"
+                        : Colors.income + "66"
+                    }
+                    keyboardType="decimal-pad"
+                  />
+                </View>
               </View>
 
               {/* Title */}
               <Text style={modalStyles.label}>Title</Text>
-              <TextInput
-                style={modalStyles.input}
-                value={title}
-                onChangeText={setTitle}
-                placeholder="e.g., Biryani"
-                placeholderTextColor={Colors.text.muted}
-              />
-
-              {/* Amount */}
-              <Text style={modalStyles.label}>Amount</Text>
-              <TextInput
-                style={modalStyles.input}
-                value={amount}
-                onChangeText={setAmount}
-                placeholder="0"
-                placeholderTextColor={Colors.text.muted}
-                keyboardType="decimal-pad"
-              />
+              <View style={modalStyles.inputRow}>
+                <MaterialCommunityIcons
+                  name="lightning-bolt"
+                  size={20}
+                  color={Colors.text.secondary}
+                />
+                <TextInput
+                  style={modalStyles.input}
+                  value={title}
+                  onChangeText={setTitle}
+                  placeholder="e.g., Biryani"
+                  placeholderTextColor={Colors.text.muted}
+                />
+              </View>
 
               {/* Category */}
               <Text style={modalStyles.label}>Category</Text>
               <TouchableOpacity
                 style={modalStyles.selector}
-                onPress={() => setShowCategoryPicker(true)}
+                onPress={() => setShowCategoryPicker(!showCategoryPicker)}
               >
                 <CategoryIcon
                   name={selectedCategory?.ionIcon || "dots-hexagon"}
-                  size={20}
+                  size={18}
                   color={selectedCategory?.color || Colors.text.muted}
+                  contained
+                  containerSize={36}
                 />
                 <Text style={modalStyles.selectorText}>
                   {selectedCategory?.name || "Select category"}
                 </Text>
-                <Ionicons
-                  name="chevron-down"
-                  size={20}
+                <MaterialCommunityIcons
+                  name={showCategoryPicker ? "chevron-up" : "chevron-down"}
+                  size={22}
                   color={Colors.text.muted}
                 />
               </TouchableOpacity>
@@ -401,40 +468,43 @@ function QuickTransactionModal({
               {/* Category Picker Inline */}
               {showCategoryPicker && (
                 <View style={modalStyles.categoryGrid}>
-                  {allCategories.map((cat) => (
-                    <TouchableOpacity
-                      key={cat.id}
-                      style={[
-                        modalStyles.categoryChip,
-                        category === cat.id && {
-                          backgroundColor: Colors.surface.containerHighest,
-                          borderColor: cat.color,
-                        },
-                      ]}
-                      onPress={() => {
-                        setCategory(cat.id as CategoryKey);
-                        setShowCategoryPicker(false);
-                      }}
-                    >
-                      <CategoryIcon
-                        name={cat.ionIcon}
-                        size={14}
-                        color={
-                          category === cat.id
-                            ? cat.color
-                            : Colors.text.secondary
-                        }
-                      />
-                      <Text
+                  {allCategories.map((cat) => {
+                    const active = category === cat.id;
+                    return (
+                      <TouchableOpacity
+                        key={cat.id}
                         style={[
-                          modalStyles.categoryChipText,
-                          category === cat.id && { color: cat.color },
+                          modalStyles.categoryChip,
+                          active && { backgroundColor: cat.color },
                         ]}
+                        onPress={() => {
+                          setCategory(cat.id as CategoryKey);
+                          setShowCategoryPicker(false);
+                        }}
                       >
-                        {cat.name}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                        <CategoryIcon
+                          name={cat.ionIcon}
+                          size={14}
+                          color={
+                            active
+                              ? Colors.surface.background
+                              : Colors.text.secondary
+                          }
+                        />
+                        <Text
+                          style={[
+                            modalStyles.categoryChipText,
+                            active && {
+                              color: Colors.surface.background,
+                              fontWeight: "700",
+                            },
+                          ]}
+                        >
+                          {cat.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               )}
 
@@ -442,7 +512,7 @@ function QuickTransactionModal({
               <Text style={modalStyles.label}>Account</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 <View style={modalStyles.accountRow}>
-                  {accounts.map((acc) => (
+                  {accounts.map((acc, i) => (
                     <TouchableOpacity
                       key={acc.id}
                       style={[
@@ -451,7 +521,24 @@ function QuickTransactionModal({
                       ]}
                       onPress={() => setAccountId(acc.id)}
                     >
-                      <Text style={modalStyles.accountName}>{acc.name}</Text>
+                      {accountId === acc.id && (
+                        <MaterialCommunityIcons
+                          name="check"
+                          size={14}
+                          color={Colors.secondary.onContainer}
+                        />
+                      )}
+                      <Text
+                        style={[
+                          modalStyles.accountName,
+                          accountId === acc.id && {
+                            color: Colors.secondary.onContainer,
+                            fontWeight: "700",
+                          },
+                        ]}
+                      >
+                        {acc.name}
+                      </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -459,19 +546,37 @@ function QuickTransactionModal({
 
               {/* Note */}
               <Text style={modalStyles.label}>Note (optional)</Text>
-              <TextInput
-                style={[modalStyles.input, { height: 60 }]}
-                value={note}
-                onChangeText={setNote}
-                placeholder="Add a note..."
-                placeholderTextColor={Colors.text.muted}
-                multiline
-              />
+              <View style={modalStyles.inputRow}>
+                <MaterialCommunityIcons
+                  name="note-text-outline"
+                  size={20}
+                  color={Colors.text.secondary}
+                />
+                <TextInput
+                  style={modalStyles.input}
+                  value={note}
+                  onChangeText={setNote}
+                  placeholder="Add a note..."
+                  placeholderTextColor={Colors.text.muted}
+                  multiline
+                />
+              </View>
             </ScrollView>
 
             {/* Save Button */}
-            <TouchableOpacity style={modalStyles.saveBtn} onPress={handleSave}>
-              <Ionicons name="flash" size={20} color={Colors.primary.onMain} />
+            <TouchableOpacity
+              style={[
+                modalStyles.saveBtn,
+                (!title.trim() || !amount) && { opacity: 0.38 },
+              ]}
+              disabled={!title.trim() || !amount}
+              onPress={handleSave}
+            >
+              <MaterialCommunityIcons
+                name="lightning-bolt"
+                size={20}
+                color={Colors.primary.onMain}
+              />
               <Text style={modalStyles.saveBtnText}>
                 {editId ? "Update" : "Create"} Template
               </Text>
@@ -569,12 +674,15 @@ const styles = StyleSheet.create({
     color: Colors.primary.onMain,
     fontWeight: "600",
   },
+  // M3E connected list group
+  templateGroup: {
+    gap: Group.gap,
+  },
   templateCard: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: Spacing.sm,
     padding: Spacing.md,
-    borderRadius: Shape.xl,
+    backgroundColor: Colors.surface.container,
   },
   templateIcon: {
     width: 48,
@@ -583,17 +691,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  templateEmoji: {
-    fontSize: 22,
-  },
   templateInfo: {
     flex: 1,
     marginLeft: Spacing.md,
   },
   templateTitle: {
-    ...Typography.bodyLarge,
+    ...Typography.titleMedium,
     color: Colors.text.primary,
-    fontWeight: "600",
+    fontWeight: "700",
   },
   templateMeta: {
     ...Typography.labelSmall,
@@ -602,15 +707,29 @@ const styles = StyleSheet.create({
   },
   templateAmount: {
     ...Typography.titleMedium,
-    fontWeight: "700",
+    fontWeight: "800",
     marginRight: Spacing.sm,
   },
   templateActions: {
     flexDirection: "row",
     gap: Spacing.xs,
   },
-  actionBtn: {
-    padding: Spacing.sm,
+  // Solid tonal action chips (M3E)
+  editBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: Shape.sm,
+    backgroundColor: Colors.secondary.container,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  deleteBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: Shape.sm,
+    backgroundColor: Colors.errorContainer,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });
 
@@ -648,21 +767,41 @@ const modalStyles = StyleSheet.create({
     color: Colors.text.primary,
     fontWeight: "700",
   },
+  closeBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: Shape.full,
+    backgroundColor: Colors.surface.containerHighest,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   content: {
     paddingBottom: Spacing.lg,
   },
+  // Hero — connected type toggle + amount block
+  heroGroup: {
+    gap: Group.gap,
+    marginBottom: Spacing.md,
+  },
   typeToggle: {
     flexDirection: "row",
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.full,
-    padding: Spacing.xs,
-    marginBottom: Spacing.lg,
+    gap: Group.gap,
   },
   typeBtn: {
     flex: 1,
-    paddingVertical: Spacing.md,
+    flexDirection: "row",
     alignItems: "center",
-    borderRadius: Shape.full,
+    justifyContent: "center",
+    gap: Spacing.xs,
+    paddingVertical: Spacing.md,
+    borderRadius: Shape.xs,
+    backgroundColor: Colors.surface.container,
+  },
+  typeBtnLeft: {
+    borderTopLeftRadius: Shape.xl,
+  },
+  typeBtnRight: {
+    borderTopRightRadius: Shape.xl,
   },
   typeBtnActiveExpense: {
     backgroundColor: Colors.errorContainer,
@@ -674,9 +813,19 @@ const modalStyles = StyleSheet.create({
     ...Typography.labelMedium,
     color: Colors.text.muted,
   },
-  typeBtnTextActive: {
-    color: Colors.text.primary,
-    fontWeight: "700",
+  amountHero: {
+    alignItems: "center",
+    paddingVertical: Spacing.lg,
+    borderTopLeftRadius: Shape.xs,
+    borderTopRightRadius: Shape.xs,
+    borderBottomLeftRadius: Shape.xl,
+    borderBottomRightRadius: Shape.xl,
+  },
+  amountInput: {
+    ...Typography.amountMedium,
+    textAlign: "center",
+    minWidth: 120,
+    padding: 0,
   },
   label: {
     ...Typography.titleSmall,
@@ -685,30 +834,34 @@ const modalStyles = StyleSheet.create({
     marginBottom: Spacing.sm,
     marginTop: Spacing.md,
   },
-  input: {
-    backgroundColor: Colors.surface.containerHighest,
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    backgroundColor: Colors.surface.container,
     borderRadius: Shape.lg,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+  },
+  input: {
+    flex: 1,
+    paddingVertical: Spacing.lg,
     ...Typography.bodyLarge,
     color: Colors.text.primary,
   },
   selector: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: Colors.surface.containerHigh,
+    backgroundColor: Colors.surface.container,
     borderRadius: Shape.lg,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
-    gap: Spacing.sm,
-  },
-  selectorIcon: {
-    fontSize: 20,
+    gap: Spacing.md,
   },
   selectorText: {
     flex: 1,
     ...Typography.bodyLarge,
     color: Colors.text.primary,
+    fontWeight: "500",
   },
   categoryGrid: {
     flexDirection: "row",
@@ -725,13 +878,8 @@ const modalStyles = StyleSheet.create({
     gap: Spacing.xs,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    borderRadius: Shape.full,
+    borderRadius: Shape.sm,
     backgroundColor: Colors.surface.containerHigh,
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  categoryChipIcon: {
-    fontSize: 14,
   },
   categoryChipText: {
     ...Typography.labelSmall,
@@ -739,16 +887,20 @@ const modalStyles = StyleSheet.create({
   },
   accountRow: {
     flexDirection: "row",
-    gap: Spacing.sm,
+    gap: Group.gap,
   },
   accountChip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: Shape.full,
-    backgroundColor: Colors.surface.containerHigh,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.lg,
+    height: 40,
+    borderRadius: Shape.sm,
+    backgroundColor: Colors.surface.container,
   },
   accountChipActive: {
-    backgroundColor: Colors.primary.main,
+    backgroundColor: Colors.secondary.container,
+    borderRadius: Shape.lg,
   },
   accountName: {
     ...Typography.labelMedium,
@@ -760,7 +912,7 @@ const modalStyles = StyleSheet.create({
     justifyContent: "center",
     gap: Spacing.sm,
     backgroundColor: Colors.primary.main,
-    paddingVertical: Spacing.md,
+    paddingVertical: Spacing.lg,
     borderRadius: Shape.full,
     marginTop: Spacing.md,
   },
@@ -768,5 +920,6 @@ const modalStyles = StyleSheet.create({
     ...Typography.labelLarge,
     color: Colors.primary.onMain,
     fontWeight: "700",
+    fontSize: 16,
   },
 });

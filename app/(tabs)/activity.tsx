@@ -12,6 +12,7 @@ import {
   Typography,
   groupPositionFor,
   groupedCorners,
+  groupedCornersH,
 } from "@/constants/theme";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
@@ -404,78 +405,87 @@ export default function ActivityScreen() {
         </TouchableOpacity>
       </Animated.View>
 
-      {/* Quick Filters — M3 filter chips */}
+      {/* Quick Filters — M3E connected button groups (like home Quick/Settle/Stats) */}
       <Animated.View entering={FadeInDown.delay(200).springify()}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.quickFilters}
         >
-          {(["all", "expenses", "income", "settlements"] as FilterType[]).map(
-            (type) => (
-              <TouchableOpacity
-                key={type}
-                onPress={() => setFilters((f) => ({ ...f, type }))}
-                style={[
-                  styles.quickFilterBtn,
-                  filters.type === type && styles.quickFilterBtnActive,
-                ]}
-              >
-                {filters.type === type && (
-                  <MaterialCommunityIcons
-                    name="check"
-                    size={16}
-                    color={Colors.secondary.onContainer}
-                  />
-                )}
-                <Text
-                  style={[
-                    styles.quickFilterText,
-                    filters.type === type && styles.quickFilterTextActive,
-                  ]}
-                >
-                  {type.charAt(0).toUpperCase() + type.slice(1)}
-                </Text>
-              </TouchableOpacity>
-            )
-          )}
+          <View style={styles.filterGroup}>
+            {(["all", "expenses", "income", "settlements"] as FilterType[]).map(
+              (type, i, arr) => {
+                const active = filters.type === type;
+                return (
+                  <TouchableOpacity
+                    key={type}
+                    onPress={() => setFilters((f) => ({ ...f, type }))}
+                    style={[
+                      styles.quickFilterBtn,
+                      groupedCornersH(groupPositionFor(i, arr.length)),
+                      active && styles.quickFilterBtnActive,
+                    ]}
+                  >
+                    {active && (
+                      <MaterialCommunityIcons
+                        name="check"
+                        size={16}
+                        color={Colors.secondary.onContainer}
+                      />
+                    )}
+                    <Text
+                      style={[
+                        styles.quickFilterText,
+                        active && styles.quickFilterTextActive,
+                      ]}
+                    >
+                      {type.charAt(0).toUpperCase() + type.slice(1)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              }
+            )}
+          </View>
 
-          <View style={styles.filterDivider} pointerEvents="none" />
-
-          {(["today", "week", "month", "year"] as TimePeriod[]).map(
-            (period) => (
-              <TouchableOpacity
-                key={period}
-                onPress={() =>
-                  setFilters((f) => ({
-                    ...f,
-                    timePeriod: period === f.timePeriod ? "all" : period,
-                  }))
-                }
-                style={[
-                  styles.quickFilterBtn,
-                  filters.timePeriod === period && styles.quickFilterBtnActive,
-                ]}
-              >
-                {filters.timePeriod === period && (
-                  <MaterialCommunityIcons
-                    name="check"
-                    size={16}
-                    color={Colors.secondary.onContainer}
-                  />
-                )}
-                <Text
-                  style={[
-                    styles.quickFilterText,
-                    filters.timePeriod === period &&
-                      styles.quickFilterTextActive,
-                  ]}
-                >
-                  {period.charAt(0).toUpperCase() + period.slice(1)}
-                </Text>
-              </TouchableOpacity>
-            )
-          )}
+          <View style={styles.filterGroup}>
+            {(["today", "week", "month", "year"] as TimePeriod[]).map(
+              (period, i, arr) => {
+                const active = filters.timePeriod === period;
+                return (
+                  <TouchableOpacity
+                    key={period}
+                    onPress={() =>
+                      setFilters((f) => ({
+                        ...f,
+                        timePeriod: period === f.timePeriod ? "all" : period,
+                      }))
+                    }
+                    style={[
+                      styles.quickFilterBtn,
+                      groupedCornersH(groupPositionFor(i, arr.length)),
+                      active && styles.quickFilterBtnActiveTime,
+                    ]}
+                  >
+                    {active && (
+                      <MaterialCommunityIcons
+                        name="check"
+                        size={16}
+                        color={Colors.tertiary.onContainer}
+                      />
+                    )}
+                    <Text
+                      style={[
+                        styles.quickFilterText,
+                        active && styles.quickFilterTextActiveTime,
+                      ]}
+                    >
+                      {period.charAt(0).toUpperCase() + period.slice(1)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              }
+            )}
+          </View>
         </ScrollView>
       </Animated.View>
 
@@ -549,9 +559,18 @@ export default function ActivityScreen() {
             >
               <View style={styles.dateHeader}>
                 <Text style={styles.dateLabel}>{date}</Text>
-                <Text style={styles.dateSummary}>
-                  {formatCurrency(group.expenseTotal)}
-                </Text>
+                {group.expenseTotal > 0 && (
+                  <View style={styles.dateSummaryChip}>
+                    <MaterialCommunityIcons
+                      name="arrow-top-right"
+                      size={14}
+                      color={Colors.expense}
+                    />
+                    <Text style={styles.dateSummary}>
+                      {formatCurrency(group.expenseTotal)}
+                    </Text>
+                  </View>
+                )}
               </View>
               {group.items.map((item, itemIndex) => {
                 const pos = groupPositionFor(itemIndex, group.items.length);
@@ -707,8 +726,8 @@ function FilterModal({
                     style={[
                       styles.categoryChip,
                       localFilters.categories.includes(key as CategoryKey) && {
-                        backgroundColor: Colors.surface.containerHighest,
-                        borderColor: cat.color,
+                        backgroundColor: Colors.secondary.container,
+                        borderRadius: Shape.lg,
                       },
                     ]}
                     onPress={() => toggleCategory(key as CategoryKey)}
@@ -718,7 +737,7 @@ function FilterModal({
                       size={16}
                       color={
                         localFilters.categories.includes(key as CategoryKey)
-                          ? cat.color
+                          ? Colors.secondary.onContainer
                           : Colors.text.secondary
                       }
                     />
@@ -728,7 +747,8 @@ function FilterModal({
                         localFilters.categories.includes(
                           key as CategoryKey
                         ) && {
-                          color: cat.color,
+                          color: Colors.secondary.onContainer,
+                          fontWeight: "700",
                         },
                       ]}
                     >
@@ -811,10 +831,14 @@ function SettlementCard({
         <View
           style={[
             styles.iconContainer,
-            { backgroundColor: Colors.successContainer },
+            { backgroundColor: Colors.secondary.container },
           ]}
         >
-          <Ionicons name="swap-horizontal" size={20} color={Colors.income} />
+          <MaterialCommunityIcons
+            name="handshake"
+            size={22}
+            color={Colors.secondary.onContainer}
+          />
         </View>
         <View style={styles.cardInfo}>
           <Text style={styles.cardTitle}>Settlement</Text>
@@ -902,23 +926,29 @@ const styles = StyleSheet.create({
   },
   quickFilters: {
     paddingHorizontal: Spacing.lg,
-    gap: Spacing.sm,
+    gap: Spacing.md,
     marginBottom: Spacing.md,
+  },
+  // M3E connected filter groups — solid tonal segments with 3px seams and
+  // big outer corners (same pattern as home Quick/Settle/Stats)
+  filterGroup: {
+    flexDirection: "row",
+    gap: 3,
   },
   quickFilterBtn: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: Spacing.xs,
-    height: 36,
-    paddingHorizontal: Spacing.lg,
-    borderRadius: Shape.full,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-    backgroundColor: "transparent",
+    height: 44,
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.surface.container,
   },
   quickFilterBtnActive: {
     backgroundColor: Colors.secondary.container,
-    borderColor: Colors.secondary.container,
+  },
+  quickFilterBtnActiveTime: {
+    backgroundColor: Colors.tertiary.container,
   },
   quickFilterText: {
     ...Typography.labelMedium,
@@ -928,11 +958,9 @@ const styles = StyleSheet.create({
     color: Colors.secondary.onContainer,
     fontWeight: "700",
   },
-  filterDivider: {
-    width: 1,
-    height: 20,
-    backgroundColor: Colors.outline,
-    marginHorizontal: Spacing.xs,
+  quickFilterTextActiveTime: {
+    color: Colors.tertiary.onContainer,
+    fontWeight: "700",
   },
   statsBar: {
     flexDirection: "row",
@@ -977,27 +1005,35 @@ const styles = StyleSheet.create({
   dateGroup: {
     marginBottom: Spacing.lg,
   },
+  // Date header — sits on the bare background so it can't be confused
+  // with a transaction card: big bold title + solid tonal expense chip
   dateHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: Spacing.sm,
-    paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.xs,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.outlineVariant,
+    paddingVertical: Spacing.xs,
   },
   dateLabel: {
-    ...Typography.titleSmall,
-    color: Colors.text.muted,
-    fontWeight: "600",
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
+    ...Typography.titleLarge,
+    color: Colors.text.primary,
+    fontWeight: "800",
+    letterSpacing: -0.25,
+  },
+  dateSummaryChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: Colors.errorContainer,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Shape.full,
   },
   dateSummary: {
-    ...Typography.titleSmall,
+    ...Typography.labelLarge,
     color: Colors.expense,
-    fontWeight: "700",
+    fontWeight: "800",
   },
   card: {
     marginBottom: 3,
@@ -1118,17 +1154,15 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   filterChip: {
-    height: 36,
+    height: 40,
     justifyContent: "center",
     paddingHorizontal: Spacing.lg,
-    borderRadius: Shape.full,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-    backgroundColor: "transparent",
+    borderRadius: Shape.sm,
+    backgroundColor: Colors.surface.containerHigh,
   },
   filterChipActive: {
     backgroundColor: Colors.secondary.container,
-    borderColor: Colors.secondary.container,
+    borderRadius: Shape.lg,
   },
   filterChipText: {
     ...Typography.labelMedium,
@@ -1147,12 +1181,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xs,
-    height: 36,
+    height: 40,
     paddingHorizontal: Spacing.lg,
-    borderRadius: Shape.full,
-    backgroundColor: "transparent",
-    borderWidth: 1,
-    borderColor: Colors.outline,
+    borderRadius: Shape.sm,
+    backgroundColor: Colors.surface.containerHigh,
   },
   categoryIcon: {
     fontSize: 16,

@@ -168,14 +168,14 @@ export function MonthPicker({
               style={styles.monthItem}
               onPress={() => onMonthChange(month)}
             >
-              {/* Inline background + border so Android never drops borderRadius
-                  after re-render inside the snapping ScrollView */}
+              {/* Inline background so Android never drops borderRadius
+                  after re-render inside the snapping ScrollView.
+                  M3E: solid tonal fill, no border */}
               <View
                 style={[
                   styles.monthPillBase,
                   selected && {
-                    backgroundColor: Colors.primary.container,
-                    borderColor: Colors.primary.main,
+                    backgroundColor: Colors.secondary.container,
                   },
                 ]}
               >
@@ -280,10 +280,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    borderRadius: Shape.full,
+    borderRadius: Shape.lg,
     minWidth: 96,
-    borderWidth: 2,
-    borderColor: 'transparent',
     backgroundColor: 'transparent',
   },
   monthText: {
@@ -293,7 +291,7 @@ const styles = StyleSheet.create({
   },
   monthTextSelected: {
     ...Typography.titleSmall,
-    color: Colors.primary.onContainer,
+    color: Colors.secondary.onContainer,
     fontWeight: "700",
   },
   yearText: {
@@ -303,13 +301,13 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   yearTextSelected: {
-    color: Colors.primary.onContainer,
+    color: Colors.secondary.onContainer,
   },
   currentDot: {
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: Colors.primary.main,
+    backgroundColor: Colors.secondary.main,
     marginTop: 2,
   },
   summaryRow: {

@@ -1,10 +1,17 @@
 // Edit Profile Screen with Firebase backend
 import { Avatar } from "@/components/ui/Avatar";
-import { Card } from "@/components/ui/GlassCard";
-import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import {
+    Colors,
+    Group,
+    Shape,
+    Spacing,
+    Typography,
+    groupedCorners,
+} from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
 import { useUserStore } from "@/store/user-store";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
@@ -281,7 +288,7 @@ export default function EditProfileScreen() {
               style={styles.changeAvatarBtn}
               onPress={handleChangePhoto}
             >
-              <Ionicons
+              <MaterialCommunityIcons
                 name="camera-outline"
                 size={16}
                 color={Colors.primary.onContainer}
@@ -290,74 +297,114 @@ export default function EditProfileScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Form */}
-          <Card variant="filled" style={styles.formCard}>
+          {/* Form — M3E vertical connected group */}
+          <View style={styles.formGroup}>
             {/* Display Name */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Display Name</Text>
-              <TextInput
-                style={styles.input}
-                value={displayName}
-                onChangeText={handleDisplayNameChange}
-                placeholder="Enter your name"
-                placeholderTextColor={Colors.text.muted}
-                autoCapitalize="words"
-                autoCorrect={false}
-                maxLength={50}
-              />
+            <View style={[styles.inputGroup, groupedCorners("first")]}>
+              <View style={styles.inputIcon}>
+                <MaterialCommunityIcons
+                  name="account"
+                  size={20}
+                  color={Colors.primary.onContainer}
+                />
+              </View>
+              <View style={styles.inputContent}>
+                <Text style={styles.label}>Display Name</Text>
+                <TextInput
+                  style={styles.input}
+                  value={displayName}
+                  onChangeText={handleDisplayNameChange}
+                  placeholder="Enter your name"
+                  placeholderTextColor={Colors.text.muted}
+                  autoCapitalize="words"
+                  autoCorrect={false}
+                  maxLength={50}
+                />
+              </View>
             </View>
-
-            <View style={styles.divider} />
 
             {/* Username (editable with availability check) */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Username</Text>
-              <View style={styles.usernameInputContainer}>
-                <Text style={styles.usernamePrefix}>@</Text>
-                <TextInput
-                  style={styles.usernameInput}
-                  value={username}
-                  onChangeText={handleUsernameChange}
-                  placeholder="username"
-                  placeholderTextColor={Colors.text.muted}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  maxLength={20}
+            <View style={[styles.inputGroup, groupedCorners("middle")]}>
+              <View
+                style={[
+                  styles.inputIcon,
+                  { backgroundColor: Colors.secondary.container },
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name="at"
+                  size={20}
+                  color={Colors.secondary.onContainer}
                 />
-                {checkingUsername ? (
-                  <ActivityIndicator size="small" color={Colors.primary.main} />
-                ) : username !== originalUsername && usernameAvailable !== null ? (
-                  <Ionicons
-                    name={usernameAvailable ? "checkmark-circle" : "close-circle"}
-                    size={20}
-                    color={usernameAvailable ? Colors.income : Colors.expense}
-                  />
-                ) : null}
               </View>
-              {username !== originalUsername && !checkingUsername && usernameAvailable === false && (
-                <Text style={styles.usernameError}>
-                  Username taken or invalid (3-20 chars, a-z, 0-9, _)
-                </Text>
-              )}
+              <View style={styles.inputContent}>
+                <Text style={styles.label}>Username</Text>
+                <View style={styles.usernameInputContainer}>
+                  <TextInput
+                    style={styles.usernameInput}
+                    value={username}
+                    onChangeText={handleUsernameChange}
+                    placeholder="username"
+                    placeholderTextColor={Colors.text.muted}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    maxLength={20}
+                  />
+                  {checkingUsername ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={Colors.primary.main}
+                    />
+                  ) : username !== originalUsername &&
+                    usernameAvailable !== null ? (
+                    <MaterialCommunityIcons
+                      name={
+                        usernameAvailable ? "check-circle" : "close-circle"
+                      }
+                      size={20}
+                      color={usernameAvailable ? Colors.income : Colors.expense}
+                    />
+                  ) : null}
+                </View>
+                {username !== originalUsername &&
+                  !checkingUsername &&
+                  usernameAvailable === false && (
+                    <Text style={styles.usernameError}>
+                      Username taken or invalid (3-20 chars, a-z, 0-9, _)
+                    </Text>
+                  )}
+              </View>
             </View>
-
-            <View style={styles.divider} />
 
             {/* Email (read-only) */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Email</Text>
-              <View style={styles.readOnlyContainer}>
-                <Text style={styles.readOnlyText}>
-                  {profile?.email || user?.email}
-                </Text>
-                <Ionicons
-                  name="lock-closed-outline"
-                  size={16}
-                  color={Colors.text.muted}
+            <View style={[styles.inputGroup, groupedCorners("last")]}>
+              <View
+                style={[
+                  styles.inputIcon,
+                  { backgroundColor: Colors.surface.containerHighest },
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name="email-outline"
+                  size={20}
+                  color={Colors.text.secondary}
                 />
               </View>
+              <View style={styles.inputContent}>
+                <Text style={styles.label}>Email</Text>
+                <View style={styles.readOnlyContainer}>
+                  <Text style={styles.readOnlyText}>
+                    {profile?.email || user?.email}
+                  </Text>
+                  <MaterialCommunityIcons
+                    name="lock-outline"
+                    size={16}
+                    color={Colors.text.muted}
+                  />
+                </View>
+              </View>
             </View>
-          </Card>
+          </View>
 
           <Text style={styles.hint}>
             Your display name and username will be visible to friends.
@@ -366,31 +413,42 @@ export default function EditProfileScreen() {
 
           {/* Security */}
           <Text style={styles.sectionTitle}>Security</Text>
-          <Card variant="filled" style={styles.formCard}>
-            {!showPasswordForm ? (
-              <TouchableOpacity
-                style={styles.securityRow}
-                onPress={() => setShowPasswordForm(true)}
-              >
-                <View style={styles.securityRowLeft}>
-                  <View style={styles.securityIcon}>
-                    <Ionicons
-                      name="key-outline"
-                      size={20}
-                      color={Colors.primary.main}
-                    />
-                  </View>
-                  <Text style={styles.securityRowText}>Change Password</Text>
-                </View>
-                <Ionicons
-                  name="chevron-forward"
+          {!showPasswordForm ? (
+            <TouchableOpacity
+              style={styles.securityRow}
+              onPress={() => setShowPasswordForm(true)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.securityIcon}>
+                <MaterialCommunityIcons
+                  name="key"
                   size={20}
-                  color={Colors.text.muted}
+                  color={Colors.tertiary.onContainer}
                 />
-              </TouchableOpacity>
-            ) : (
-              <View>
-                <View style={styles.inputGroup}>
+              </View>
+              <Text style={styles.securityRowText}>Change Password</Text>
+              <MaterialCommunityIcons
+                name="chevron-right"
+                size={20}
+                color={Colors.text.muted}
+              />
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.formGroup}>
+              <View style={[styles.inputGroup, groupedCorners("first")]}>
+                <View
+                  style={[
+                    styles.inputIcon,
+                    { backgroundColor: Colors.tertiary.container },
+                  ]}
+                >
+                  <MaterialCommunityIcons
+                    name="lock-outline"
+                    size={20}
+                    color={Colors.tertiary.onContainer}
+                  />
+                </View>
+                <View style={styles.inputContent}>
                   <Text style={styles.label}>Current Password</Text>
                   <TextInput
                     style={styles.input}
@@ -402,8 +460,21 @@ export default function EditProfileScreen() {
                     autoCapitalize="none"
                   />
                 </View>
-                <View style={styles.divider} />
-                <View style={styles.inputGroup}>
+              </View>
+              <View style={[styles.inputGroup, groupedCorners("middle")]}>
+                <View
+                  style={[
+                    styles.inputIcon,
+                    { backgroundColor: Colors.tertiary.container },
+                  ]}
+                >
+                  <MaterialCommunityIcons
+                    name="lock-plus-outline"
+                    size={20}
+                    color={Colors.tertiary.onContainer}
+                  />
+                </View>
+                <View style={styles.inputContent}>
                   <Text style={styles.label}>New Password</Text>
                   <TextInput
                     style={styles.input}
@@ -415,8 +486,21 @@ export default function EditProfileScreen() {
                     autoCapitalize="none"
                   />
                 </View>
-                <View style={styles.divider} />
-                <View style={styles.inputGroup}>
+              </View>
+              <View style={[styles.inputGroup, groupedCorners("last")]}>
+                <View
+                  style={[
+                    styles.inputIcon,
+                    { backgroundColor: Colors.tertiary.container },
+                  ]}
+                >
+                  <MaterialCommunityIcons
+                    name="lock-check-outline"
+                    size={20}
+                    color={Colors.tertiary.onContainer}
+                  />
+                </View>
+                <View style={styles.inputContent}>
                   <Text style={styles.label}>Confirm New Password</Text>
                   <TextInput
                     style={styles.input}
@@ -428,41 +512,41 @@ export default function EditProfileScreen() {
                     autoCapitalize="none"
                   />
                 </View>
-                <View style={styles.passwordActions}>
-                  <TouchableOpacity
-                    style={styles.passwordCancelBtn}
-                    onPress={() => {
-                      setShowPasswordForm(false);
-                      setCurrentPassword("");
-                      setNewPassword("");
-                      setConfirmPassword("");
-                    }}
-                  >
-                    <Text style={styles.passwordCancelText}>Cancel</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.passwordSaveBtn,
-                      !canChangePassword && styles.passwordSaveBtnDisabled,
-                    ]}
-                    disabled={!canChangePassword}
-                    onPress={handleChangePassword}
-                  >
-                    {changingPassword ? (
-                      <ActivityIndicator
-                        size="small"
-                        color={Colors.primary.onMain}
-                      />
-                    ) : (
-                      <Text style={styles.passwordSaveText}>
-                        Update Password
-                      </Text>
-                    )}
-                  </TouchableOpacity>
-                </View>
               </View>
-            )}
-          </Card>
+              <View style={styles.passwordActions}>
+                <TouchableOpacity
+                  style={styles.passwordCancelBtn}
+                  onPress={() => {
+                    setShowPasswordForm(false);
+                    setCurrentPassword("");
+                    setNewPassword("");
+                    setConfirmPassword("");
+                  }}
+                >
+                  <Text style={styles.passwordCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.passwordSaveBtn,
+                    !canChangePassword && styles.passwordSaveBtnDisabled,
+                  ]}
+                  disabled={!canChangePassword}
+                  onPress={handleChangePassword}
+                >
+                  {changingPassword ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={Colors.primary.onMain}
+                    />
+                  ) : (
+                    <Text style={styles.passwordSaveText}>
+                      Update Password
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
         </Animated.View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -531,36 +615,44 @@ const styles = StyleSheet.create({
     ...Typography.labelMedium,
     color: Colors.primary.onContainer,
   },
-  formCard: {
-    padding: 0,
-    overflow: "hidden",
-    borderRadius: Shape.xl,
+  // Form — M3E vertical connected group
+  formGroup: {
+    gap: Group.gap,
   },
   inputGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
     padding: Spacing.lg,
+    backgroundColor: Colors.surface.container,
+  },
+  inputIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.primary.container,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  inputContent: {
+    flex: 1,
   },
   label: {
-    ...Typography.titleSmall,
-    color: Colors.text.primary,
-    fontWeight: "600",
-    marginBottom: Spacing.sm,
+    ...Typography.labelSmall,
+    color: Colors.text.muted,
+    marginBottom: 2,
   },
   input: {
     ...Typography.bodyLarge,
     color: Colors.text.primary,
-    paddingVertical: Spacing.sm,
+    paddingVertical: Spacing.xs,
     paddingHorizontal: 0,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Colors.outlineVariant,
-    marginHorizontal: Spacing.lg,
   },
   readOnlyContainer: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: Spacing.sm,
+    paddingVertical: Spacing.xs,
   },
   readOnlyText: {
     ...Typography.bodyLarge,
@@ -585,25 +677,24 @@ const styles = StyleSheet.create({
   securityRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: Spacing.sm,
-  },
-  securityRowLeft: {
-    flexDirection: "row",
-    alignItems: "center",
     gap: Spacing.md,
+    padding: Spacing.lg,
+    backgroundColor: Colors.surface.container,
+    borderRadius: Shape.xl,
   },
   securityIcon: {
     width: 40,
     height: 40,
-    borderRadius: Shape.sm,
-    backgroundColor: Colors.primary.container,
+    borderRadius: Shape.md,
+    backgroundColor: Colors.tertiary.container,
     alignItems: "center",
     justifyContent: "center",
   },
   securityRowText: {
     ...Typography.bodyLarge,
     color: Colors.text.primary,
+    fontWeight: "600",
+    flex: 1,
   },
   passwordActions: {
     flexDirection: "row",
@@ -639,18 +730,13 @@ const styles = StyleSheet.create({
   usernameInputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: Spacing.xs,
-  },
-  usernamePrefix: {
-    ...Typography.bodyLarge,
-    color: Colors.text.muted,
-    marginRight: Spacing.xs,
+    gap: Spacing.sm,
   },
   usernameInput: {
     ...Typography.bodyLarge,
     color: Colors.text.primary,
     flex: 1,
-    paddingVertical: Spacing.sm,
+    paddingVertical: Spacing.xs,
   },
   usernameError: {
     ...Typography.labelSmall,
