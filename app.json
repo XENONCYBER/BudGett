@@ -2,7 +2,7 @@
     "expo": {
         "name": "Budgett",
         "slug": "budgett",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "orientation": "portrait",
         "icon": "./assets/icon.png",
         "scheme": "budgett",
@@ -14,8 +14,9 @@
             "bundleIdentifier": "com.budgett.app"
         },
         "android": {
+            "versionCode": 2,
             "adaptiveIcon": {
-                "backgroundColor": "#0A0A0B",
+                "backgroundColor": "#ffdc5a",
                 "foregroundImage": "./assets/adaptive-icon.png"
             },
             "edgeToEdgeEnabled": true,
@@ -59,7 +60,7 @@
         "extra": {
             "router": {},
             "eas": {
-                "projectId": "4baeb944-c62a-4e86-a8ae-95f80eb6c6cd"
+                "projectId": "069564f2-3293-4be4-9c20-b08b837ab1a0"
             }
         }
     }
