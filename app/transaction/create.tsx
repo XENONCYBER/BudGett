@@ -11,10 +11,7 @@ import {
   Colors,
   Shape,
   Spacing,
-  Typography,
-  groupPositionFor,
-  groupedCorners,
-  groupedCornersH,
+  Typography
 } from "@/constants/theme";
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
@@ -41,13 +38,27 @@ import {
 } from "react-native";
 import Animated, {
   FadeIn,
-  FadeInDown,
-  SlideInRight,
+  FadeInDown
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Local Type Definition if not exported
 type TransactionType = "expense" | "income";
+
+// Helper for M3E connected grid corners (e.g. 3 per row)
+function getGridCorners(index: number, total: number, columns: number = 3) {
+  const isFirstRow = index < columns;
+  const isLastRow = Math.floor(index / columns) === Math.floor((total - 1) / columns);
+  const isFirstCol = index % columns === 0;
+  const isLastCol = index % columns === columns - 1 || index === total - 1;
+
+  return {
+    borderTopLeftRadius: isFirstRow && isFirstCol ? Shape.xl : Shape.xs,
+    borderTopRightRadius: isFirstRow && isLastCol ? Shape.xl : Shape.xs,
+    borderBottomLeftRadius: isLastRow && isFirstCol ? Shape.xl : Shape.xs,
+    borderBottomRightRadius: isLastRow && isLastCol ? Shape.xl : Shape.xs,
+  };
+}
 
 export default function CreateTransactionScreen() {
   const insets = useSafeAreaInsets();
@@ -233,7 +244,7 @@ export default function CreateTransactionScreen() {
       if (transactionType === "expense" && selectedFriends.length > 0) {
         const { updateFriendBalance } = useFriendsStore.getState();
         const { createSharedTransaction } = useSharedTransactionStore.getState();
-        
+
         for (const uid of selectedFriends) {
           const friend = friends.find((f) => f.uid === uid);
           if (friend) {
@@ -246,7 +257,7 @@ export default function CreateTransactionScreen() {
             // They owe you their share, so add to positive balance
             const newBalance = (friend.balance || 0) + friendAmount;
             await updateFriendBalance(uid, newBalance);
-            
+
             // Create shared transaction for bidirectional sync
             // This also sends notification to the friend
             await createSharedTransaction({
@@ -462,7 +473,7 @@ export default function CreateTransactionScreen() {
               />
               <TextInput
                 style={styles.textInput}
-                placeholder="Title — What's this for?"
+                placeholder="What's this for?"
                 placeholderTextColor={Colors.text.muted}
                 value={title}
                 onChangeText={setTitle}
@@ -530,9 +541,9 @@ export default function CreateTransactionScreen() {
                     key={key}
                     style={[
                       styles.categoryChip,
+                      getGridCorners(i, arr.length, 3),
                       isSelected && {
                         backgroundColor: Colors.surface.containerHighest,
-                        borderColor: cat.color,
                       },
                     ]}
                     onPress={() => setCategory(key)}
@@ -575,7 +586,7 @@ export default function CreateTransactionScreen() {
             <View style={[styles.inputContainer, styles.noteContainer]}>
               <TextInput
                 style={[styles.textInput, styles.noteInput]}
-                placeholder="Note (optional) — Add details..."
+                placeholder="Add details..."
                 placeholderTextColor={Colors.text.muted}
                 value={note}
                 onChangeText={setNote}
@@ -597,7 +608,7 @@ export default function CreateTransactionScreen() {
                   size={20}
                   color={Colors.text.primary}
                 />
-                <Text style={[styles.splitHeaderLabel]}>
+                <Text style={[styles.fieldLabel, { marginBottom: 0, marginLeft: Spacing.sm }]}>
                   Split with
                 </Text>
                 <View style={{ flex: 1 }} />
@@ -638,174 +649,180 @@ export default function CreateTransactionScreen() {
 
               <View style={styles.splitContainer}>
 
-              {/* Search Input */}
-              {showPeopleSearch && (
-                <Animated.View
-                  entering={FadeIn}
-                  style={styles.peopleSearchContainer}
-                >
-                  <MaterialCommunityIcons name="magnify" size={18} color={Colors.text.muted} />
-                  <TextInput
-                    style={styles.peopleSearchInput}
-                    placeholder="Search friends & contacts..."
-                    placeholderTextColor={Colors.text.muted}
-                    value={peopleSearch}
-                    onChangeText={setPeopleSearch}
-                    autoFocus
-                  />
-                  {peopleSearch.length > 0 && (
-                    <TouchableOpacity onPress={() => setPeopleSearch("")}>
-                      <MaterialCommunityIcons
-                        name="close-circle"
-                        size={18}
-                        color={Colors.text.muted}
-                      />
-                    </TouchableOpacity>
-                  )}
-                </Animated.View>
-              )}
-
-              {/* Selected People Info */}
-              {(selectedFriends.length > 0 || selectedContacts.length > 0) && (
-                <View style={styles.selectedPeopleRow}>
-                  <View style={styles.selectedCountBadge}>
-                    <MaterialCommunityIcons
-                      name="account-group"
-                      size={14}
-                      color={Colors.primary.main}
-                    />
-                    <Text style={styles.selectedPeopleCount}>
-                      {selectedFriends.length + selectedContacts.length}{" "}
-                      selected
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setSelectedFriends([]);
-                      setSelectedContacts([]);
-                    }}
-                    style={styles.clearAllBtn}
+                {/* Search Input */}
+                {showPeopleSearch && (
+                  <Animated.View
+                    entering={FadeIn}
+                    style={styles.peopleSearchContainer}
                   >
-                    <MaterialCommunityIcons
-                      name="delete-outline"
-                      size={14}
-                      color={Colors.error}
+                    <MaterialCommunityIcons name="magnify" size={18} color={Colors.text.muted} />
+                    <TextInput
+                      style={styles.peopleSearchInput}
+                      placeholder="Search friends & contacts..."
+                      placeholderTextColor={Colors.text.muted}
+                      value={peopleSearch}
+                      onChangeText={setPeopleSearch}
+                      autoFocus
                     />
-                    <Text style={styles.clearAllText}>Clear</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
+                    {peopleSearch.length > 0 && (
+                      <TouchableOpacity onPress={() => setPeopleSearch("")}>
+                        <MaterialCommunityIcons
+                          name="close-circle"
+                          size={18}
+                          color={Colors.text.muted}
+                        />
+                      </TouchableOpacity>
+                    )}
+                  </Animated.View>
+                )}
 
-              {/* Friends Section */}
-              {filteredFriends.length > 0 && (
-                <View style={styles.splitSection}>
-                  <Text style={styles.splitSectionLabel}>Friends</Text>
-                  <View style={styles.friendsGrid}>
-                    {filteredFriends.map((friend, i) => {
-                      const isSelected = selectedFriends.includes(friend.uid);
-                      return (
-                        <TouchableOpacity
-                          key={friend.uid}
-                          onPress={() => toggleFriend(friend.uid)}
-                          activeOpacity={0.7}
-                          style={[
-                            styles.friendChip,
-                            isSelected && styles.friendChipSelected,
-                          ]}
-                        >
-                          <Avatar name={friend.displayName} size="sm" />
-                          <Text
-                            style={[
-                              styles.friendName,
-                              isSelected && styles.friendNameSelected,
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {friend.displayName}
-                          </Text>
-                          {isSelected && (
-                            <MaterialCommunityIcons
-                              name="check"
-                              size={14}
-                              color={Colors.primary.onContainer}
-                            />
-                          )}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-              )}
-
-              {/* Contacts Section */}
-              {filteredContacts.length > 0 && (
-                <View style={styles.splitSection}>
-                  <Text style={styles.splitSectionLabel}>Contacts</Text>
-                  <View style={styles.friendsGrid}>
-                    {filteredContacts.map((contact, i) => {
-                      const isSelected = selectedContacts.includes(contact.id);
-                      return (
-                        <TouchableOpacity
-                          key={contact.id}
-                          onPress={() => toggleContact(contact.id)}
-                          activeOpacity={0.7}
-                          style={[
-                            styles.friendChip,
-                            isSelected && styles.contactChipSelected,
-                          ]}
-                        >
-                          <Avatar name={contact.name} size="sm" />
-                          <Text
-                            style={[
-                              styles.friendName,
-                              isSelected && styles.contactNameSelected,
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {contact.name}
-                          </Text>
-                          {isSelected && (
-                            <MaterialCommunityIcons
-                              name="check"
-                              size={14}
-                              color={Colors.secondary.onContainer}
-                            />
-                          )}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-              )}
-
-              {/* No results */}
-              {peopleSearch &&
-                filteredFriends.length === 0 &&
-                filteredContacts.length === 0 && (
-                  <View style={styles.noResults}>
-                    <MaterialCommunityIcons
-                      name="magnify"
-                      size={24}
-                      color={Colors.text.muted}
-                    />
-                    <Text style={styles.noResultsText}>
-                      No matches for &quot;{peopleSearch}&quot;
-                    </Text>
+                {/* Selected People Info */}
+                {(selectedFriends.length > 0 || selectedContacts.length > 0) && (
+                  <View style={styles.selectedPeopleRow}>
+                    <View style={styles.selectedCountBadge}>
+                      <MaterialCommunityIcons
+                        name="account-group"
+                        size={14}
+                        color={Colors.primary.main}
+                      />
+                      <Text style={styles.selectedPeopleCount}>
+                        {selectedFriends.length + selectedContacts.length}{" "}
+                        selected
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setSelectedFriends([]);
+                        setSelectedContacts([]);
+                      }}
+                      style={styles.clearAllBtn}
+                    >
+                      <MaterialCommunityIcons
+                        name="delete-outline"
+                        size={14}
+                        color={Colors.error}
+                      />
+                      <Text style={styles.clearAllText}>Clear</Text>
+                    </TouchableOpacity>
                   </View>
                 )}
 
-              {friends.length === 0 && contacts.length === 0 && (
-                <View style={styles.emptyFriends}>
-                  <MaterialCommunityIcons
-                    name="account-group-outline"
-                    size={24}
-                    color={Colors.text.muted}
-                  />
-                  <Text style={styles.emptyText}>
-                    No friends or contacts yet
-                  </Text>
-                </View>
-              )}
+                {/* Friends Section */}
+                {filteredFriends.length > 0 && (
+                  <View style={styles.splitSection}>
+                    <Text style={styles.splitSectionLabel}>Friends</Text>
+                    <View style={styles.friendsGrid}>
+                      {filteredFriends.map((friend, i) => {
+                        const isSelected = selectedFriends.includes(friend.uid);
+                        return (
+                          <TouchableOpacity
+                            key={friend.uid}
+                            onPress={() => toggleFriend(friend.uid)}
+                            activeOpacity={0.7}
+                            style={[
+                              styles.friendChip,
+                              getGridCorners(i, filteredFriends.length, 3),
+                              isSelected && styles.friendChipSelected,
+                            ]}
+                          >
+                            <Avatar name={friend.displayName} size="md" />
+                            <Text
+                              style={[
+                                styles.friendName,
+                                isSelected && styles.friendNameSelected,
+                              ]}
+                              numberOfLines={1}
+                              adjustsFontSizeToFit
+                            >
+                              {friend.displayName}
+                            </Text>
+                            {isSelected && (
+                              <MaterialCommunityIcons
+                                name="check-circle"
+                                size={16}
+                                color={Colors.primary.onContainer}
+                                style={{ position: "absolute", top: Spacing.sm, right: Spacing.sm }}
+                              />
+                            )}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
+
+                {/* Contacts Section */}
+                {filteredContacts.length > 0 && (
+                  <View style={styles.splitSection}>
+                    <Text style={styles.splitSectionLabel}>Contacts</Text>
+                    <View style={styles.friendsGrid}>
+                      {filteredContacts.map((contact, i) => {
+                        const isSelected = selectedContacts.includes(contact.id);
+                        return (
+                          <TouchableOpacity
+                            key={contact.id}
+                            onPress={() => toggleContact(contact.id)}
+                            activeOpacity={0.7}
+                            style={[
+                              styles.friendChip,
+                              getGridCorners(i, filteredContacts.length, 3),
+                              isSelected && styles.contactChipSelected,
+                            ]}
+                          >
+                            <Avatar name={contact.name} size="md" />
+                            <Text
+                              style={[
+                                styles.friendName,
+                                isSelected && styles.contactNameSelected,
+                              ]}
+                              numberOfLines={1}
+                              adjustsFontSizeToFit
+                            >
+                              {contact.name}
+                            </Text>
+                            {isSelected && (
+                              <MaterialCommunityIcons
+                                name="check-circle"
+                                size={16}
+                                color={Colors.secondary.onContainer}
+                                style={{ position: "absolute", top: Spacing.sm, right: Spacing.sm }}
+                              />
+                            )}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
+
+                {/* No results */}
+                {peopleSearch &&
+                  filteredFriends.length === 0 &&
+                  filteredContacts.length === 0 && (
+                    <View style={styles.noResults}>
+                      <MaterialCommunityIcons
+                        name="magnify"
+                        size={24}
+                        color={Colors.text.muted}
+                      />
+                      <Text style={styles.noResultsText}>
+                        No matches for &quot;{peopleSearch}&quot;
+                      </Text>
+                    </View>
+                  )}
+
+                {friends.length === 0 && contacts.length === 0 && (
+                  <View style={styles.emptyFriends}>
+                    <MaterialCommunityIcons
+                      name="account-group-outline"
+                      size={24}
+                      color={Colors.text.muted}
+                    />
+                    <Text style={styles.emptyText}>
+                      No friends or contacts yet
+                    </Text>
+                  </View>
+                )}
               </View>
             </Animated.View>
           )}
@@ -1104,7 +1121,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.xl,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
     gap: Spacing.md,
@@ -1128,7 +1145,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.xl,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
   },
@@ -1158,25 +1175,27 @@ const styles = StyleSheet.create({
     ...Typography.bodyMedium,
     color: Colors.text.primary,
   },
-  // Category chip row (M3 filter chips)
-  categoryChipRow: {
-    gap: Spacing.sm,
-    paddingVertical: 2,
+  // Category grid (M3 connected buttons)
+  categoryGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 3,
   },
   categoryChip: {
-    flexDirection: "row",
+    width: "32%", // 3 per row approximately
+    flexGrow: 1,
+    flexDirection: "column",
     alignItems: "center",
+    justifyContent: "center",
     gap: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm + 2,
-    borderRadius: Shape.full,
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: Spacing.md,
     backgroundColor: Colors.surface.containerHigh,
-    borderWidth: 1.5,
-    borderColor: "transparent",
   },
   categoryChipText: {
-    ...Typography.labelMedium,
+    ...Typography.labelSmall,
     color: Colors.text.secondary,
+    textAlign: "center",
   },
   // Modal item styles
   modalItemIconWrap: {
@@ -1336,14 +1355,20 @@ const styles = StyleSheet.create({
     color: Colors.text.muted,
   },
   friendsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: 3,
   },
   friendChip: {
-    flexDirection: "row",
+    width: "32%",
+    flexGrow: 1,
+    flexDirection: "column",
     alignItems: "center",
-    gap: Spacing.md,
-    padding: Spacing.md,
+    justifyContent: "center",
+    gap: Spacing.xs,
+    padding: Spacing.sm,
     backgroundColor: Colors.surface.container,
+    position: "relative",
   },
   friendChipSelected: {
     backgroundColor: Colors.primary.container,
@@ -1352,10 +1377,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.secondary.container,
   },
   friendName: {
-    ...Typography.bodyLarge,
+    ...Typography.labelSmall,
     color: Colors.text.primary,
     fontWeight: "600",
-    flex: 1,
+    textAlign: "center",
   },
   friendNameSelected: {
     color: Colors.primary.onContainer,

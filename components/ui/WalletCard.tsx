@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   name: {
-    fontSize: 28,
+    fontSize: 45,
     fontWeight: "900",
     letterSpacing: 6,
     transform: [{ rotate: "90deg" }],

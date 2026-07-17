@@ -1,15 +1,15 @@
 import { PieChart, PieChartData } from "@/components/charts/PieChart";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import {
-    Categories,
-    CategoryKey,
-    Colors,
-    Group,
-    Shape,
-    Spacing,
-    Typography,
-    groupPositionFor,
-    groupedCorners,
+  Categories,
+  CategoryKey,
+  Colors,
+  Group,
+  Shape,
+  Spacing,
+  Typography,
+  groupPositionFor,
+  groupedCorners,
 } from "@/constants/theme";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
@@ -17,15 +17,15 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
-    Dimensions,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Dimensions,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
+import { Calendar } from "react-native-calendars";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -36,21 +36,28 @@ type TimeRange = "1W" | "1M" | "3M" | "6M" | "1Y" | "ALL" | "CUSTOM";
 type FlowType = "outgoing" | "incoming";
 
 const TIME_LABELS: Record<TimeRange, string> = {
-  "1W": "1 week",
-  "1M": "1 month",
-  "3M": "3 months",
-  "6M": "6 months",
-  "1Y": "1 year",
-  ALL: "All Time",
-  CUSTOM: "Custom range",
+  "1W": "1\u00A0week",
+  "1M": "1\u00A0month",
+  "3M": "3\u00A0months",
+  "6M": "6\u00A0months",
+  "1Y": "1\u00A0year",
+  ALL: "All\u00A0Time",
+  CUSTOM: "Custom\u00A0range",
 };
 
-// Parse DD/MM/YYYY into a Date (null if invalid)
-function parseDMY(value: string): Date | null {
-  const m = value.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!m) return null;
-  const d = new Date(parseInt(m[3]), parseInt(m[2]) - 1, parseInt(m[1]));
-  return isNaN(d.getTime()) ? null : d;
+// Helper for M3E connected grid corners
+function getGridCorners(index: number, total: number, columns: number = 3) {
+  const isFirstRow = index < columns;
+  const isLastRow = Math.floor(index / columns) === Math.floor((total - 1) / columns);
+  const isFirstCol = index % columns === 0;
+  const isLastCol = index % columns === columns - 1 || index === total - 1;
+
+  return {
+    borderTopLeftRadius: isFirstRow && isFirstCol ? Shape.xl : Shape.xs,
+    borderTopRightRadius: isFirstRow && isLastCol ? Shape.xl : Shape.xs,
+    borderBottomLeftRadius: isLastRow && isFirstCol ? Shape.xl : Shape.xs,
+    borderBottomRightRadius: isLastRow && isLastCol ? Shape.xl : Shape.xs,
+  };
 }
 
 export default function StatisticsScreen() {
@@ -62,9 +69,9 @@ export default function StatisticsScreen() {
   const [selectedRange, setSelectedRange] = useState<TimeRange>("1M");
   const [flowType, setFlowType] = useState<FlowType>("outgoing");
   const [showTimeModal, setShowTimeModal] = useState(false);
-  // Custom range (DD/MM/YYYY strings + parsed dates once applied)
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
+  // Custom range (YYYY-MM-DD strings from calendar)
+  const [customStart, setCustomStart] = useState("");
+  const [customEnd, setCustomEnd] = useState("");
   const [customRange, setCustomRange] = useState<{ from: Date; to: Date } | null>(null);
 
   // Resolved [start, end] window for the selected range — shared by both tabs
@@ -225,20 +232,51 @@ export default function StatisticsScreen() {
   }, [transactions, rangeStart, rangeEnd]);
 
   const customValid = (() => {
-    const from = parseDMY(customFrom);
-    const to = parseDMY(customTo);
-    return !!(from && to && from <= to);
+    return !!(customStart && customEnd);
   })();
 
   const applyCustomRange = () => {
-    const from = parseDMY(customFrom);
-    const to = parseDMY(customTo);
-    if (from && to && from <= to) {
-      setCustomRange({ from, to });
+    if (customStart && customEnd) {
+      setCustomRange({ 
+        from: new Date(customStart), 
+        to: new Date(customEnd) 
+      });
       setSelectedRange("CUSTOM");
       setShowTimeModal(false);
     }
   };
+
+  const onDayPress = (day: any) => {
+    if (customStart && !customEnd) {
+      const date = new Date(day.timestamp);
+      const start = new Date(customStart);
+      if (date < start) {
+        setCustomStart(day.dateString);
+        setCustomEnd("");
+      } else {
+        setCustomEnd(day.dateString);
+      }
+    } else {
+      setCustomStart(day.dateString);
+      setCustomEnd("");
+    }
+  };
+
+  const markedDates: any = {};
+  if (customStart) {
+    markedDates[customStart] = { startingDay: true, color: Colors.primary.main, textColor: 'white' };
+  }
+  if (customStart && customEnd) {
+    let curr = new Date(customStart);
+    let end = new Date(customEnd);
+    curr.setDate(curr.getDate() + 1);
+    while (curr < end) {
+      const dStr = curr.toISOString().split('T')[0];
+      markedDates[dStr] = { color: Colors.primary.container, textColor: Colors.text.primary };
+      curr.setDate(curr.getDate() + 1);
+    }
+    markedDates[customEnd] = { endingDay: true, color: Colors.primary.main, textColor: 'white' };
+  }
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -526,7 +564,7 @@ export default function StatisticsScreen() {
                       key={monthKey}
                       style={[
                         styles.monthCard,
-                        groupedCorners(groupPositionFor(index, monthlyHistory.length)),
+                        { borderRadius: Shape.lg } // Fallback for simple rounded corners
                       ]}
                     >
                       <View style={styles.monthHeader}>
@@ -571,59 +609,66 @@ export default function StatisticsScreen() {
           <TouchableOpacity
             activeOpacity={1}
             style={styles.modalContent}
-            onPress={() => {}}
+            onPress={() => { }}
           >
             <View style={styles.modalHandle} />
             <Text style={styles.modalTitle}>Time period</Text>
-            {(["1W", "1M", "3M", "6M", "1Y", "ALL"] as TimeRange[]).map((range) => (
-              <TouchableOpacity
-                key={range}
-                style={[
-                  styles.modalOption,
-                  selectedRange === range && styles.modalOptionActive,
-                ]}
-                onPress={() => {
-                  setSelectedRange(range);
-                  setShowTimeModal(false);
-                }}
-              >
-                <Text
+            <View style={styles.periodGrid}>
+              {(["1W", "1M", "3M", "6M", "1Y", "ALL"] as TimeRange[]).map((range, index, arr) => (
+                <TouchableOpacity
+                  key={range}
                   style={[
-                    styles.modalOptionText,
-                    selectedRange === range && styles.modalOptionTextActive,
+                    styles.modalOption,
+                    getGridCorners(index, arr.length, 3),
+                    selectedRange === range && styles.modalOptionActive,
                   ]}
+                  onPress={() => {
+                    setSelectedRange(range);
+                    setShowTimeModal(false);
+                  }}
                 >
-                  {TIME_LABELS[range]}
-                </Text>
-                {selectedRange === range && (
-                  <MaterialCommunityIcons
-                    name="check"
-                    size={20}
-                    color={Colors.secondary.onContainer}
-                  />
-                )}
-              </TouchableOpacity>
-            ))}
+                  <Text
+                    style={[
+                      styles.modalOptionText,
+                      selectedRange === range && styles.modalOptionTextActive,
+                    ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {TIME_LABELS[range]}
+                  </Text>
+                  {selectedRange === range && (
+                    <MaterialCommunityIcons
+                      name="check-circle"
+                      size={16}
+                      color={Colors.primary.onContainer}
+                      style={{ position: "absolute", top: Spacing.sm, right: Spacing.sm }}
+                    />
+                  )}
+                </TouchableOpacity>
+              ))}
+            </View>
 
             {/* Custom range */}
             <View style={styles.customDivider} />
             <Text style={styles.customTitle}>Custom range</Text>
             <View style={styles.customRow}>
-              <TextInput
-                style={styles.customInput}
-                placeholder="From (DD/MM/YYYY)"
-                placeholderTextColor={Colors.text.muted}
-                value={customFrom}
-                onChangeText={setCustomFrom}
-                keyboardType="numbers-and-punctuation"
-              />
-              <TextInput
-                style={styles.customInput}
-                placeholder="To (DD/MM/YYYY)"
-                placeholderTextColor={Colors.text.muted}
-                value={customTo}
-                onChangeText={setCustomTo}
-                keyboardType="numbers-and-punctuation"
+              <Calendar
+                markingType={'period'}
+                markedDates={markedDates}
+                onDayPress={onDayPress}
+                theme={{
+                  calendarBackground: Colors.surface.containerHigh,
+                  textSectionTitleColor: Colors.text.secondary,
+                  selectedDayBackgroundColor: Colors.primary.main,
+                  selectedDayTextColor: Colors.primary.onMain,
+                  todayTextColor: Colors.primary.main,
+                  dayTextColor: Colors.text.primary,
+                  textDisabledColor: Colors.text.muted,
+                  monthTextColor: Colors.text.primary,
+                  arrowColor: Colors.primary.main,
+                }}
+                style={styles.calendar}
               />
             </View>
             <TouchableOpacity
@@ -801,11 +846,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   breakdownCountTag: {
-    ...Typography.titleMedium,
+    ...Typography.titleLarge,
     fontWeight: "800",
   },
   breakdownAmount: {
-    ...Typography.headlineMedium,
+    ...Typography.headlineLarge,
     fontWeight: "800",
     letterSpacing: -0.5,
   },
@@ -1016,23 +1061,33 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
     fontWeight: "700",
   },
-  modalOption: {
+  periodGrid: {
     flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 3,
+  },
+  modalOption: {
+    width: "32%",
+    flexGrow: 1,
+    flexDirection: "column",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.lg,
-    borderRadius: Shape.full,
+    justifyContent: "center",
+    paddingVertical: Spacing.lg,
+    paddingHorizontal: Spacing.sm,
+    backgroundColor: Colors.surface.containerHighest,
+    position: "relative",
   },
   modalOptionActive: {
-    backgroundColor: Colors.secondary.container,
+    backgroundColor: Colors.primary.container,
   },
   modalOptionText: {
-    ...Typography.bodyLarge,
-    color: Colors.text.primary,
+    ...Typography.labelMedium,
+    color: Colors.text.secondary,
+    fontWeight: "600",
+    textAlign: "center",
   },
   modalOptionTextActive: {
-    color: Colors.secondary.onContainer,
+    color: Colors.primary.onContainer,
     fontWeight: "700",
   },
   customDivider: {
@@ -1046,18 +1101,13 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   customRow: {
-    flexDirection: "row",
-    gap: Spacing.sm,
     marginBottom: Spacing.md,
   },
-  customInput: {
-    flex: 1,
+  calendar: {
+    borderRadius: Shape.xl,
+    overflow: "hidden",
     backgroundColor: Colors.surface.containerHighest,
-    borderRadius: Shape.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
+    paddingBottom: Spacing.md,
   },
   customApplyBtn: {
     flexDirection: "row",
