@@ -2,15 +2,15 @@ import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Card } from "@/components/ui/GlassCard";
 import {
-    Categories,
-    CategoryKey,
-    Colors,
-    Group,
-    Shape,
-    Spacing,
-    Typography,
-    groupPositionFor,
-    groupedCorners,
+  Categories,
+  CategoryKey,
+  Colors,
+  Group,
+  Shape,
+  Spacing,
+  Typography,
+  groupPositionFor,
+  groupedCorners,
 } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
 import { useCategoryStore } from "@/store/category-store";
@@ -20,16 +20,16 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-    Alert,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -301,7 +301,7 @@ function QuickTransactionModal({
     ...customCategories.map((c) => ({
       id: c.id,
       name: c.name,
-      ionIcon: c.icon, // Custom categories use Ionicons stored in icon field
+      ionIcon: c.icon,
       color: c.color,
       isCustom: true,
     })),

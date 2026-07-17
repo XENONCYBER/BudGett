@@ -156,9 +156,9 @@ export const TransactionCard = React.memo(function TransactionCard({
             <>
               <View style={styles.noteBadge}>
                 <MaterialCommunityIcons
-                  name="note-text"
+                  name="note-edit-outline"
                   size={16}
-                  color={Colors.tertiary.onContainer}
+                  color={Colors.text.secondary}
                 />
               </View>
               <View style={styles.noteDivider} />
@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: Shape.xs,
-    backgroundColor: Colors.tertiary.container,
+    backgroundColor: Colors.surface.containerHighest,
     alignItems: "center",
     justifyContent: "center",
   },

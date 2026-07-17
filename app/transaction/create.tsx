@@ -14,6 +14,7 @@ import {
   Typography,
   groupPositionFor,
   groupedCorners,
+  groupedCornersH,
 } from "@/constants/theme";
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
@@ -453,7 +454,6 @@ export default function CreateTransactionScreen() {
             entering={FadeInDown.delay(200).springify()}
             style={styles.titleField}
           >
-            <Text style={styles.fieldLabel}>Title</Text>
             <View style={styles.inputContainer}>
               <MaterialCommunityIcons
                 name="pencil-outline"
@@ -462,7 +462,7 @@ export default function CreateTransactionScreen() {
               />
               <TextInput
                 style={styles.textInput}
-                placeholder="What's this for?"
+                placeholder="Title — What's this for?"
                 placeholderTextColor={Colors.text.muted}
                 value={title}
                 onChangeText={setTitle}
@@ -484,7 +484,6 @@ export default function CreateTransactionScreen() {
             entering={FadeInDown.delay(250).springify()}
             style={styles.field}
           >
-            <Text style={styles.fieldLabel}>Account</Text>
             <TouchableOpacity
               style={styles.selector}
               onPress={() => setShowAccountPicker(true)}
@@ -517,18 +516,13 @@ export default function CreateTransactionScreen() {
             </TouchableOpacity>
           </Animated.View>
 
-          {/* Category — horizontal chip row, default pre-selected */}
+          {/* Category — M3E wrapped grid */}
           <Animated.View
             entering={FadeInDown.delay(300).springify()}
             style={styles.field}
           >
-            <Text style={styles.fieldLabel}>Category</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.categoryChipRow}
-            >
-              {(Object.keys(Categories) as CategoryKey[]).map((key) => {
+            <View style={styles.categoryGrid}>
+              {(Object.keys(Categories) as CategoryKey[]).map((key, i, arr) => {
                 const cat = Categories[key];
                 const isSelected = category === key;
                 return (
@@ -544,6 +538,13 @@ export default function CreateTransactionScreen() {
                     onPress={() => setCategory(key)}
                     activeOpacity={0.7}
                   >
+                    {isSelected && (
+                      <MaterialCommunityIcons
+                        name="check"
+                        size={14}
+                        color={cat.color}
+                      />
+                    )}
                     <CategoryIcon
                       name={cat.ionIcon}
                       size={16}
@@ -563,7 +564,7 @@ export default function CreateTransactionScreen() {
                   </TouchableOpacity>
                 );
               })}
-            </ScrollView>
+            </View>
           </Animated.View>
 
           {/* Note Input */}
@@ -571,11 +572,10 @@ export default function CreateTransactionScreen() {
             entering={FadeInDown.delay(350).springify()}
             style={styles.field}
           >
-            <Text style={styles.fieldLabel}>Note (optional)</Text>
             <View style={[styles.inputContainer, styles.noteContainer]}>
               <TextInput
                 style={[styles.textInput, styles.noteInput]}
-                placeholder="Add details..."
+                placeholder="Note (optional) — Add details..."
                 placeholderTextColor={Colors.text.muted}
                 value={note}
                 onChangeText={setNote}
@@ -592,9 +592,15 @@ export default function CreateTransactionScreen() {
               style={styles.field}
             >
               <View style={styles.splitHeader}>
-                <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>
+                <MaterialCommunityIcons
+                  name="account-group"
+                  size={20}
+                  color={Colors.text.primary}
+                />
+                <Text style={[styles.splitHeaderLabel]}>
                   Split with
                 </Text>
+                <View style={{ flex: 1 }} />
                 <TouchableOpacity
                   onPress={() => {
                     if (showPeopleSearch) {
@@ -698,46 +704,33 @@ export default function CreateTransactionScreen() {
                     {filteredFriends.map((friend, i) => {
                       const isSelected = selectedFriends.includes(friend.uid);
                       return (
-                        <Animated.View
+                        <TouchableOpacity
                           key={friend.uid}
-                          entering={SlideInRight.delay(50)}
+                          onPress={() => toggleFriend(friend.uid)}
+                          activeOpacity={0.7}
+                          style={[
+                            styles.friendChip,
+                            isSelected && styles.friendChipSelected,
+                          ]}
                         >
-                          <TouchableOpacity
-                            onPress={() => toggleFriend(friend.uid)}
-                            activeOpacity={0.7}
+                          <Avatar name={friend.displayName} size="sm" />
+                          <Text
                             style={[
-                              styles.friendChip,
-                              groupedCorners(
-                                groupPositionFor(i, filteredFriends.length)
-                              ),
-                              isSelected && styles.friendChipSelected,
+                              styles.friendName,
+                              isSelected && styles.friendNameSelected,
                             ]}
+                            numberOfLines={1}
                           >
-                            <Avatar name={friend.displayName} size="md" />
-                            <Text
-                              style={[
-                                styles.friendName,
-                                isSelected && styles.friendNameSelected,
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {friend.displayName}
-                            </Text>
+                            {friend.displayName}
+                          </Text>
+                          {isSelected && (
                             <MaterialCommunityIcons
-                              name={
-                                isSelected
-                                  ? "check-circle"
-                                  : "circle-outline"
-                              }
-                              size={24}
-                              color={
-                                isSelected
-                                  ? Colors.primary.onContainer
-                                  : Colors.outline
-                              }
+                              name="check"
+                              size={14}
+                              color={Colors.primary.onContainer}
                             />
-                          </TouchableOpacity>
-                        </Animated.View>
+                          )}
+                        </TouchableOpacity>
                       );
                     })}
                   </View>
@@ -752,46 +745,33 @@ export default function CreateTransactionScreen() {
                     {filteredContacts.map((contact, i) => {
                       const isSelected = selectedContacts.includes(contact.id);
                       return (
-                        <Animated.View
+                        <TouchableOpacity
                           key={contact.id}
-                          entering={SlideInRight.delay(50)}
+                          onPress={() => toggleContact(contact.id)}
+                          activeOpacity={0.7}
+                          style={[
+                            styles.friendChip,
+                            isSelected && styles.contactChipSelected,
+                          ]}
                         >
-                          <TouchableOpacity
-                            onPress={() => toggleContact(contact.id)}
-                            activeOpacity={0.7}
+                          <Avatar name={contact.name} size="sm" />
+                          <Text
                             style={[
-                              styles.friendChip,
-                              groupedCorners(
-                                groupPositionFor(i, filteredContacts.length)
-                              ),
-                              isSelected && styles.contactChipSelected,
+                              styles.friendName,
+                              isSelected && styles.contactNameSelected,
                             ]}
+                            numberOfLines={1}
                           >
-                            <Avatar name={contact.name} size="md" />
-                            <Text
-                              style={[
-                                styles.friendName,
-                                isSelected && styles.contactNameSelected,
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {contact.name}
-                            </Text>
+                            {contact.name}
+                          </Text>
+                          {isSelected && (
                             <MaterialCommunityIcons
-                              name={
-                                isSelected
-                                  ? "check-circle"
-                                  : "circle-outline"
-                              }
-                              size={24}
-                              color={
-                                isSelected
-                                  ? Colors.secondary.onContainer
-                                  : Colors.outline
-                              }
+                              name="check"
+                              size={14}
+                              color={Colors.secondary.onContainer}
                             />
-                          </TouchableOpacity>
-                        </Animated.View>
+                          )}
+                        </TouchableOpacity>
                       );
                     })}
                   </View>

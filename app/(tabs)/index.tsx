@@ -1,6 +1,7 @@
 import { TransactionCard } from "@/components/transaction/TransactionCard";
 import { Avatar } from "@/components/ui/Avatar";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
+import { WalletCard } from "@/components/ui/WalletCard";
 import {
   Categories,
   CategoryKey,
@@ -224,38 +225,15 @@ export default function DashboardScreen() {
           snapToInterval={width * 0.85 + Spacing.md}
         >
           {accounts.map((acc) => (
-            <TouchableOpacity
-              key={acc.id}
-              style={styles.walletCard}
-              activeOpacity={0.85}
-              onPress={() => router.push("/settings/accounts")}
-            >
-              <View style={styles.walletHeader}>
-                <View
-                  style={[
-                    styles.walletIcon,
-                    { backgroundColor: acc.color },
-                  ]}
-                >
-                  <MaterialCommunityIcons
-                    name={getValidAccountIcon(acc.icon) as any}
-                    size={24}
-                    color={Colors.surface.background}
-                  />
-                </View>
-              </View>
-
-              <View style={styles.walletBody}>
-                <Text style={[styles.walletName, { color: acc.color }]}>{acc.name}</Text>
-                <Text
-                  style={styles.walletBalance}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                >
-                  {formatCurrency(acc.balance)}
-                </Text>
-              </View>
-            </TouchableOpacity>
+            <View key={acc.id} style={{ marginRight: Spacing.md }}>
+              <WalletCard
+                account={acc}
+                onPress={() => router.push("/settings/accounts")}
+                formatCurrency={formatCurrency}
+                width={width * 0.85}
+                height={180}
+              />
+            </View>
           ))}
           <TouchableOpacity
             style={styles.addWalletCard}
@@ -685,41 +663,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     paddingBottom: Spacing.lg,
     gap: Spacing.md,
-  },
-  walletCard: {
-    width: width * 0.85,
-    height: 180,
-    marginRight: Spacing.md,
-    borderRadius: Shape.xl,
-    padding: Spacing.xl,
-    justifyContent: "space-between",
-    overflow: "hidden",
-    backgroundColor: Colors.surface.container,
-  },
-  walletHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  walletIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: Shape.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  walletBody: {
-    gap: 4,
-  },
-  walletName: {
-    ...Typography.headlineMedium,
-    fontWeight: "800",
-    letterSpacing: -0.5,
-  },
-  walletBalance: {
-    ...Typography.titleMedium,
-    color: Colors.text.secondary,
-    fontWeight: "600",
   },
   addWalletCard: {
     width: 100,

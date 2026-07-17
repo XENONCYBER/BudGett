@@ -1,7 +1,8 @@
 import { GradientButton } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
+import { WalletCard } from "@/components/ui/WalletCard";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
-import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
+import { useAccountStore } from "@/store/account-store";
 import { useSettingsStore } from "@/store/settings-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
@@ -57,46 +58,15 @@ function AccountCard({
 
   return (
     <Animated.View style={[styles.cardWrapper, { zIndex }, animatedStyle]}>
-      <TouchableOpacity
-        activeOpacity={0.9}
+      <WalletCard
+        account={account}
         onPress={onPress}
         onLongPress={onDelete}
-      >
-        {/* M3E wallet card — solid tonal surface, accent-colored icon block */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View
-              style={[styles.cardIconContainer, { backgroundColor: account.color }]}
-            >
-              <MaterialCommunityIcons
-                name={getValidAccountIcon(account.icon) as any}
-                size={26}
-                color={Colors.surface.background}
-              />
-            </View>
-            <View style={styles.cardTypeChip}>
-              <Text style={styles.cardType}>{account.type.toUpperCase()}</Text>
-            </View>
-          </View>
-
-          <View style={styles.cardBody}>
-            <Text style={styles.cardName}>{account.name}</Text>
-            <Text
-              style={[styles.cardBalance, { color: account.color }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {formatCurrency(account.balance)}
-            </Text>
-          </View>
-
-          <View style={styles.cardFooter}>
-            <Text style={styles.cardHint}>
-              Tap to edit • Long press to delete
-            </Text>
-          </View>
-        </View>
-      </TouchableOpacity>
+        formatCurrency={formatCurrency}
+        width={CARD_WIDTH}
+        height={CARD_HEIGHT}
+        hint={isExpanded ? "Tap to edit • Long press to delete" : undefined}
+      />
     </Animated.View>
   );
 }
@@ -354,60 +324,6 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
-  },
-  card: {
-    width: CARD_WIDTH,
-    height: CARD_HEIGHT,
-    borderRadius: Shape.xl,
-    padding: Spacing.lg,
-    overflow: "hidden",
-    backgroundColor: Colors.surface.container,
-    // Hairline so stacked cards stay distinguishable when collapsed
-    borderWidth: 1,
-    borderColor: Colors.outlineVariant,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  cardIconContainer: {
-    width: 48,
-    height: 48,
-    borderRadius: Shape.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cardTypeChip: {
-    backgroundColor: Colors.surface.containerHighest,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: Shape.full,
-  },
-  cardType: {
-    ...Typography.labelSmall,
-    color: Colors.text.secondary,
-    fontWeight: "700",
-    letterSpacing: 1,
-  },
-  cardBody: {
-    flex: 1,
-    justifyContent: "center",
-  },
-  cardName: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
-  },
-  cardBalance: {
-    ...Typography.amountMedium,
-    marginTop: 2,
-  },
-  cardFooter: {
-    alignItems: "center",
-  },
-  cardHint: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
   },
   emptyState: {
     alignItems: "center",
