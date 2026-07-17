@@ -16,7 +16,6 @@ import { useAccountStore } from "@/store/account-store";
 import { useCategoryStore } from "@/store/category-store";
 import { useQuickTransactionStore } from "@/store/quick-transaction-store";
 import { useSettingsStore } from "@/store/settings-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useState } from "react";
@@ -67,14 +66,14 @@ export default function QuickTransactionsScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.title}>Quick Transactions</Text>
         <TouchableOpacity
           onPress={() => setShowAddModal(true)}
           style={styles.addBtn}
         >
-          <Ionicons name="add" size={24} color={Colors.primary.main} />
+          <MaterialCommunityIcons name="plus" size={24} color={Colors.primary.main} />
         </TouchableOpacity>
       </View>
 
@@ -84,7 +83,7 @@ export default function QuickTransactionsScreen() {
       >
         {/* Info Card */}
         <View style={styles.infoCard}>
-          <Ionicons name="flash" size={24} color={Colors.primary.onContainer} />
+          <MaterialCommunityIcons name="flash" size={24} color={Colors.primary.onContainer} />
           <View style={styles.infoContent}>
             <Text style={styles.infoTitle}>One-tap expenses</Text>
             <Text style={styles.infoText}>
@@ -95,7 +94,7 @@ export default function QuickTransactionsScreen() {
 
         {quickTransactions.length === 0 ? (
           <Card variant="filled" style={styles.emptyCard}>
-            <Ionicons
+            <MaterialCommunityIcons
               name="flash-outline"
               size={48}
               color={Colors.text.muted}
@@ -324,7 +323,7 @@ function QuickTransactionModal({
                 {editId ? "Edit Template" : "New Template"}
               </Text>
               <TouchableOpacity onPress={onClose} style={modalStyles.closeBtn}>
-                <Ionicons name="close" size={22} color={Colors.text.primary} />
+                <MaterialCommunityIcons name="close" size={22} color={Colors.text.primary} />
               </TouchableOpacity>
             </View>
 

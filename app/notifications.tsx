@@ -2,7 +2,6 @@ import { Card } from "@/components/ui/GlassCard";
 import { SearchInput } from "@/components/ui/Input";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { Notification, useNotificationStore } from "@/store/notification-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -125,7 +124,7 @@ function NotificationItem({
           </View>
 
           <TouchableOpacity style={styles.deleteBtn} onPress={onDelete}>
-            <Ionicons name="close" size={18} color={Colors.text.muted} />
+            <MaterialCommunityIcons name="close" size={18} color={Colors.text.muted} />
           </TouchableOpacity>
         </Card>
       </TouchableOpacity>
@@ -229,7 +228,7 @@ export default function NotificationsScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Notifications</Text>
         {unreadCount > 0 ? (

@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { create } from 'zustand';
 import { useAuthStore } from './auth-store';
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 export interface Account {
     id: string;

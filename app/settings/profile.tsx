@@ -10,7 +10,6 @@ import {
 } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
 import { useUserStore } from "@/store/user-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
@@ -251,7 +250,7 @@ export default function EditProfileScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.title}>Edit Profile</Text>
         <TouchableOpacity

@@ -1,5 +1,5 @@
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
-import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import React from "react";
 import {
     Modal,
@@ -29,7 +29,7 @@ interface CustomDialogProps {
   onClose: () => void;
   title: string;
   message?: string;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: keyof typeof MaterialCommunityIcons.glyphMap;
   iconColor?: string;
   buttons: DialogButton[];
 }
@@ -92,7 +92,7 @@ export function CustomDialog({
                     { backgroundColor: Colors.surface.containerHighest },
                   ]}
                 >
-                  <Ionicons name={icon} size={28} color={iconColor} />
+                  <MaterialCommunityIcons name={icon} size={28} color={iconColor} />
                 </View>
               )}
 
@@ -175,7 +175,7 @@ export function ConfirmDialog({
       onClose={handleClose}
       title={title}
       message={message}
-      icon={icon || (variant === "danger" ? "warning-outline" : "help-circle-outline")}
+      icon={icon || (variant === "danger" ? "alert-outline" : "help-circle-outline")}
       iconColor={iconColor || (variant === "danger" ? Colors.error : Colors.primary.main)}
       buttons={[
         { text: cancelText, onPress: handleClose, variant: "ghost" },

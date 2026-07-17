@@ -23,7 +23,6 @@ import { useSettingsStore } from "@/store/settings-store";
 import { useSharedTransactionStore } from "@/store/shared-transaction-store";
 import { Participant, useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -322,7 +321,7 @@ export default function CreateTransactionScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.closeBtn}>
-          <Ionicons name="close" size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>New Transaction</Text>
         <View style={{ width: 40 }} />
@@ -456,8 +455,8 @@ export default function CreateTransactionScreen() {
           >
             <Text style={styles.fieldLabel}>Title</Text>
             <View style={styles.inputContainer}>
-              <Ionicons
-                name="create-outline"
+              <MaterialCommunityIcons
+                name="pencil-outline"
                 size={20}
                 color={Colors.text.muted}
               />
@@ -470,7 +469,7 @@ export default function CreateTransactionScreen() {
               />
               {title.length > 0 && (
                 <TouchableOpacity onPress={() => setTitle("")}>
-                  <Ionicons
+                  <MaterialCommunityIcons
                     name="close-circle"
                     size={18}
                     color={Colors.text.muted}
@@ -510,7 +509,7 @@ export default function CreateTransactionScreen() {
                   {activeAccount?.name || "Select Account"}
                 </Text>
               </View>
-              <Ionicons
+              <MaterialCommunityIcons
                 name="chevron-down"
                 size={20}
                 color={Colors.text.muted}
@@ -639,7 +638,7 @@ export default function CreateTransactionScreen() {
                   entering={FadeIn}
                   style={styles.peopleSearchContainer}
                 >
-                  <Ionicons name="search" size={18} color={Colors.text.muted} />
+                  <MaterialCommunityIcons name="magnify" size={18} color={Colors.text.muted} />
                   <TextInput
                     style={styles.peopleSearchInput}
                     placeholder="Search friends & contacts..."
@@ -650,7 +649,7 @@ export default function CreateTransactionScreen() {
                   />
                   {peopleSearch.length > 0 && (
                     <TouchableOpacity onPress={() => setPeopleSearch("")}>
-                      <Ionicons
+                      <MaterialCommunityIcons
                         name="close-circle"
                         size={18}
                         color={Colors.text.muted}
@@ -664,8 +663,8 @@ export default function CreateTransactionScreen() {
               {(selectedFriends.length > 0 || selectedContacts.length > 0) && (
                 <View style={styles.selectedPeopleRow}>
                   <View style={styles.selectedCountBadge}>
-                    <Ionicons
-                      name="people"
+                    <MaterialCommunityIcons
+                      name="account-group"
                       size={14}
                       color={Colors.primary.main}
                     />
@@ -681,8 +680,8 @@ export default function CreateTransactionScreen() {
                     }}
                     style={styles.clearAllBtn}
                   >
-                    <Ionicons
-                      name="trash-outline"
+                    <MaterialCommunityIcons
+                      name="delete-outline"
                       size={14}
                       color={Colors.error}
                     />
@@ -804,8 +803,8 @@ export default function CreateTransactionScreen() {
                 filteredFriends.length === 0 &&
                 filteredContacts.length === 0 && (
                   <View style={styles.noResults}>
-                    <Ionicons
-                      name="search"
+                    <MaterialCommunityIcons
+                      name="magnify"
                       size={24}
                       color={Colors.text.muted}
                     />
@@ -817,8 +816,8 @@ export default function CreateTransactionScreen() {
 
               {friends.length === 0 && contacts.length === 0 && (
                 <View style={styles.emptyFriends}>
-                  <Ionicons
-                    name="people-outline"
+                  <MaterialCommunityIcons
+                    name="account-group-outline"
                     size={24}
                     color={Colors.text.muted}
                   />
@@ -837,7 +836,7 @@ export default function CreateTransactionScreen() {
               <Animated.View entering={FadeIn} style={styles.splitSummary}>
                 <View style={styles.splitSummaryTop}>
                   <View style={styles.splitSummaryInfo}>
-                    <Ionicons
+                    <MaterialCommunityIcons
                       name="wallet"
                       size={20}
                       color={Colors.primary.main}
@@ -854,8 +853,8 @@ export default function CreateTransactionScreen() {
                     onPress={() => setShowSplitModal(true)}
                     style={styles.adjustBtn}
                   >
-                    <Ionicons
-                      name="options"
+                    <MaterialCommunityIcons
+                      name="tune-variant"
                       size={16}
                       color={Colors.primary.onMain}
                     />
@@ -1005,8 +1004,8 @@ export default function CreateTransactionScreen() {
                     </View>
                   </View>
                   {isSelected && (
-                    <Ionicons
-                      name="checkmark"
+                    <MaterialCommunityIcons
+                      name="check"
                       size={20}
                       color={account.color}
                     />

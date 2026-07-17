@@ -13,7 +13,6 @@ import {
 import { useCategoryStore } from "@/store/category-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -108,7 +107,7 @@ export default function CategoryDetailScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{catLabel}</Text>
         <View style={styles.backBtn} />

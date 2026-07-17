@@ -15,7 +15,6 @@ import {
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
@@ -62,8 +61,8 @@ export default function TransactionDetailScreen() {
         style={[styles.container, styles.center, { paddingTop: insets.top }]}
       >
         <View style={styles.emptyIconContainer}>
-          <Ionicons
-            name="receipt-outline"
+          <MaterialCommunityIcons
+            name="receipt-text-outline"
             size={64}
             color={Colors.text.muted}
           />
@@ -152,7 +151,7 @@ export default function TransactionDetailScreen() {
             <View style={styles.categoryPickerHeader}>
               <Text style={styles.categoryPickerTitle}>Select Category</Text>
               <TouchableOpacity onPress={() => setShowCategoryPicker(false)}>
-                <Ionicons name="close" size={24} color={Colors.text.primary} />
+                <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
               </TouchableOpacity>
             </View>
             <ScrollView style={styles.categoryList}>
@@ -180,8 +179,8 @@ export default function TransactionDetailScreen() {
                     />
                     <Text style={styles.categoryOptionLabel}>{cat.label}</Text>
                     {isSelected && (
-                      <Ionicons
-                        name="checkmark-circle"
+                      <MaterialCommunityIcons
+                        name="check-circle"
                         size={24}
                         color={Colors.primary.main}
                       />
@@ -200,7 +199,7 @@ export default function TransactionDetailScreen() {
           onPress={() => router.back()}
           style={styles.headerBtn}
         >
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Transaction</Text>
         <TouchableOpacity

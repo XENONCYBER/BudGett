@@ -3,7 +3,6 @@ import { Input } from "@/components/ui/Input";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
 import { useUserStore } from "@/store/user-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -18,6 +17,7 @@ import {
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
@@ -106,8 +106,8 @@ export default function LoginScreen() {
               onPress={() => router.back()}
               style={styles.backBtn}
             >
-              <Ionicons
-                name="arrow-back"
+              <MaterialCommunityIcons
+                name="arrow-left"
                 size={24}
                 color={Colors.text.primary}
               />
@@ -133,8 +133,8 @@ export default function LoginScreen() {
                 autoComplete="email"
                 error={errors.email}
                 leftIcon={
-                  <Ionicons
-                    name="mail-outline"
+                  <MaterialCommunityIcons
+                    name="email-outline"
                     size={20}
                     color={Colors.text.muted}
                   />
@@ -150,8 +150,8 @@ export default function LoginScreen() {
                 autoComplete="password"
                 error={errors.password}
                 leftIcon={
-                  <Ionicons
-                    name="lock-closed-outline"
+                  <MaterialCommunityIcons
+                    name="lock-outline"
                     size={20}
                     color={Colors.text.muted}
                   />

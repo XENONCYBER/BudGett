@@ -12,7 +12,6 @@ import {
 } from "@/constants/theme";
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useSettingsStore } from "@/store/settings-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React from "react";
@@ -42,7 +41,7 @@ export default function ManageDefaultsScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.title}>Manage Defaults</Text>
         <View style={styles.backBtn} />

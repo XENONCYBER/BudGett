@@ -16,7 +16,6 @@ import {
 } from "@/constants/theme";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { File, Paths } from "expo-file-system";
 import { router } from "expo-router";
@@ -353,7 +352,7 @@ export default function ActivityScreen() {
       <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.header}>
         <Text style={styles.title}>Transactions</Text>
         <TouchableOpacity style={styles.exportBtn} onPress={exportToCSV}>
-          <Ionicons
+          <MaterialCommunityIcons
             name="download-outline"
             size={22}
             color={Colors.text.primary}
@@ -377,7 +376,7 @@ export default function ActivityScreen() {
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity onPress={() => setSearchQuery("")}>
-              <Ionicons
+              <MaterialCommunityIcons
                 name="close-circle"
                 size={20}
                 color={Colors.text.muted}
@@ -510,7 +509,7 @@ export default function ActivityScreen() {
             </Text>
           </View>
           <TouchableOpacity style={styles.clearBtn} onPress={clearFilters}>
-            <Ionicons name="close" size={16} color={Colors.text.muted} />
+            <MaterialCommunityIcons name="close" size={16} color={Colors.text.muted} />
           </TouchableOpacity>
         </Animated.View>
       )}
@@ -530,8 +529,8 @@ export default function ActivityScreen() {
       >
         {Object.keys(groupedActivity).length === 0 ? (
           <Card variant="filled" style={styles.emptyCard}>
-            <Ionicons
-              name="receipt-outline"
+            <MaterialCommunityIcons
+              name="receipt-text-outline"
               size={48}
               color={Colors.text.muted}
             />
@@ -677,7 +676,7 @@ function FilterModal({
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Advanced Filters</Text>
               <TouchableOpacity onPress={onClose}>
-                <Ionicons name="close" size={24} color={Colors.text.primary} />
+                <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
               </TouchableOpacity>
             </View>
 

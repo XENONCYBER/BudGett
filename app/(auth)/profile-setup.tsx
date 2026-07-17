@@ -4,7 +4,6 @@ import { Input } from '@/components/ui/Input';
 import { Colors, Shape, Spacing, Typography } from '@/constants/theme';
 import { useAuthStore } from '@/store/auth-store';
 import { useUserStore } from '@/store/user-store';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
@@ -17,6 +16,7 @@ import {
     View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 export default function ProfileSetupScreen() {
   const insets = useSafeAreaInsets();
@@ -103,7 +103,7 @@ export default function ProfileSetupScreen() {
               onChangeText={setUsername}
               error={errors.username}
               autoCapitalize="none"
-              leftIcon={<Ionicons name="at-outline" size={20} color={Colors.text.muted} />}
+              leftIcon={<MaterialCommunityIcons name="at" size={20} color={Colors.text.muted} />}
             />
 
             <Input
@@ -112,12 +112,12 @@ export default function ProfileSetupScreen() {
               value={displayName}
               onChangeText={setDisplayName}
               error={errors.displayName}
-              leftIcon={<Ionicons name="person-outline" size={20} color={Colors.text.muted} />}
+              leftIcon={<MaterialCommunityIcons name="account-outline" size={20} color={Colors.text.muted} />}
             />
 
             {/* Info */}
             <View style={styles.infoCard}>
-              <Ionicons name="information-circle-outline" size={20} color={Colors.secondary.onContainer} />
+              <MaterialCommunityIcons name="information-outline" size={20} color={Colors.secondary.onContainer} />
               <Text style={styles.infoText}>
                 Your username is how friends will find you. Choose wisely—it can&apos;t be changed easily!
               </Text>

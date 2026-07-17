@@ -14,7 +14,6 @@ import {
   CategoryIconName,
   useCategoryStore,
 } from "@/store/category-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useState } from "react";
@@ -57,14 +56,14 @@ export default function CustomCategoriesScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.title}>Custom Categories</Text>
         <TouchableOpacity
           onPress={() => setShowAddModal(true)}
           style={styles.addBtn}
         >
-          <Ionicons name="add" size={24} color={Colors.primary.main} />
+          <MaterialCommunityIcons name="plus" size={24} color={Colors.primary.main} />
         </TouchableOpacity>
       </View>
 
@@ -74,7 +73,7 @@ export default function CustomCategoriesScreen() {
       >
         {customCategories.length === 0 ? (
           <Card variant="filled" style={styles.emptyCard}>
-            <Ionicons name="grid-outline" size={48} color={Colors.text.muted} />
+            <MaterialCommunityIcons name="grid" size={48} color={Colors.text.muted} />
             <Text style={styles.emptyText}>No custom categories</Text>
             <Text style={styles.emptySubtext}>
               Create categories to organize your expenses
@@ -104,7 +103,7 @@ export default function CustomCategoriesScreen() {
                   <View
                     style={[styles.categoryIcon, { backgroundColor: cat.color }]}
                   >
-                    <Ionicons
+                    <MaterialCommunityIcons
                       name={cat.icon as any}
                       size={24}
                       color={Colors.surface.background}
@@ -211,7 +210,7 @@ function CategoryModal({
                 {categoryId ? "Edit Category" : "New Category"}
               </Text>
               <TouchableOpacity onPress={onClose} style={modalStyles.closeBtn}>
-                <Ionicons name="close" size={22} color={Colors.text.primary} />
+                <MaterialCommunityIcons name="close" size={22} color={Colors.text.primary} />
               </TouchableOpacity>
             </View>
 
@@ -224,7 +223,7 @@ function CategoryModal({
                 <View
                   style={[modalStyles.previewIcon, { backgroundColor: color }]}
                 >
-                  <Ionicons
+                  <MaterialCommunityIcons
                     name={icon as any}
                     size={28}
                     color={Colors.surface.background}
@@ -289,7 +288,7 @@ function CategoryModal({
                     ]}
                     onPress={() => setIcon(iconName)}
                   >
-                    <Ionicons
+                    <MaterialCommunityIcons
                       name={iconName as any}
                       size={20}
                       color={

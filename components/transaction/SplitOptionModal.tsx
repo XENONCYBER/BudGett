@@ -3,7 +3,7 @@ import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { useUserStore } from "@/store/user-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
+
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import React, { useEffect, useState } from "react";
 import {
@@ -174,7 +174,7 @@ export function SplitOptionModal({
             {/* Header */}
             <View style={styles.header}>
               <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                <Ionicons name="close" size={24} color={Colors.text.primary} />
+                <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
               </TouchableOpacity>
               <Text style={styles.title}>Adjust Split</Text>
               <TouchableOpacity

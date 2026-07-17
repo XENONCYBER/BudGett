@@ -8,7 +8,6 @@ import { useNotificationStore } from "@/store/notification-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { Settlement, useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
@@ -203,7 +202,7 @@ export default function SettleUpScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.closeBtn}>
-          <Ionicons name="close" size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Settle Up</Text>
         <View style={{ width: 40 }} />
@@ -245,7 +244,7 @@ export default function SettleUpScreen() {
                   </>
                 )}
               </View>
-              <Ionicons
+              <MaterialCommunityIcons
                 name="chevron-down"
                 size={20}
                 color={Colors.text.muted}
@@ -266,8 +265,8 @@ export default function SettleUpScreen() {
                     { backgroundColor: Colors.successContainer },
                   ]}
                 >
-                  <Ionicons
-                    name="checkmark-circle"
+                  <MaterialCommunityIcons
+                    name="check-circle"
                     size={16}
                     color={Colors.success}
                   />
@@ -284,7 +283,7 @@ export default function SettleUpScreen() {
                       : { backgroundColor: Colors.successContainer },
                   ]}
                 >
-                  <Ionicons
+                  <MaterialCommunityIcons
                     name={youOwe ? "arrow-up-circle" : "arrow-down-circle"}
                     size={16}
                     color={youOwe ? Colors.expense : Colors.income}
@@ -336,8 +335,8 @@ export default function SettleUpScreen() {
               entering={FadeInDown.delay(200).springify()}
               style={styles.requestInfoContainer}
             >
-              <Ionicons
-                name="information-circle-outline"
+              <MaterialCommunityIcons
+                name="information-outline"
                 size={24}
                 color={Colors.primary.onContainer}
               />
@@ -413,7 +412,7 @@ export default function SettleUpScreen() {
                     </>
                   )}
                 </View>
-                <Ionicons
+                <MaterialCommunityIcons
                   name="chevron-down"
                   size={20}
                   color={Colors.text.muted}
@@ -493,8 +492,8 @@ export default function SettleUpScreen() {
                     </View>
                   </View>
                   {selectedFriendId === friend.uid && (
-                    <Ionicons
-                      name="checkmark"
+                    <MaterialCommunityIcons
+                      name="check"
                       size={24}
                       color={Colors.primary.main}
                     />
@@ -548,8 +547,8 @@ export default function SettleUpScreen() {
                     <Text style={styles.friendName}>{account.name}</Text>
                   </View>
                   {selectedAccountId === account.id && (
-                    <Ionicons
-                      name="checkmark"
+                    <MaterialCommunityIcons
+                      name="check"
                       size={24}
                       color={Colors.primary.main}
                     />

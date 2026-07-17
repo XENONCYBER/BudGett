@@ -4,7 +4,6 @@ import { Colors, Shape, Spacing, Typography } from '@/constants/theme';
 import { useFriendsStore } from '@/store/friends-store';
 import { useSettingsStore } from '@/store/settings-store';
 import { useTransactionStore } from '@/store/transaction-store';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
@@ -96,7 +95,7 @@ export default function SettlementsScreen() {
             onPress={() => router.back()}
             style={styles.backBtn}
           >
-            <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+            <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
           </TouchableOpacity>
           <Text style={styles.title}>Settlements</Text>
         </View>
@@ -104,7 +103,7 @@ export default function SettlementsScreen() {
           onPress={() => router.push({ pathname: '/settle/[friendId]', params: { friendId: 'new' } })}
           style={styles.addBtn}
         >
-          <Ionicons name="add" size={24} color={Colors.primary.onMain} />
+          <MaterialCommunityIcons name="plus" size={24} color={Colors.primary.onMain} />
         </TouchableOpacity>
       </View>
 
@@ -154,7 +153,7 @@ export default function SettlementsScreen() {
         {activeTab === 'pending' ? (
           pendingSettlements.length === 0 ? (
             <Card variant="outlined" style={styles.emptyCard}>
-              <Ionicons name="checkmark-circle-outline" size={48} color={Colors.text.muted} />
+              <MaterialCommunityIcons name="check-circle-outline" size={48} color={Colors.text.muted} />
               <Text style={styles.emptyText}>All settled up!</Text>
               <Text style={styles.emptySubtext}>No pending settlement requests</Text>
             </Card>
@@ -211,7 +210,7 @@ export default function SettlementsScreen() {
                   {/* Status for sent payments */}
                   {settlement.payerId === 'user1' && (
                     <View style={styles.statusContainer}>
-                      <Ionicons name="time-outline" size={16} color={Colors.text.muted} />
+                      <MaterialCommunityIcons name="clock-outline" size={16} color={Colors.text.muted} />
                       <Text style={styles.statusText}>Waiting for confirmation</Text>
                     </View>
                   )}
@@ -222,7 +221,7 @@ export default function SettlementsScreen() {
         ) : (
           completedSettlements.length === 0 ? (
             <Card variant="outlined" style={styles.emptyCard}>
-              <Ionicons name="time-outline" size={48} color={Colors.text.muted} />
+              <MaterialCommunityIcons name="clock-outline" size={48} color={Colors.text.muted} />
               <Text style={styles.emptyText}>No history yet</Text>
             </Card>
           ) : (

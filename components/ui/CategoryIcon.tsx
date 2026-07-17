@@ -1,11 +1,10 @@
 import { Colors, Shape } from '@/constants/theme';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React from 'react';
 import { StyleSheet, View, ViewStyle } from 'react-native';
 
 interface CategoryIconProps {
-  /** Icon name — MaterialCommunityIcons (built-in categories) or Ionicons (custom categories) */
+  /** Icon name — MaterialCommunityIcons glyph */
   name: string;
   color: string;
   size?: number;
@@ -16,9 +15,8 @@ interface CategoryIconProps {
 }
 
 /**
- * Renders a category icon regardless of icon family.
- * Built-in categories use MaterialCommunityIcons glyphs; custom categories
- * created by users store Ionicons names — resolve whichever set has the glyph.
+ * Renders a category icon using MaterialCommunityIcons.
+ * Both built-in and custom categories now use MCI glyphs.
  *
  * Contained mode is M3E: a solid accent-colored square with a dark on-color
  * glyph (no alpha-tint glass).
@@ -38,8 +36,6 @@ export function CategoryIcon({
 
   const icon = isMCI ? (
     <MaterialCommunityIcons name={name as any} size={size} color={glyphColor} />
-  ) : name in Ionicons.glyphMap ? (
-    <Ionicons name={name as any} size={size} color={glyphColor} />
   ) : (
     <MaterialCommunityIcons name="dots-hexagon" size={size} color={glyphColor} />
   );

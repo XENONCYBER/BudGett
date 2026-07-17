@@ -13,7 +13,6 @@ import {
 } from "@/constants/theme";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -246,7 +245,7 @@ export default function StatisticsScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.title}>All Spending</Text>
         <View style={styles.filterBtn} />
@@ -328,16 +327,9 @@ export default function StatisticsScreen() {
                 >
                   {netTotal >= 0 ? "+" : "−"}{formatCurrency(Math.abs(netTotal))}
                 </Text>
-                <View style={styles.netCountChip}>
-                  <MaterialCommunityIcons
-                    name="swap-vertical"
-                    size={14}
-                    color={Colors.secondary.onContainer}
-                  />
-                  <Text style={styles.transactionCount}>
-                    {totalTransactions} transactions
-                  </Text>
-                </View>
+                <Text style={styles.transactionCount}>
+                  {totalTransactions} transactions
+                </Text>
               </View>
 
               {/* Expense / Income breakdown — connected pair below net total */}
@@ -516,7 +508,7 @@ export default function StatisticsScreen() {
             </View>
             {monthlyHistory.length === 0 ? (
               <View style={styles.emptyHistoryCard}>
-                <Ionicons name="calendar-outline" size={48} color={Colors.text.muted} />
+                <MaterialCommunityIcons name="calendar-outline" size={48} color={Colors.text.muted} />
                 <Text style={styles.emptyHistoryText}>
                   No transactions in this period
                 </Text>
@@ -778,21 +770,12 @@ const styles = StyleSheet.create({
   netTotalAmount: {
     ...Typography.amountLarge,
     color: Colors.secondary.onContainer,
-    marginBottom: Spacing.sm,
-  },
-  netCountChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    backgroundColor: "rgba(0,0,0,0.15)",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 4,
-    borderRadius: Shape.full,
+    marginBottom: Spacing.xs,
   },
   transactionCount: {
     ...Typography.labelMedium,
     color: Colors.secondary.onContainer,
-    fontWeight: "600",
+    opacity: 0.7,
   },
   breakdownRowGroup: {
     flexDirection: "row",
@@ -818,9 +801,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   breakdownCountTag: {
-    ...Typography.labelMedium,
-    fontWeight: "700",
-    opacity: 0.8,
+    ...Typography.titleMedium,
+    fontWeight: "800",
   },
   breakdownAmount: {
     ...Typography.headlineMedium,

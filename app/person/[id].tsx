@@ -11,7 +11,6 @@ import {
     useSharedTransactionStore,
 } from "@/store/shared-transaction-store";
 import { useUserStore } from "@/store/user-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -241,7 +240,7 @@ export default function PersonDetailScreen() {
             onPress={() => router.back()}
             style={styles.backBtn}
           >
-            <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+            <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Person Not Found</Text>
           <View style={{ width: 44 }} />
@@ -692,7 +691,7 @@ export default function PersonDetailScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>
           {personData.name}
@@ -707,7 +706,7 @@ export default function PersonDetailScreen() {
             onPress={cancelSelectionMode}
             style={styles.selectionCloseBtn}
           >
-            <Ionicons name="close" size={20} color={Colors.text.primary} />
+            <MaterialCommunityIcons name="close" size={20} color={Colors.text.primary} />
           </TouchableOpacity>
           <Text style={styles.selectionCount}>
             {selectedIds.length} selected
@@ -993,8 +992,8 @@ export default function PersonDetailScreen() {
               }}
               style={styles.backBtn}
             >
-              <Ionicons
-                name="arrow-back"
+              <MaterialCommunityIcons
+                name="arrow-left"
                 size={24}
                 color={Colors.text.primary}
               />
@@ -1013,7 +1012,7 @@ export default function PersonDetailScreen() {
                 onPress={() => setSelectedFromHistory([])}
                 style={styles.selectionCloseBtn}
               >
-                <Ionicons name="close" size={20} color={Colors.text.primary} />
+                <MaterialCommunityIcons name="close" size={20} color={Colors.text.primary} />
               </TouchableOpacity>
               <Text style={styles.selectionCount}>
                 {selectedFromHistory.length} selected

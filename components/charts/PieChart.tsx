@@ -35,11 +35,11 @@ export function PieChart({
   const radius = size / 2;
   const center = size / 2;
   const actualInnerRadius = radius * innerRadius;
-  const ICON_SIZE = 36; // floating badge diameter
-  const iconDistance = radius + 26; // distance from center for icon centers
+  const ICON_SIZE = 60; // floating badge diameter
+  const iconDistance = radius + 15; // distance from center for icon centers
   // Container must fully contain the icon badges: icon centers sit at
-  // radius+26, so the container needs radius+26+ICON_SIZE/2 per side.
-  const containerPad = 26 + ICON_SIZE / 2 + 4;
+  // radius+30, so the container needs radius+30+ICON_SIZE/2 per side.
+  const containerPad = 30 + ICON_SIZE / 2 + 4;
 
   const { segments, total } = useMemo(() => {
     const total = data.reduce((sum, item) => sum + item.value, 0);
@@ -251,7 +251,7 @@ export function PieChart({
               >
                 <CategoryIcon
                   name={segment.icon || "circle"}
-                  size={18}
+                  size={22}
                   color={Colors.surface.background}
                 />
               </View>

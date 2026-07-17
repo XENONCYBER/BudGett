@@ -1,5 +1,5 @@
 import { Colors, Motion, Shape } from "@/constants/theme";
-import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { router } from "expo-router";
 import React, { useEffect } from "react";
@@ -17,19 +17,19 @@ const TAB_CONFIG: Record<
   string,
   {
     label: string;
-    active: keyof typeof Ionicons.glyphMap;
-    inactive: keyof typeof Ionicons.glyphMap;
+    active: keyof typeof MaterialCommunityIcons.glyphMap;
+    inactive: keyof typeof MaterialCommunityIcons.glyphMap;
   }
 > = {
   index: { label: "Home", active: "home", inactive: "home-outline" },
-  friends: { label: "Friends", active: "people", inactive: "people-outline" },
-  activity: { label: "Activity", active: "time", inactive: "time-outline" },
+  friends: { label: "Friends", active: "account-group", inactive: "account-group-outline" },
+  activity: { label: "Activity", active: "clock", inactive: "clock-outline" },
   stats: {
     label: "Stats",
-    active: "stats-chart",
-    inactive: "stats-chart-outline",
+    active: "chart-bar",
+    inactive: "chart-bar",
   },
-  profile: { label: "Profile", active: "person", inactive: "person-outline" },
+  profile: { label: "Profile", active: "account", inactive: "account-outline" },
 };
 
 // Order of tabs to display
@@ -57,8 +57,8 @@ function TabButton({
 
   const config = TAB_CONFIG[route] || {
     label: "Tab",
-    active: "ellipse",
-    inactive: "ellipse-outline",
+    active: "circle",
+    inactive: "circle-outline",
   };
 
   useEffect(() => {
@@ -105,7 +105,7 @@ function TabButton({
       style={[styles.tab, containerStyle]}
     >
       <Animated.View style={[styles.tabInner, bgStyle]}>
-        <Ionicons
+        <MaterialCommunityIcons
           name={isFocused ? config.active : config.inactive}
           size={20}
           color={isFocused ? Colors.primary.onMain : Colors.text.secondary}
@@ -155,7 +155,7 @@ function AddButton() {
       style={[styles.fab, animatedStyle]}
     >
       <Animated.View style={iconStyle}>
-        <Ionicons name="add" size={26} color={Colors.primary.onMain} />
+        <MaterialCommunityIcons name="plus" size={26} color={Colors.primary.onMain} />
       </Animated.View>
     </AnimatedPressable>
   );

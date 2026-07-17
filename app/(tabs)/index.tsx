@@ -18,7 +18,6 @@ import { useQuickTransactionStore } from "@/store/quick-transaction-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -157,8 +156,8 @@ export default function DashboardScreen() {
             style={styles.iconBtn}
             onPress={() => router.push("/notifications")}
           >
-            <Ionicons
-              name="notifications-outline"
+            <MaterialCommunityIcons
+              name="bell-outline"
               size={24}
               color={Colors.text.primary}
             />
@@ -244,15 +243,12 @@ export default function DashboardScreen() {
                     color={Colors.surface.background}
                   />
                 </View>
-                <View style={styles.walletTypeChip}>
-                  <Text style={styles.walletType}>{acc.type.toUpperCase()}</Text>
-                </View>
               </View>
 
               <View style={styles.walletBody}>
-                <Text style={styles.walletName}>{acc.name}</Text>
+                <Text style={[styles.walletName, { color: acc.color }]}>{acc.name}</Text>
                 <Text
-                  style={[styles.walletBalance, { color: acc.color }]}
+                  style={styles.walletBalance}
                   numberOfLines={1}
                   adjustsFontSizeToFit
                 >
@@ -265,7 +261,7 @@ export default function DashboardScreen() {
             style={styles.addWalletCard}
             onPress={() => router.push("/settings/accounts")}
           >
-            <Ionicons name="add" size={32} color={Colors.text.muted} />
+            <MaterialCommunityIcons name="plus" size={32} color={Colors.text.muted} />
             <Text style={styles.addWalletText}>Add Wallet</Text>
           </TouchableOpacity>
         </ScrollView>
@@ -344,8 +340,8 @@ export default function DashboardScreen() {
             onPress={() => router.push("/(tabs)/activity")}
           >
             <Text style={styles.actionChipText}>See All</Text>
-            <Ionicons
-              name="chevron-forward"
+            <MaterialCommunityIcons
+              name="chevron-right"
               size={14}
               color={Colors.primary.main}
             />
@@ -416,7 +412,7 @@ export default function DashboardScreen() {
             <View style={styles.quickModalHeader}>
               <Text style={styles.quickModalTitle}>Quick Add</Text>
               <TouchableOpacity onPress={() => setShowQuickModal(false)}>
-                <Ionicons name="close" size={24} color={Colors.text.primary} />
+                <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
               </TouchableOpacity>
             </View>
 
@@ -426,7 +422,7 @@ export default function DashboardScreen() {
             >
               {quickTransactions.length === 0 ? (
                 <View style={styles.emptyQuick}>
-                  <Ionicons
+                  <MaterialCommunityIcons
                     name="flash-outline"
                     size={48}
                     color={Colors.text.muted}
@@ -448,7 +444,7 @@ export default function DashboardScreen() {
                     ? Categories[qt.category as CategoryKey]
                     : null;
                   const catIcon =
-                    customCat?.icon || builtInCat?.ionIcon || "receipt-outline";
+                    customCat?.icon || builtInCat?.ionIcon || "receipt-text-outline";
                   const catColor =
                     customCat?.color || builtInCat?.color || Colors.text.muted;
                   const catLabel =
@@ -498,8 +494,8 @@ export default function DashboardScreen() {
                 router.push("/settings/quick-transactions");
               }}
             >
-              <Ionicons
-                name="settings-outline"
+              <MaterialCommunityIcons
+                name="cog-outline"
                 size={18}
                 color={Colors.primary.main}
               />
@@ -712,26 +708,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  walletTypeChip: {
-    backgroundColor: Colors.surface.containerHighest,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: Shape.full,
-  },
-  walletType: {
-    ...Typography.labelSmall,
-    color: Colors.text.secondary,
-    fontWeight: "700",
-  },
   walletBody: {
-    gap: 2,
+    gap: 4,
   },
   walletName: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
+    ...Typography.headlineMedium,
+    fontWeight: "800",
+    letterSpacing: -0.5,
   },
   walletBalance: {
-    ...Typography.amountMedium,
+    ...Typography.titleMedium,
+    color: Colors.text.secondary,
+    fontWeight: "600",
   },
   addWalletCard: {
     width: 100,

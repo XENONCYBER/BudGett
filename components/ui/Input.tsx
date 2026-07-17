@@ -1,5 +1,5 @@
 import { Colors, Shape, Spacing } from '@/constants/theme';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, { useState } from 'react';
 import {
     TextInput as RNTextInput,
@@ -62,7 +62,7 @@ export function Input({
             onPress={() => setShowPassword(!showPassword)}
             style={styles.eyeIcon}
           >
-            <Ionicons 
+            <MaterialCommunityIcons 
               name={showPassword ? 'eye-off-outline' : 'eye-outline'} 
               size={20} 
               color={Colors.text.muted} 
@@ -90,7 +90,7 @@ export function SearchInput({
 }: SearchInputProps) {
   return (
     <View style={styles.searchContainer}>
-      <Ionicons name="search-outline" size={20} color={Colors.text.muted} />
+      <MaterialCommunityIcons name="magnify" size={20} color={Colors.text.muted} />
       <RNTextInput
         style={[styles.searchInput, style]}
         placeholderTextColor={Colors.text.muted}
@@ -100,7 +100,7 @@ export function SearchInput({
       />
       {value && value.length > 0 && onClear && (
         <TouchableOpacity onPress={onClear}>
-          <Ionicons name="close-circle" size={20} color={Colors.text.muted} />
+          <MaterialCommunityIcons name="close-circle" size={20} color={Colors.text.muted} />
         </TouchableOpacity>
       )}
     </View>

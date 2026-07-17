@@ -1,5 +1,5 @@
 import { Colors, Shape, Spacing } from '@/constants/theme';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React from 'react';
 import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
@@ -36,10 +36,10 @@ export function Toast({ message, type = 'info', visible, onDismiss }: ToastProps
   }, [visible]);
   
   const config = {
-    success: { icon: 'checkmark-circle' as const, bg: Colors.successContainer },
+    success: { icon: 'check-circle' as const, bg: Colors.successContainer },
     error: { icon: 'close-circle' as const, bg: Colors.errorContainer },
-    warning: { icon: 'warning' as const, bg: Colors.warningContainer },
-    info: { icon: 'information-circle' as const, bg: Colors.primary.container },
+    warning: { icon: 'alert' as const, bg: Colors.warningContainer },
+    info: { icon: 'information' as const, bg: Colors.primary.container },
   };
   
   const { icon, bg } = config[type];
@@ -50,9 +50,9 @@ export function Toast({ message, type = 'info', visible, onDismiss }: ToastProps
     <Animated.View style={[styles.container, { transform: [{ translateY }] }]}>
       <TouchableOpacity onPress={onDismiss} activeOpacity={0.9}>
         <View style={[styles.toast, { backgroundColor: bg }]}>
-          <Ionicons name={icon} size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name={icon} size={24} color={Colors.text.primary} />
           <Text style={styles.message}>{message}</Text>
-          <Ionicons name="close" size={20} color={Colors.text.secondary} />
+          <MaterialCommunityIcons name="close" size={20} color={Colors.text.secondary} />
         </View>
       </TouchableOpacity>
     </Animated.View>

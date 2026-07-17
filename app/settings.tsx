@@ -8,7 +8,6 @@ import {
   useSettingsStore,
 } from "@/store/settings-store";
 import { useUserStore } from "@/store/user-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useState } from "react";
@@ -73,7 +72,7 @@ export default function SettingsScreen() {
             onPress={() => router.back()}
             style={styles.backBtn}
           >
-            <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+            <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
           </TouchableOpacity>
           <Text style={styles.title}>Settings</Text>
           <View style={{ width: 40 }} />
@@ -106,8 +105,8 @@ export default function SettingsScreen() {
                   <Text style={styles.settingValue}>Name, email, avatar</Text>
                 </View>
               </View>
-              <Ionicons
-                name="chevron-forward"
+              <MaterialCommunityIcons
+                name="chevron-right"
                 size={20}
                 color={Colors.text.muted}
               />
@@ -138,8 +137,8 @@ export default function SettingsScreen() {
                   <Text style={styles.settingValue}>Wallets, banks, UPI</Text>
                 </View>
               </View>
-              <Ionicons
-                name="chevron-forward"
+              <MaterialCommunityIcons
+                name="chevron-right"
                 size={20}
                 color={Colors.text.muted}
               />
@@ -172,8 +171,8 @@ export default function SettingsScreen() {
                   </Text>
                 </View>
               </View>
-              <Ionicons
-                name="chevron-forward"
+              <MaterialCommunityIcons
+                name="chevron-right"
                 size={20}
                 color={Colors.text.muted}
               />
@@ -210,7 +209,7 @@ export default function SettingsScreen() {
                   </Text>
                 </View>
               </View>
-              <Ionicons
+              <MaterialCommunityIcons
                 name={showCurrencyPicker ? "chevron-up" : "chevron-down"}
                 size={20}
                 color={Colors.text.muted}
@@ -243,8 +242,8 @@ export default function SettingsScreen() {
                         {curr.symbol} {curr.name} ({curr.code})
                       </Text>
                       {isSelected && (
-                        <Ionicons
-                          name="checkmark"
+                        <MaterialCommunityIcons
+                          name="check"
                           size={20}
                           color={Colors.primary.onContainer}
                         />

@@ -3,7 +3,6 @@ import { Input } from "@/components/ui/Input";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
 import { useSettingsStore } from "@/store/settings-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useState } from "react";
@@ -107,7 +106,7 @@ export default function AccountFormScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.title}>
           {isNew ? "Add Account" : "Edit Account"}
@@ -181,7 +180,7 @@ export default function AccountFormScreen() {
               onPress={() => setColor(c)}
             >
               {color === c && (
-                <Ionicons name="checkmark" size={16} color="#FFF" />
+                <MaterialCommunityIcons name="check" size={16} color="#FFF" />
               )}
             </TouchableOpacity>
           ))}

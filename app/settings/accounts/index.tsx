@@ -3,7 +3,6 @@ import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useSettingsStore } from "@/store/settings-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useState } from "react";
@@ -185,14 +184,14 @@ export default function AccountsListScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text.primary} />
+          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
         <Text style={styles.title}>My Accounts</Text>
         <TouchableOpacity
           onPress={() => setIsExpanded(!isExpanded)}
           style={styles.backBtn}
         >
-          <Ionicons
+          <MaterialCommunityIcons
             name={isExpanded ? "layers" : "layers-outline"}
             size={22}
             color={Colors.text.primary}
@@ -251,7 +250,7 @@ export default function AccountsListScreen() {
 
         {accounts.length === 0 && (
           <View style={styles.emptyState}>
-            <Ionicons
+            <MaterialCommunityIcons
               name="wallet-outline"
               size={64}
               color={Colors.text.muted}
@@ -266,8 +265,8 @@ export default function AccountsListScreen() {
         {/* Tap hint when collapsed */}
         {!isExpanded && accounts.length > 1 && (
           <Animated.View entering={FadeInDown.springify()} style={styles.tapHint}>
-            <Ionicons
-              name="hand-left-outline"
+            <MaterialCommunityIcons
+              name="hand-back-left-outline"
               size={16}
               color={Colors.text.muted}
             />
@@ -285,7 +284,7 @@ export default function AccountsListScreen() {
       >
         <GradientButton
           title="Add New Account"
-          icon={<Ionicons name="add" size={24} color={Colors.primary.onMain} />}
+          icon={<MaterialCommunityIcons name="plus" size={24} color={Colors.primary.onMain} />}
           onPress={() =>
             router.push({
               pathname: "/settings/accounts/[id]",

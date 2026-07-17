@@ -16,7 +16,6 @@ import {
 import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useSettingsStore } from "@/store/settings-store";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -217,14 +216,14 @@ export default function PeopleScreen() {
       {selectionMode ? (
         <Animated.View entering={FadeInDown.springify()} style={styles.selectionHeader}>
           <TouchableOpacity onPress={cancelSelection} style={styles.cancelBtn}>
-            <Ionicons name="close" size={24} color={Colors.text.primary} />
+            <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
           </TouchableOpacity>
           <Text style={styles.selectionText}>{selectedIds.size} selected</Text>
           <TouchableOpacity
             onPress={() => setShowDeleteConfirm(true)}
             style={styles.deleteBtn}
           >
-            <Ionicons name="trash" size={20} color={Colors.expense} />
+            <MaterialCommunityIcons name="delete" size={20} color={Colors.expense} />
           </TouchableOpacity>
         </Animated.View>
       ) : (
@@ -392,8 +391,8 @@ export default function PeopleScreen() {
               })
             ) : (
               <Card variant="filled" style={styles.emptyCard}>
-                <Ionicons
-                  name="search-outline"
+                <MaterialCommunityIcons
+                  name="magnify"
                   size={32}
                   color={Colors.text.muted}
                 />
@@ -410,8 +409,8 @@ export default function PeopleScreen() {
             <Text style={styles.sectionTitle}>Incoming Requests</Text>
             {incomingRequests.length === 0 ? (
               <Card variant="filled" style={styles.emptyCard}>
-                <Ionicons
-                  name="mail-outline"
+                <MaterialCommunityIcons
+                  name="email-outline"
                   size={48}
                   color={Colors.text.muted}
                 />
@@ -478,8 +477,8 @@ export default function PeopleScreen() {
           </>
         ) : displayPeople.length === 0 ? (
           <Card variant="filled" style={styles.emptyCard}>
-            <Ionicons
-              name="people-outline"
+            <MaterialCommunityIcons
+              name="account-group-outline"
               size={48}
               color={Colors.text.muted}
             />
@@ -695,7 +694,7 @@ function AddContactModal({
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Add Contact</Text>
               <TouchableOpacity onPress={onClose} style={styles.modalCloseBtn}>
-                <Ionicons name="close" size={22} color={Colors.text.primary} />
+                <MaterialCommunityIcons name="close" size={22} color={Colors.text.primary} />
               </TouchableOpacity>
             </View>
 
