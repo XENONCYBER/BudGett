@@ -102,6 +102,7 @@ fun StatsScreen(controller: HistoryController, ledger: LedgerState,
     }
     val current = summary?.takeIf { it.rows === state.rows }
     val totals = current?.totals ?: FlowTotals(0, 0, 0)
+    val kind = if (incoming) HistoryKind.INCOME else HistoryKind.EXPENSE
     val categories = if (incoming) current?.incoming.orEmpty() else current?.outgoing.orEmpty()
     val months = current?.months.orEmpty()
     fun money(value: Long) = formatMoney(Money(value), ledger.preferences.currency)

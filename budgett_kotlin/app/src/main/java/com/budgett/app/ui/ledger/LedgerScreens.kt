@@ -193,8 +193,8 @@ fun AccountForm(state: LedgerState, controller: LedgerController, account: Accou
     val scope = rememberCoroutineScope()
     val operation = rememberSaveable { id() }
     val accountId = account?.id ?: operation
-    val originalBalance = rememberSaveable(accountId) { account?.balance?.minor }
-    val original = account?.copy(balance = Money(originalBalance ?: account.balance.minor))
+    val originalBalance = rememberSaveable(accountId) { account?.balance?.minor ?: 0L }
+    val original = account?.copy(balance = Money(originalBalance))
     var name by rememberSaveable(accountId) { mutableStateOf(account?.name.orEmpty()) }
     var amount by rememberSaveable(accountId) { mutableStateOf(account?.balance?.let(::amountText) ?: "0") }
     var type by rememberSaveable(accountId) { mutableStateOf(AccountType.from(account?.type.orEmpty())) }
