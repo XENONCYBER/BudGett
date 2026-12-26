@@ -62,11 +62,10 @@ The first sync downloads Gradle and dependencies and needs internet access. The 
 
 Use a separate **test Firebase project** with Email/Password Authentication enabled, Firestore created, and Cloud Storage enabled for avatar uploads. Do not point development builds at production data. Configure and test the security rules in that test project before exercising financial writes.
 
-1. In Firebase Console → Project settings → Your apps, add an Android app with package name `com.budgett.app.debug`.
-2. Download its `google-services.json` into `budgett_kotlin/app/src/debug/google-services.json`. Create the directories if needed.
-3. For release testing, register another Android app with package name `com.budgett.app` in the test project and put its configuration at `budgett_kotlin/app/src/release/google-services.json`. Alternatively a single `app/google-services.json` may be used if it contains matching clients for every variant you build.
-4. Keep these files local. They are ignored by Git. Use the corresponding project when validating the app. If adding Google sign-in later, configure the required signing fingerprints for that provider. Email/password is the current flow.
-
+1. The downloaded `app/google-services.json` contains a client for `com.budgett.app` and one for `com.budgett.budgett`. Both debug and release now use `com.budgett.app`. The Google services plugin selects the matching client automatically.
+2. Keep the file at `budgett_kotlin/app/google-services.json`. It is ignored by Git. The selected Firebase App ID is `1:475417108980:android:8caf6687fca0bfab0ed9a1`.
+3. Both builds connect to the same Firebase project when using this file. Use a separate test Firebase project and matching JSON for development to avoid changing production data. If you need different backends, use variant-specific JSON files under `app/src/debug/` and `app/src/release/` with the same package name.
+4. The other registered client, `com.budgett.budgett`, is unused by this app. SHA fingerprints are only needed for features that require them, such as Google sign-in.
 The build also accepts the existing `env.local` fallback when no Google services file exists. It checks `budgett_kotlin/env.local` then the repository root, with environment variables taking precedence. The fallback expects `EXPO_PUBLIC_FIREBASE_APP_ID`, `EXPO_PUBLIC_FIREBASE_API_KEY`, `EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`, `EXPO_PUBLIC_FIREBASE_PROJECT_ID` and `EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET`. The previously supplied app ID was a **Web** ID. Use the Android JSON for verified testing. If any variant JSON is present, the Google services plugin is enabled and every variant you build needs a matching file. Without a valid configuration the app may show the Firebase setup screen.
 
 ### Indexes and rules
@@ -112,10 +111,10 @@ With an emulator or phone connected
 ```sh
 adb devices
 ./gradlew :app:installDebug
-adb shell am start -n com.budgett.app.debug/com.budgett.app.MainActivity
+adb shell am start -n com.budgett.app/com.budgett.app.MainActivity
 ```
 
-You can also select the app and device in Android Studio and press Run. The debug app has ID `com.budgett.app.debug` and can coexist with the production app. If multiple devices are attached, use `adb -s DEVICE_SERIAL` or select one in Studio.
+You can also select the app and device in Android Studio and press Run. Debug and release both have ID `com.budgett.app`. Only one can be installed on a device at a time. A debug-signed build cannot update a release-signed installation. Use a separate test device or back up local data before uninstalling an existing app. If multiple devices are attached, use `adb -s DEVICE_SERIAL` or select one in Studio.
 
 ## 6. Build release artifacts
 

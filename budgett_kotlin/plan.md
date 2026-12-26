@@ -84,7 +84,7 @@ Source of scope and acceptance criteria — [spec.md](spec.md). Work proceeds on
 - Android XML and the version catalog parse successfully.
 - The combined test/build command stops before compilation because this environment has no Android SDK location. Unit tests and APK assembly have not run.
 - Install SDK Platform 36 and Build Tools 36, configure `ANDROID_HOME` or Android Studio's SDK location, then run `./gradlew :app:testDebugUnitTest :app:assembleDebug`. Launch on a device to verify tab navigation, back behavior and system insets.
-- Debug builds use `com.budgett.app.debug` to coexist with the existing app. Confirm the production version code against the existing Play listing before release.
+- Debug and release now share `com.budgett.app`, matching the existing app. Different signing keys prevent one variant from updating the other. Confirm the production version code against the existing Play listing before release.
 
 ### Phase 2 implementation and validation record
 
