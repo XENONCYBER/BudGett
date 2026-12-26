@@ -1,3 +1,6 @@
+import { db } from "@/config/firebase";
+import { useAuthStore } from "@/store/auth-store";
+import { doc, onSnapshot } from "firebase/firestore";
 import { Avatar } from "@/components/ui/Avatar";
 import { GradientButton } from "@/components/ui/Button";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
@@ -14,11 +17,12 @@ import {
 } from "@/constants/theme";
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useSettingsStore } from "@/store/settings-store";
-import { useTransactionStore } from "@/store/transaction-store";
+import { mapTransaction, useTransactionStore, type Transaction } from "@/store/transaction-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
+    Alert,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -35,12 +39,22 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 export default function TransactionDetailScreen() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { transactions, updateTransaction, removeTransaction } =
-    useTransactionStore();
+  const uid = useAuthStore((s) => s.user?.uid);
+  const updateTransaction = useTransactionStore((s) => s.updateTransaction);
+  const removeTransaction = useTransactionStore((s) => s.removeTransaction);
   const { getCurrencySymbol, formatCurrency } = useSettingsStore();
-  const { accounts } = useAccountStore();
+  const accounts = useAccountStore((s) => s.accounts);
+  const [result, setResult] = useState<{ uid: string; id: string; transaction?: Transaction; error?: boolean }>();
+  const current = result?.uid === uid && result?.id === id ? result : undefined;
+  const transaction = current?.transaction;
 
-  const transaction = transactions.find((t) => t.id === id);
+  useEffect(() => {
+    if (!uid || !id) return;
+    return onSnapshot(doc(db, "transactions", id), { includeMetadataChanges: true }, snapshot => {
+      if (snapshot.exists()) setResult({ uid, id, transaction: mapTransaction(snapshot) });
+      else if (!snapshot.metadata.fromCache) setResult({ uid, id });
+    }, () => setResult({ uid, id, error: true }));
+  }, [uid, id]);
 
   // Edit states
   const [isEditing, setIsEditing] = useState(false);
@@ -67,9 +81,11 @@ export default function TransactionDetailScreen() {
             color={Colors.text.muted}
           />
         </View>
-        <Text style={styles.notFoundTitle}>Transaction Not Found</Text>
+        <Text style={styles.notFoundTitle}>{current?.error ? "Unable to open transaction"
+          : current ? "Transaction Not Found" : "Loading transaction…"}</Text>
         <Text style={styles.notFoundSubtitle}>
-          This transaction may have been deleted
+          {current?.error ? "Check your connection and access to this transaction."
+            : current ? "This transaction may have been deleted." : ""}
         </Text>
         <GradientButton
           title="Go Back"
@@ -89,24 +105,36 @@ export default function TransactionDetailScreen() {
   const account = accounts.find((a) => a.id === transaction.accountId);
   const heroCat = isEditing ? selectedCategory : category;
 
+  const startEditing = () => {
+    setEditTitle(transaction.title);
+    setEditAmount(String(Math.abs(transaction.amount)));
+    setEditCategory(transaction.category);
+    setEditNote(transaction.note || "");
+    setIsEditing(true);
+  };
+
   const handleSave = async () => {
     if (!editTitle.trim() || !editAmount) return;
-
-    await updateTransaction(transaction.id, {
-      title: editTitle.trim(),
-      amount: isExpense
-        ? -Math.abs(parseFloat(editAmount))
-        : Math.abs(parseFloat(editAmount)),
-      category: editCategory,
-      note: editNote.trim(),
-    });
-    setIsEditing(false);
+    try {
+      await updateTransaction(transaction.id, {
+        title: editTitle.trim(),
+        amount: isExpense ? -Math.abs(parseFloat(editAmount)) : Math.abs(parseFloat(editAmount)),
+        category: editCategory, note: editNote.trim(),
+      });
+      setIsEditing(false);
+    } catch (error: any) {
+      Alert.alert("Could not save", error.message || "Please try again");
+    }
   };
 
   const handleDelete = async () => {
     setShowDeleteDialog(false);
-    await removeTransaction(transaction.id);
-    router.back();
+    try {
+      await removeTransaction(transaction.id);
+      router.back();
+    } catch (error: any) {
+      Alert.alert("Could not delete", error.message || "Please try again");
+    }
   };
 
   const formatDate = (date: Date) => {
@@ -203,7 +231,7 @@ export default function TransactionDetailScreen() {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Transaction</Text>
         <TouchableOpacity
-          onPress={() => (isEditing ? handleSave() : setIsEditing(true))}
+          onPress={() => (isEditing ? handleSave() : startEditing())}
           style={[styles.headerBtn, isEditing && styles.headerBtnSave]}
         >
           <MaterialCommunityIcons

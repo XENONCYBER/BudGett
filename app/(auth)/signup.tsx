@@ -61,7 +61,6 @@ export default function SignUpScreen() {
 
     try {
       await signUp(email, password);
-      router.replace("/(auth)/profile-setup");
     } catch (error: any) {
       Alert.alert("Sign Up Failed", error.message || "Please try again");
     }

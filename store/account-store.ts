@@ -2,10 +2,12 @@ import { db } from '@/config/firebase';
 import {
     addDoc,
     collection,
-    deleteDoc,
     doc,
     increment,
     onSnapshot,
+    getDocs,
+    limit,
+    runTransaction,
     query,
     updateDoc,
     where,
@@ -123,13 +125,35 @@ export const useAccountStore = create<AccountState>((set, get) => ({
     },
 
     deleteAccount: async (id) => {
-        set({ loading: true });
+        const user = useAuthStore.getState().user;
+        if (!user) throw new Error('Not authenticated');
+        set({ loading: true, error: null });
         try {
-            await deleteDoc(doc(db, 'accounts', id));
-            set({ loading: false });
+            const history = await getDocs(query(collection(db, 'transactions'),
+                where('createdBy', '==', user.uid), where('accountId', '==', id), limit(1)));
+            if (!history.empty) throw new Error('An account with transaction history cannot be deleted');
+            const settlements = await getDocs(query(collection(db, 'settlements'),
+                where('users', 'array-contains', user.uid)));
+            if (settlements.docs.some(s => s.data().accountId === id && s.data().payerId === user.uid)) {
+                throw new Error('An account with settlement history cannot be deleted');
+            }
+            const accounts = await getDocs(query(collection(db, 'accounts'), where('userId', '==', user.uid)));
+            const replacement = accounts.docs.filter(a => a.id !== id).sort((a, b) => a.id.localeCompare(b.id))[0];
+            await runTransaction(db, async tx => {
+                const ref = doc(db, 'accounts', id);
+                const account = await tx.get(ref);
+                if (!account.exists()) return;
+                if (account.data().userId !== user.uid) throw new Error('Account unavailable');
+                if (account.data().balance !== 0) throw new Error('Move the account balance before deleting it');
+                const next = account.data().isDefault && replacement ? await tx.get(replacement.ref) : null;
+                if (next?.exists()) tx.update(next.ref, { isDefault: true });
+                tx.delete(ref);
+            });
         } catch (error: any) {
-            set({ error: error.message, loading: false });
+            set({ error: error.message });
             throw error;
+        } finally {
+            set({ loading: false });
         }
     },
 

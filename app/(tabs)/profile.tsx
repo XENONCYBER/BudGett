@@ -4,12 +4,15 @@ import { Colors, Group, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
 import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
-import { useTransactionStore } from "@/store/transaction-store";
+import { transactionFilters } from "@/store/transaction-store";
+import { db } from "@/config/firebase";
+import { collection, getCountFromServer, or, query } from "firebase/firestore";
 import { useUserStore } from "@/store/user-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { router } from "expo-router";
-import React, { useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import React, { useCallback, useState } from "react";
 import {
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -25,13 +28,28 @@ export default function SettingsScreen() {
   const { profile } = useUserStore();
   const { friends } = useFriendsStore();
   const { contacts } = useContactsStore();
-  const { transactions } = useTransactionStore();
+  const uid = useAuthStore(s => s.user?.uid);
+  const [count, setCount] = useState<{ uid: string; value: number }>();
+  useFocusEffect(useCallback(() => {
+    if (!uid) return;
+    let active = true;
+    const mine = query(collection(db, "transactions"), or(...transactionFilters(uid)));
+    void getCountFromServer(mine).then(result => {
+      if (active) setCount({ uid, value: result.data().count });
+    }).catch(() => {
+      if (active) setCount(undefined);
+    });
+    return () => { active = false; };
+  }, [uid]));
   const [showSignOutDialog, setShowSignOutDialog] = useState(false);
 
   const handleSignOut = async () => {
     setShowSignOutDialog(false);
-    await signOut();
-    router.replace("/(auth)/welcome");
+    try {
+      await signOut();
+    } catch {
+      Alert.alert("Sign out failed", "Please try again.");
+    }
   };
 
   const displayName = profile?.displayName || "User";
@@ -95,7 +113,7 @@ export default function SettingsScreen() {
               <Text
                 style={[styles.statValue, { color: Colors.tertiary.main }]}
               >
-                {transactions.length}
+                {count && count.uid === uid ? count.value : "—"}
               </Text>
               <Text style={styles.statLabel}>Transactions</Text>
             </View>

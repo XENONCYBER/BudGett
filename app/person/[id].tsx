@@ -12,8 +12,8 @@ import {
 } from "@/store/shared-transaction-store";
 import { useUserStore } from "@/store/user-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { router, useLocalSearchParams } from "expo-router";
-import React, { useMemo, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import React, { useCallback, useMemo, useState } from "react";
 import {
     KeyboardAvoidingView,
     Modal,
@@ -61,7 +61,7 @@ export default function PersonDetailScreen() {
   const insets = useSafeAreaInsets();
   const { id, type } = useLocalSearchParams<{ id: string; type?: string }>();
 
-  const { friends, updateFriendBalance } = useFriendsStore();
+  const { friends } = useFriendsStore();
   const {
     contacts,
     addTransaction,
@@ -170,6 +170,14 @@ export default function PersonDetailScreen() {
 
     return null;
   }, [id, type, friends, contacts]);
+
+  const personType = personData?.type;
+  const uid = user?.uid;
+  useFocusEffect(useCallback(() => {
+    if (!uid || !id) return;
+    if (personType === "contact") return useContactsStore.getState().subscribeToTransactions(uid, id);
+    if (personType === "friend") return useSharedTransactionStore.getState().subscribeToSharedTransactions(uid, id);
+  }, [uid, id, personType]));
 
   // Normalize both transaction types into the shared view-model
   const { activeEntries, settledEntries } = useMemo(() => {
@@ -367,11 +375,7 @@ export default function PersonDetailScreen() {
           participantName: friend.displayName,
           participantAmount: isGave ? parsedAmount : -parsedAmount,
         });
-        const currentBalance = friend.balance || 0;
-        const newBalance = isGave
-          ? currentBalance + parsedAmount
-          : currentBalance - parsedAmount;
-        await updateFriendBalance(friend.uid, newBalance);
+
       }
 
       if (!editingEntry) {

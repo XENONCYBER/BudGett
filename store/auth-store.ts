@@ -152,8 +152,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     signOut: async () => {
         set({ loading: true });
         try {
-            await firebaseSignOut(auth);
-
             // Clear all user-related stores so the next account on this
             // device doesn't inherit the previous user's data
             const [
@@ -174,13 +172,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 import('./notification-store'),
             ]);
 
+            await firebaseSignOut(auth);
             useUserStore.getState().setProfile(null);
             useTransactionStore.setState({ transactions: [], settlements: [] });
             useAccountStore.setState({ accounts: [] });
+            useFriendsStore.getState().clearSearch();
             useFriendsStore.setState({ friends: [], incomingRequests: [], outgoingRequests: [] });
             useContactsStore.setState({ contacts: [], transactions: [] });
             useSharedTransactionStore.setState({ sharedTransactions: [] });
-            useNotificationStore.setState({ notifications: [] });
+            useNotificationStore.setState({ notifications: [], unreadCount: 0 });
 
             set({ user: null, loading: false });
         } catch (error: any) {
@@ -201,12 +201,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 loading: false,
             });
 
-            // Fetch profile if user is logged in
-            if (firebaseUser) {
-                import('./user-store').then(({ useUserStore }) => {
-                    useUserStore.getState().fetchProfile(firebaseUser.uid);
-                });
-            }
         }, (error) => {
             // Handle auth state errors gracefully
             // Don't log out user on network errors

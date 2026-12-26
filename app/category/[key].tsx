@@ -12,7 +12,7 @@ import {
 } from "@/constants/theme";
 import { useCategoryStore } from "@/store/category-store";
 import { useSettingsStore } from "@/store/settings-store";
-import { useTransactionStore } from "@/store/transaction-store";
+import { useCompleteHistory } from "@/store/use-complete-history";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -31,7 +31,7 @@ type FlowType = "outgoing" | "incoming";
 export default function CategoryDetailScreen() {
   const insets = useSafeAreaInsets();
   const { key, flow } = useLocalSearchParams<{ key: string; flow?: string }>();
-  const { transactions } = useTransactionStore();
+  const { transactions, complete, error: historyError } = useCompleteHistory();
   const { formatCurrency } = useSettingsStore();
   const getCategoryById = useCategoryStore((s) => s.getCategoryById);
 
@@ -113,6 +113,9 @@ export default function CategoryDetailScreen() {
         <View style={styles.backBtn} />
       </View>
 
+      {!complete && <Text style={{ color: Colors.text.secondary, paddingHorizontal: 16 }}>
+        {historyError ? "Full history unavailable. Showing recent data only." : "Loading complete history…"}
+      </Text>}
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}

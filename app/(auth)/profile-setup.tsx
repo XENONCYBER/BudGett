@@ -4,7 +4,6 @@ import { Input } from '@/components/ui/Input';
 import { Colors, Shape, Spacing, Typography } from '@/constants/theme';
 import { useAuthStore } from '@/store/auth-store';
 import { useUserStore } from '@/store/user-store';
-import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
     Alert,
@@ -66,7 +65,6 @@ export default function ProfileSetupScreen() {
         displayName,
         email: user?.email || '',
       });
-      router.replace('/(tabs)');
     } catch (error: any) {
       Alert.alert('Setup Failed', error.message || 'Please try again');
     }

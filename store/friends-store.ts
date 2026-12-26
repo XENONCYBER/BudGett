@@ -1,14 +1,13 @@
 import { db } from '@/config/firebase';
 import {
-    addDoc,
     collection,
-    deleteDoc,
     doc,
     getDoc,
     getDocs,
+    limit,
     onSnapshot,
+    runTransaction,
     query,
-    updateDoc,
     where,
 } from 'firebase/firestore';
 import { create } from 'zustand';
@@ -47,7 +46,6 @@ interface FriendsState {
     addFriend: (friend: Friend) => void;
     removeFriend: (uid: string) => void;
     deleteFriend: (uid: string) => Promise<void>;
-    updateFriendBalance: (uid: string, balance: number) => Promise<void>;
 
     // Request actions
     sendFriendRequest: (toUser: { uid: string; username: string; displayName: string }) => Promise<void>;
@@ -62,6 +60,12 @@ interface FriendsState {
     subscribeToFriends: (uid: string) => () => void;
     subscribeToRequests: (uid: string) => () => void;
 }
+
+type FriendProfile = Pick<Friend, 'username' | 'displayName' | 'avatarUrl'>;
+let cachedProfilesFor: string | undefined;
+const profileCache = new Map<string, { profile: FriendProfile; expires: number }>();
+const pendingProfiles = new Map<string, Promise<void>>();
+let searchRevision = 0;
 
 export const useFriendsStore = create<FriendsState>((set, get) => ({
     friends: [],
@@ -81,67 +85,27 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
             friends: state.friends.filter((f) => f.uid !== uid),
         })),
 
-    deleteFriend: async (uid: string) => {
-        try {
-            const currentUser = useAuthStore.getState().user;
-            if (!currentUser) throw new Error('Not authenticated');
-
-            // Use the friendship id captured during subscription; fall back to a query
-            const friend = get().friends.find((f) => f.uid === uid);
-            let friendshipId = friend?.friendshipId;
-
-            if (!friendshipId) {
-                const q = query(
-                    collection(db, 'friendships'),
-                    where('users', 'array-contains', currentUser.uid)
-                );
-                const snapshot = await getDocs(q);
-                friendshipId = snapshot.docs.find((d) => d.data().users.includes(uid))?.id;
-            }
-
-            if (friendshipId) {
-                await deleteDoc(doc(db, 'friendships', friendshipId));
-            }
-
-            // Update local state
-            set((state) => ({
-                friends: state.friends.filter((f) => f.uid !== uid),
-            }));
-        } catch (error) {
-            console.error('Failed to delete friend:', error);
-            throw error;
-        }
-    },
-
-    updateFriendBalance: async (uid, balance) => {
-        const currentUser = useAuthStore.getState().user;
-        if (!currentUser) throw new Error('Not authenticated');
-
-        const friend = get().friends.find((f) => f.uid === uid);
-        const friendshipId = friend?.friendshipId;
-        if (!friendshipId) throw new Error('Friendship not found');
-
-        // Optimistic local update
-        const previousFriends = get().friends;
-        set((state) => ({
-            friends: state.friends.map((f) =>
-                f.uid === uid ? { ...f, balance } : f
-            ),
-        }));
-
-        // Persist to Firestore - update BOTH sides of the friendship
-        // My balance = X means friend's balance = -X
-        try {
-            await updateDoc(doc(db, 'friendships', friendshipId), {
-                [`balances.${currentUser.uid}`]: balance,
-                [`balances.${uid}`]: -balance, // Opposite for the friend
-            });
-        } catch (error) {
-            // Roll back the optimistic update so local and remote stay in sync
-            set({ friends: previousFriends });
-            console.error('Failed to update friend balance:', error);
-            throw error;
-        }
+    deleteFriend: async (uid) => {
+        const current = useAuthStore.getState().user;
+        if (!current) throw new Error('Not authenticated');
+        const friend = get().friends.find(f => f.uid === uid);
+        if (!friend?.friendshipId) throw new Error('Friendship not found');
+        const shared = await getDocs(query(collection(db, 'sharedTransactions'),
+            where('users', 'array-contains', current.uid)));
+        if (shared.docs.some(d => {
+            const data = d.data();
+            return !data.settled && ((data.creatorUid === uid && data.participantUid === current.uid) ||
+                (data.participantUid === uid && data.creatorUid === current.uid));
+        })) throw new Error('Settle outstanding shared entries before removing this friend');
+        await runTransaction(db, async tx => {
+            const ref = doc(db, 'friendships', friend.friendshipId!);
+            const snap = await tx.get(ref);
+            if (!snap.exists()) return;
+            if ((snap.data().balances?.[current.uid] ?? 0) !== 0)
+                throw new Error('Settle the outstanding balance before removing this friend');
+            tx.delete(ref);
+        });
+        set(state => ({ friends: state.friends.filter(f => f.uid !== uid) }));
     },
 
     sendFriendRequest: async (toUser) => {
@@ -168,7 +132,21 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
                 createdAt: new Date().toISOString(),
             };
 
-            await addDoc(collection(db, 'friendRequests'), newRequest);
+            if (currentUser.uid === toUser.uid) throw new Error('Cannot request yourself');
+            if (get().friends.some(f => f.uid === toUser.uid)) throw new Error('Already friends');
+            const previous = await getDocs(query(collection(db, 'friendRequests'),
+                where('fromUid', '==', currentUser.uid), where('status', '==', 'pending')));
+            if (previous.docs.some(d => d.data().toUid === toUser.uid)) {
+                set({ loading: false });
+                return;
+            }
+            const requestId = [currentUser.uid, toUser.uid].map(encodeURIComponent).join(':');
+            await runTransaction(db, async tx => {
+                const ref = doc(db, 'friendRequests', requestId);
+                const existing = await tx.get(ref);
+                if (existing.exists() && existing.data().status === 'pending') return;
+                tx.set(ref, newRequest);
+            });
             set({ loading: false });
         } catch (error: any) {
             set({ loading: false });
@@ -177,51 +155,46 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
     },
 
     acceptRequest: async (requestId) => {
-        set({ loading: true });
-        try {
-            const request = get().incomingRequests.find((r) => r.id === requestId);
-            if (!request) throw new Error('Request not found');
-
-            const currentUser = useAuthStore.getState().user;
-            if (!currentUser) throw new Error('Not authenticated');
-
-            // Update request status
-            await updateDoc(doc(db, 'friendRequests', requestId), {
-                status: 'accepted',
-            });
-
-            // Create friendship document
-            await addDoc(collection(db, 'friendships'), {
-                users: [currentUser.uid, request.fromUid],
-                balances: {
-                    [currentUser.uid]: 0,
-                    [request.fromUid]: 0,
-                },
+        const current = useAuthStore.getState().user;
+        if (!current) throw new Error('Not authenticated');
+        const request = get().incomingRequests.find(r => r.id === requestId);
+        if (!request) throw new Error('Request not found');
+        const friendships = await getDocs(query(collection(db, 'friendships'),
+            where('users', 'array-contains', current.uid)));
+        const existing = friendships.docs.find(d => Array.isArray(d.data().users) &&
+            d.data().users.includes(request.fromUid))?.id;
+        const pairId = [current.uid, request.fromUid].sort().map(encodeURIComponent).join(':');
+        await runTransaction(db, async tx => {
+            const requestRef = doc(db, 'friendRequests', requestId);
+            const friendshipRef = doc(db, 'friendships', existing || pairId);
+            const [req, friendship] = await Promise.all([tx.get(requestRef), tx.get(friendshipRef)]);
+            if (!req.exists()) throw new Error('Request no longer exists');
+            if (req.data().status === 'accepted') return;
+            if (req.data().status !== 'pending' || req.data().toUid !== current.uid ||
+                req.data().fromUid !== request.fromUid) throw new Error('Request is no longer available');
+            if (!friendship.exists()) tx.set(friendshipRef, {
+                users: [current.uid, request.fromUid],
+                balances: { [current.uid]: 0, [request.fromUid]: 0 },
                 createdAt: new Date().toISOString(),
             });
-
-            set({ loading: false });
-        } catch (error: any) {
-            set({ loading: false });
-            throw error;
-        }
+            tx.update(requestRef, { status: 'accepted' });
+        });
     },
 
     rejectRequest: async (requestId) => {
-        set({ loading: true });
-        try {
-            await deleteDoc(doc(db, 'friendRequests', requestId));
-            set((state) => ({
-                incomingRequests: state.incomingRequests.filter((r) => r.id !== requestId),
-                loading: false,
-            }));
-        } catch (error: any) {
-            set({ loading: false });
-            throw error;
-        }
+        await runTransaction(db, async tx => {
+            const ref = doc(db, 'friendRequests', requestId);
+            const snap = await tx.get(ref);
+            if (snap.exists() && snap.data().status === 'pending') tx.delete(ref);
+        });
+        set(state => ({ incomingRequests: state.incomingRequests.filter(r => r.id !== requestId) }));
     },
 
     searchUsers: async (searchQuery) => {
+        const revision = ++searchRevision;
+        const uid = useAuthStore.getState().user?.uid;
+        if (!uid) return;
+        const current = () => searchRevision === revision && useAuthStore.getState().user?.uid === uid;
         if (searchQuery.length < 2) {
             set({ searchResults: [], searchLoading: false });
             return;
@@ -229,13 +202,12 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
 
         set({ searchLoading: true });
         try {
-            const currentUser = useAuthStore.getState().user;
-
             // Search by username prefix
             const q = query(
                 collection(db, 'users'),
                 where('username', '>=', searchQuery.toLowerCase()),
-                where('username', '<=', searchQuery.toLowerCase() + '\uf8ff')
+                where('username', '<=', searchQuery.toLowerCase() + '\uf8ff'),
+                limit(25)
             );
 
             const snapshot = await getDocs(q);
@@ -250,16 +222,19 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
                         balance: 0,
                     };
                 })
-                .filter((u) => u.uid !== currentUser?.uid); // Exclude self
+                .filter((u) => u.uid !== uid); // Exclude self
 
-            set({ searchResults: results, searchLoading: false });
+            if (current()) set({ searchResults: results, searchLoading: false });
         } catch (error) {
             console.error('Search error:', error);
-            set({ searchResults: [], searchLoading: false });
+            if (current()) set({ searchResults: [], searchLoading: false });
         }
     },
 
-    clearSearch: () => set({ searchResults: [], searchLoading: false }),
+    clearSearch: () => {
+        searchRevision++;
+        set({ searchResults: [], searchLoading: false });
+    },
 
     // Subscribe to friends list in real-time
     subscribeToFriends: (uid: string) => {
@@ -268,40 +243,46 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
             where('users', 'array-contains', uid)
         );
 
-        // Cache friend profiles so repeat snapshots (e.g. balance updates)
-        // don't refetch every user document
-        const profileCache = new Map<string, { username: string; displayName: string; avatarUrl?: string }>();
-
-        return onSnapshot(q, async (snapshot) => {
-            const friendships = snapshot.docs.map((docSnap) => ({
-                id: docSnap.id,
-                ...(docSnap.data() as any),
+        if (cachedProfilesFor !== uid) {
+            cachedProfilesFor = uid;
+            profileCache.clear();
+            pendingProfiles.clear();
+        }
+        let active = true;
+        let revision = 0;
+        const unsubscribe = onSnapshot(q, async (snapshot) => {
+            const version = ++revision;
+            const friendships = snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() } as {
+                id: string; users: string[]; balances?: Record<string, number>;
             }));
+            const otherUids = new Set(friendships.map((f) => f.users.find(u => u !== uid)));
 
-            // Fetch uncached profiles in parallel with direct doc gets
-            // (user docs are keyed by uid)
-            const uncachedUids = friendships
-                .map((f) => f.users.find((u: string) => u !== uid))
-                .filter((otherUid): otherUid is string => !!otherUid && !profileCache.has(otherUid));
-
-            await Promise.all(
-                uncachedUids.map(async (otherUid) => {
-                    const userSnap = await getDoc(doc(db, 'users', otherUid));
-                    if (userSnap.exists()) {
-                        const data = userSnap.data();
-                        profileCache.set(otherUid, {
-                            username: data.username,
-                            displayName: data.displayName,
-                            avatarUrl: data.avatarUrl,
-                        });
-                    }
-                })
-            );
+            await Promise.all([...otherUids].map(otherUid => {
+                if (!otherUid || (profileCache.get(otherUid)?.expires ?? 0) > Date.now()) return;
+                const key = `${uid}:${otherUid}`;
+                const pending = pendingProfiles.get(key);
+                if (pending) return pending;
+                const request = getDoc(doc(db, 'users', otherUid)).then(snapshot => {
+                    if (cachedProfilesFor !== uid || !snapshot.exists()) return;
+                    const { username, displayName, avatarUrl } = snapshot.data();
+                    profileCache.set(otherUid, {
+                        profile: { username, displayName, avatarUrl },
+                        expires: Date.now() + 5 * 60_000,
+                    });
+                }).catch(error => {
+                    console.error('Friend profile read failed:', error);
+                }).finally(() => {
+                    if (pendingProfiles.get(key) === request) pendingProfiles.delete(key);
+                });
+                pendingProfiles.set(key, request);
+                return request;
+            }));
+            if (!active || revision !== version || useAuthStore.getState().user?.uid !== uid) return;
 
             const friends: Friend[] = [];
             for (const friendship of friendships) {
                 const otherUid = friendship.users.find((u: string) => u !== uid);
-                const profile = otherUid ? profileCache.get(otherUid) : undefined;
+                const profile = otherUid ? profileCache.get(otherUid)?.profile : undefined;
                 if (otherUid && profile) {
                     const balances = friendship.balances || {};
                     friends.push({
@@ -319,6 +300,10 @@ export const useFriendsStore = create<FriendsState>((set, get) => ({
         }, (error) => {
             console.error('Friends subscription error:', error);
         });
+        return () => {
+            active = false;
+            unsubscribe();
+        };
     },
 
     // Subscribe to friend requests

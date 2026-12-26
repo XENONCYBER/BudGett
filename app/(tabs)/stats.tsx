@@ -12,11 +12,12 @@ import {
   groupedCorners,
 } from "@/constants/theme";
 import { useSettingsStore } from "@/store/settings-store";
-import { useTransactionStore } from "@/store/transaction-store";
+import { useCompleteHistory } from "@/store/use-complete-history";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React, { lazy, Suspense, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Dimensions,
   Modal,
   ScrollView,
@@ -25,9 +26,11 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Calendar } from "react-native-calendars";
+import type { DateData } from "react-native-calendars";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+const Calendar = lazy(() => import("react-native-calendars").then(({ Calendar }) => ({ default: Calendar })));
 
 const { width } = Dimensions.get("window");
 
@@ -62,7 +65,7 @@ function getGridCorners(index: number, total: number, columns: number = 3) {
 
 export default function StatisticsScreen() {
   const insets = useSafeAreaInsets();
-  const { transactions } = useTransactionStore();
+
   const { formatCurrency } = useSettingsStore();
 
   const [mainTab, setMainTab] = useState<MainTab>("current");
@@ -105,6 +108,8 @@ export default function StatisticsScreen() {
     }
     return { rangeStart: startDate, rangeEnd: now };
   }, [selectedRange, customRange]);
+
+  const { transactions, complete, error: historyError } = useCompleteHistory(rangeStart, rangeEnd);
 
   const rangeLabel =
     selectedRange === "CUSTOM" && customRange
@@ -238,19 +243,17 @@ export default function StatisticsScreen() {
   const applyCustomRange = () => {
     if (customStart && customEnd) {
       setCustomRange({ 
-        from: new Date(customStart), 
-        to: new Date(customEnd) 
+        from: new Date(`${customStart}T00:00:00`),
+        to: new Date(`${customEnd}T00:00:00`)
       });
       setSelectedRange("CUSTOM");
       setShowTimeModal(false);
     }
   };
 
-  const onDayPress = (day: any) => {
+  const onDayPress = (day: DateData) => {
     if (customStart && !customEnd) {
-      const date = new Date(day.timestamp);
-      const start = new Date(customStart);
-      if (date < start) {
+      if (day.dateString < customStart) {
         setCustomStart(day.dateString);
         setCustomEnd("");
       } else {
@@ -262,21 +265,27 @@ export default function StatisticsScreen() {
     }
   };
 
-  const markedDates: any = {};
-  if (customStart) {
-    markedDates[customStart] = { startingDay: true, color: Colors.primary.main, textColor: 'white' };
-  }
-  if (customStart && customEnd) {
-    let curr = new Date(customStart);
-    let end = new Date(customEnd);
-    curr.setDate(curr.getDate() + 1);
-    while (curr < end) {
-      const dStr = curr.toISOString().split('T')[0];
-      markedDates[dStr] = { color: Colors.primary.container, textColor: Colors.text.primary };
-      curr.setDate(curr.getDate() + 1);
+  const markedDates = useMemo(() => {
+    const dates: Record<string, { startingDay?: boolean; endingDay?: boolean; color: string; textColor: string }> = {};
+    if (!showTimeModal || !customStart) return dates;
+    dates[customStart] = {
+      startingDay: true,
+      endingDay: customStart === customEnd,
+      color: Colors.primary.main,
+      textColor: Colors.primary.onMain,
+    };
+    if (customEnd && customEnd !== customStart) {
+      const current = new Date(customStart);
+      const end = new Date(customEnd);
+      current.setUTCDate(current.getUTCDate() + 1);
+      while (current < end) {
+        dates[current.toISOString().slice(0, 10)] = { color: Colors.primary.container, textColor: Colors.text.primary };
+        current.setUTCDate(current.getUTCDate() + 1);
+      }
+      dates[customEnd] = { endingDay: true, color: Colors.primary.main, textColor: Colors.primary.onMain };
     }
-    markedDates[customEnd] = { endingDay: true, color: Colors.primary.main, textColor: 'white' };
-  }
+    return dates;
+  }, [customStart, customEnd, showTimeModal]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -289,6 +298,9 @@ export default function StatisticsScreen() {
         <View style={styles.filterBtn} />
       </View>
 
+      {!complete && <Text style={{ color: Colors.text.secondary, paddingHorizontal: 16 }}>
+        {historyError ? "Full history unavailable. Showing recent data only." : "Loading complete history…"}
+      </Text>}
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -653,23 +665,25 @@ export default function StatisticsScreen() {
             <View style={styles.customDivider} />
             <Text style={styles.customTitle}>Custom range</Text>
             <View style={styles.customRow}>
-              <Calendar
-                markingType={'period'}
-                markedDates={markedDates}
-                onDayPress={onDayPress}
-                theme={{
-                  calendarBackground: Colors.surface.containerHigh,
-                  textSectionTitleColor: Colors.text.secondary,
-                  selectedDayBackgroundColor: Colors.primary.main,
-                  selectedDayTextColor: Colors.primary.onMain,
-                  todayTextColor: Colors.primary.main,
-                  dayTextColor: Colors.text.primary,
-                  textDisabledColor: Colors.text.muted,
-                  monthTextColor: Colors.text.primary,
-                  arrowColor: Colors.primary.main,
-                }}
-                style={styles.calendar}
-              />
+              {showTimeModal && <Suspense fallback={<ActivityIndicator color={Colors.primary.main} />}>
+                <Calendar
+                  markingType={'period'}
+                  markedDates={markedDates}
+                  onDayPress={onDayPress}
+                  theme={{
+                    calendarBackground: Colors.surface.containerHigh,
+                    textSectionTitleColor: Colors.text.secondary,
+                    selectedDayBackgroundColor: Colors.primary.main,
+                    selectedDayTextColor: Colors.primary.onMain,
+                    todayTextColor: Colors.primary.main,
+                    dayTextColor: Colors.text.primary,
+                    textDisabledColor: Colors.text.muted,
+                    monthTextColor: Colors.text.primary,
+                    arrowColor: Colors.primary.main,
+                  }}
+                  style={styles.calendar}
+                />
+              </Suspense>}
             </View>
             <TouchableOpacity
               style={[

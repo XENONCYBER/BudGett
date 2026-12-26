@@ -18,10 +18,11 @@ import { useFriendsStore } from "@/store/friends-store";
 import { useSettingsStore } from "@/store/settings-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
+    FlatList,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -35,6 +36,8 @@ import {
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useShallow } from "zustand/react/shallow";
+
 type TabType = "all" | "friends" | "contacts" | "requests";
 
 // Unified person type for display
@@ -47,6 +50,10 @@ interface Person {
   avatarUrl?: string;
   avatarColor?: string;
   balance: number;
+}
+
+function PersonSeparator() {
+  return <View style={styles.personSeparator} />;
 }
 
 export default function PeopleScreen() {
@@ -72,19 +79,36 @@ export default function PeopleScreen() {
     rejectRequest,
     sendFriendRequest,
     deleteFriend,
-  } = useFriendsStore();
+  } = useFriendsStore(useShallow((s) => ({
+    friends: s.friends,
+    incomingRequests: s.incomingRequests,
+    outgoingRequests: s.outgoingRequests,
+    searchResults: s.searchResults,
+    searchLoading: s.searchLoading,
+    searchUsers: s.searchUsers,
+    clearSearch: s.clearSearch,
+    acceptRequest: s.acceptRequest,
+    rejectRequest: s.rejectRequest,
+    sendFriendRequest: s.sendFriendRequest,
+    deleteFriend: s.deleteFriend,
+  })));
 
-  const { contacts, addContact, deleteContact, loading: contactsLoading } = useContactsStore();
-  const { formatCurrency } = useSettingsStore();
+  const { contacts, addContact, deleteContact, loading: contactsLoading } = useContactsStore(
+    useShallow((s) => ({ contacts: s.contacts, addContact: s.addContact, deleteContact: s.deleteContact, loading: s.loading })),
+  );
+  const currency = useSettingsStore((s) => s.currency);
+  const formatCurrency = useSettingsStore((s) => s.formatCurrency);
 
-  const handleSearch = (query: string) => {
-    setSearchQuery(query);
-    if (query.length >= 2) {
-      searchUsers(query);
-    } else {
+  useEffect(() => {
+    clearSearch();
+    const query = searchQuery.trim();
+    if (query.length < 2 || activeTab === "requests") return;
+    const timer = setTimeout(() => void searchUsers(query), 250);
+    return () => {
+      clearTimeout(timer);
       clearSearch();
-    }
-  };
+    };
+  }, [activeTab, searchQuery, searchUsers, clearSearch]);
 
   // Combine friends and contacts into unified list
   const allPeople = useMemo<Person[]>(() => {
@@ -247,7 +271,7 @@ export default function PeopleScreen() {
         <SearchInput
           placeholder="Search people or find users..."
           value={searchQuery}
-          onChangeText={handleSearch}
+          onChangeText={setSearchQuery}
           onClear={() => {
             setSearchQuery("");
             clearSearch();
@@ -309,10 +333,25 @@ export default function PeopleScreen() {
         </ScrollView>
       </View>
 
-      <ScrollView
+      <FlatList
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
-      >
+        data={activeTab === "requests" ? [] : displayPeople}
+        keyExtractor={(person) => `${person.type}-${person.id}`}
+        extraData={currency}
+        ItemSeparatorComponent={PersonSeparator}
+        renderItem={({ item: person, index }) => (
+          <PersonCard
+            person={person}
+            formatCurrency={formatCurrency}
+            onPress={() => handlePersonPress(person)}
+            onLongPress={() => handleLongPress(person)}
+            isSelected={selectedIds.has(person.id)}
+            selectionMode={selectionMode}
+            groupPosition={groupPositionFor(index, displayPeople.length)}
+          />
+        )}
+        ListHeaderComponent={<>
         {/* Search Results (when searching) */}
         {searchQuery.length >= 2 && activeTab !== "requests" && (
           <Animated.View entering={FadeInDown.springify()} style={styles.section}>
@@ -495,23 +534,9 @@ export default function PeopleScreen() {
                 : "Add contacts to track offline debts"}
             </Text>
           </Card>
-        ) : (
-          <View style={styles.peopleGroup}>
-            {displayPeople.map((person, index) => (
-              <PersonCard
-                key={`${person.type}-${person.id}`}
-                person={person}
-                formatCurrency={formatCurrency}
-                onPress={() => handlePersonPress(person)}
-                onLongPress={() => handleLongPress(person)}
-                isSelected={selectedIds.has(person.id)}
-                selectionMode={selectionMode}
-                groupPosition={groupPositionFor(index, displayPeople.length)}
-              />
-            ))}
-          </View>
-        )}
-      </ScrollView>
+        ) : null}
+        </>}
+      />
 
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog
@@ -708,7 +733,7 @@ function AddContactModal({
                 />
               </View>
               <Text style={styles.addContactHeroText}>
-                Track debts with someone who isn't on the app
+                Track debts with someone who isn&apos;t on the app
               </Text>
             </View>
 
@@ -917,10 +942,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
     borderRadius: Shape.lg,
   },
-  // People list — M3E connected group
-  peopleGroup: {
-    gap: Group.gap,
-  },
+  personSeparator: { height: Group.gap },
   personCard: {
     flexDirection: "row",
     alignItems: "center",

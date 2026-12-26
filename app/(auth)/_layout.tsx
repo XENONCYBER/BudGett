@@ -2,6 +2,8 @@ import { Colors } from '@/constants/theme';
 import { Stack } from 'expo-router';
 import React from 'react';
 
+export const unstable_settings = { initialRouteName: 'welcome' };
+
 export default function AuthLayout() {
   return (
     <Stack

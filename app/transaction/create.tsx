@@ -1,3 +1,4 @@
+import { equalShares } from "@/store/ledger-math";
 import {
   SplitMode,
   SplitOptionModal,
@@ -18,7 +19,6 @@ import { useAuthStore } from "@/store/auth-store";
 import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useSettingsStore } from "@/store/settings-store";
-import { useSharedTransactionStore } from "@/store/shared-transaction-store";
 import { Participant, useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
@@ -104,17 +104,22 @@ export default function CreateTransactionScreen() {
     selectedAccountId || defaultAccountId || accounts[0]?.id;
   const activeAccount = accounts.find((a) => a.id === activeAccountId);
 
-  const totalAmount = parseFloat(amount) || 0;
+  const parsedAmount = parseFloat(amount);
+  const totalAmount = Number.isFinite(parsedAmount) ? parsedAmount : 0;
   const symbol = getCurrencySymbol();
 
   // Calculate equal split (total / number of people including self)
   const totalPeople = selectedFriends.length + selectedContacts.length + 1;
-  const equalSplit = totalAmount / totalPeople;
+  const equalAmounts = equalShares(Math.max(0, totalAmount), totalPeople);
+  const equalShareFor = (id: string) => {
+    const index = [...selectedFriends, ...selectedContacts].indexOf(id);
+    return index < 0 ? 0 : equalAmounts[index + 1];
+  };
 
   // Calculate custom split totals
   const othersTotal = useMemo(() => {
     if (splitType === "equal") {
-      return (selectedFriends.length + selectedContacts.length) * equalSplit;
+      return equalAmounts.slice(1).reduce((sum, amount) => sum + amount, 0);
     }
     return Object.values(splitAmounts).reduce(
       (sum, amt) => sum + (amt || 0),
@@ -125,7 +130,7 @@ export default function CreateTransactionScreen() {
     splitAmounts,
     selectedFriends.length,
     selectedContacts.length,
-    equalSplit,
+    totalAmount,
   ]);
 
   const yourShare = Math.max(0, totalAmount - othersTotal);
@@ -185,7 +190,7 @@ export default function CreateTransactionScreen() {
             let myAmount = 0;
 
             if (splitType === "equal") {
-              myAmount = equalSplit;
+              myAmount = equalShareFor(uid);
             } else {
               myAmount = splitAmounts[uid] || 0;
             }
@@ -208,7 +213,7 @@ export default function CreateTransactionScreen() {
             let myAmount = 0;
 
             if (splitType === "equal") {
-              myAmount = equalSplit;
+              myAmount = equalShareFor(contactId);
             } else {
               myAmount = splitAmounts[contactId] || 0;
             }
@@ -225,86 +230,29 @@ export default function CreateTransactionScreen() {
         }
       }
 
-      // First create the main transaction to get its ID
-      const transactionId = await addTransaction({
+      if (!user) throw new Error("Not authenticated");
+      const shareFor = (id: string) => splitType === "equal" ? equalShareFor(id) : (splitAmounts[id] || 0);
+      const splitFriends = transactionType === "expense" ? selectedFriends.map(uid => {
+        const friend = friends.find(f => f.uid === uid);
+        if (!friend) throw new Error("A selected friend is no longer available");
+        return { uid, name: friend.displayName, amount: shareFor(uid) };
+      }) : [];
+      const splitContacts = transactionType === "expense" ? selectedContacts.map(id => ({
+        id, amount: shareFor(id),
+      })) : [];
+
+      await addTransaction({
         title: title.trim(),
         amount: transactionType === "expense" ? -totalAmount : totalAmount,
         category,
         date: new Date(),
-        createdBy: user?.uid || "unknown",
+        createdBy: user.uid,
         createdByName: profile?.displayName || "You",
         participants,
-        // @ts-ignore
         accountId: activeAccountId,
         type: transactionType,
         note: note.trim() || null,
-      });
-
-      // Update friend balances and create shared transactions for sync
-      if (transactionType === "expense" && selectedFriends.length > 0) {
-        const { updateFriendBalance } = useFriendsStore.getState();
-        const { createSharedTransaction } = useSharedTransactionStore.getState();
-
-        for (const uid of selectedFriends) {
-          const friend = friends.find((f) => f.uid === uid);
-          if (friend) {
-            let friendAmount = 0;
-            if (splitType === "equal") {
-              friendAmount = equalSplit;
-            } else {
-              friendAmount = splitAmounts[uid] || 0;
-            }
-            // They owe you their share, so add to positive balance
-            const newBalance = (friend.balance || 0) + friendAmount;
-            await updateFriendBalance(uid, newBalance);
-
-            // Create shared transaction for bidirectional sync
-            // This also sends notification to the friend
-            await createSharedTransaction({
-              title: title.trim(),
-              amount: totalAmount,
-              category,
-              note: note.trim() || undefined,
-              creatorUid: user?.uid || "unknown",
-              creatorName: profile?.displayName || "You",
-              creatorAmount: splitType === "equal" ? equalSplit : (splitAmounts[user?.uid || ""] || 0),
-              participantUid: uid,
-              participantName: friend.displayName,
-              participantAmount: friendAmount,
-              linkedTransactionId: transactionId,
-            });
-          }
-        }
-      }
-
-      // Handle contacts - create contact transactions linked to main transaction
-      if (transactionType === "expense" && selectedContacts.length > 0) {
-        const { addTransaction: addContactTransaction } =
-          useContactsStore.getState();
-
-        for (const contactId of selectedContacts) {
-          const contact = contacts.find((c) => c.id === contactId);
-          if (contact) {
-            let contactAmount = 0;
-
-            if (splitType === "equal") {
-              contactAmount = equalSplit;
-            } else {
-              contactAmount = splitAmounts[contactId] || 0;
-            }
-
-            // "gave" because you paid and they owe you their share
-            // Link to main transaction so deleting main tx also deletes this
-            await addContactTransaction(contactId, {
-              type: "gave",
-              amount: contactAmount,
-              description: title.trim(),
-              note: note.trim() || undefined,
-              linkedTransactionId: transactionId,
-            });
-          }
-        }
-      }
+      }, { friends: splitFriends, contacts: splitContacts });
 
       setLoading(false);
       router.back();
@@ -869,7 +817,7 @@ export default function CreateTransactionScreen() {
                     const friend = friends.find((f) => f.uid === friendId);
                     const friendAmount =
                       splitType === "equal"
-                        ? equalSplit
+                        ? equalShareFor(friendId)
                         : splitAmounts[friendId] || 0;
                     return (
                       <View key={friendId} style={styles.splitPersonRow}>
@@ -897,7 +845,7 @@ export default function CreateTransactionScreen() {
                     const contact = contacts.find((c) => c.id === contactId);
                     const contactAmount =
                       splitType === "equal"
-                        ? equalSplit
+                        ? equalShareFor(contactId)
                         : splitAmounts[contactId] || 0;
                     return (
                       <View key={contactId} style={styles.splitPersonRow}>

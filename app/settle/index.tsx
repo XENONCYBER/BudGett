@@ -1,7 +1,7 @@
 import { Avatar } from '@/components/ui/Avatar';
 import { Card } from '@/components/ui/GlassCard';
 import { Colors, Shape, Spacing, Typography } from '@/constants/theme';
-import { useFriendsStore } from '@/store/friends-store';
+import { useAuthStore } from '@/store/auth-store';
 import { useSettingsStore } from '@/store/settings-store';
 import { useTransactionStore } from '@/store/transaction-store';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -25,11 +25,11 @@ export default function SettlementsScreen() {
   const [activeTab, setActiveTab] = useState<TabType>('pending');
 
   const { settlements, updateSettlement } = useTransactionStore();
-  const { updateFriendBalance, friends } = useFriendsStore();
+  const uid = useAuthStore(s => s.user?.uid);
   const { formatCurrency } = useSettingsStore();
 
   const pendingSettlements = useMemo(
-    () => settlements.filter(s => s.status === 'pending'),
+    () => settlements.filter(s => s.status === 'pending' || s.status === 'requested'),
     [settlements]
   );
   const completedSettlements = useMemo(
@@ -40,50 +40,34 @@ export default function SettlementsScreen() {
   const handleApprove = (settlementId: string) => {
     const settlement = settlements.find(s => s.id === settlementId);
     if (!settlement) return;
-
     Alert.alert(
-      'Confirm Payment',
-      `Confirm that ${settlement.payerName} paid you ${formatCurrency(settlement.amount)}?`,
+      "Confirm Payment",
+      `Confirm receipt of ${formatCurrency(settlement.amount)} from ${settlement.payerName}?`,
       [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Confirm',
-          onPress: () => {
-            updateSettlement(settlementId, { status: 'completed' });
-            
-            // Update friend balance
-            const friendId = settlement.payerId === 'user1' 
-              ? settlement.receiverId 
-              : settlement.payerId;
-            const friend = friends.find(f => f.uid === friendId);
-            if (friend) {
-              // If friend pays me, I receive money. Friend balance (positive means they owe me) decreases.
-              // newBalance = currentBalance - amount.
-              updateFriendBalance(friendId, friend.balance - settlement.amount);
-            }
-            
-            Alert.alert('Success', 'Payment confirmed!');
-          },
-        },
-      ]
+        { text: "Cancel", style: "cancel" },
+        { text: "Confirm", onPress: async () => {
+          try {
+            await updateSettlement(settlementId, { status: "completed" });
+            Alert.alert("Payment confirmed");
+          } catch (error: any) {
+            Alert.alert("Error", error.message || "Could not confirm payment");
+          }
+        } },
+      ],
     );
   };
 
   const handleReject = (settlementId: string) => {
-    Alert.alert(
-      'Reject Payment',
-      'Are you sure you want to reject this payment record?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Reject',
-          style: 'destructive',
-          onPress: () => {
-            updateSettlement(settlementId, { status: 'rejected' });
-          },
-        },
-      ]
-    );
+    Alert.alert("Reject", "Reject this settlement or request?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Reject", style: "destructive", onPress: async () => {
+        try {
+          await updateSettlement(settlementId, { status: "rejected" });
+        } catch (error: any) {
+          Alert.alert("Error", error.message || "Could not reject settlement");
+        }
+      } },
+    ]);
   };
 
   return (
@@ -91,7 +75,7 @@ export default function SettlementsScreen() {
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity 
+          <TouchableOpacity
             onPress={() => router.back()}
             style={styles.backBtn}
           >
@@ -99,7 +83,7 @@ export default function SettlementsScreen() {
           </TouchableOpacity>
           <Text style={styles.title}>Settlements</Text>
         </View>
-        <TouchableOpacity 
+        <TouchableOpacity
           onPress={() => router.push({ pathname: '/settle/[friendId]', params: { friendId: 'new' } })}
           style={styles.addBtn}
         >
@@ -158,20 +142,24 @@ export default function SettlementsScreen() {
               <Text style={styles.emptySubtext}>No pending settlement requests</Text>
             </Card>
           ) : (
-            pendingSettlements.map((settlement, index) => (
+            pendingSettlements.map((settlement) => (
               <Animated.View
                 key={settlement.id}
-                entering={FadeInDown.delay(index * 100).springify()}
+                entering={FadeInDown.springify()}
               >
                 <Card variant="filled" style={styles.card}>
                   <View style={styles.cardHeader}>
                     <View style={styles.userInfo}>
-                      <Avatar name={settlement.payerName === 'You' ? settlement.receiverName : settlement.payerName} size="md" />
+                      <Avatar name={settlement.payerId === uid ? settlement.receiverName : settlement.payerName} size="md" />
                       <View style={styles.userText}>
                         <Text style={styles.userName}>
-                          {settlement.payerName === 'You' 
-                            ? `You paid ${settlement.receiverName}`
-                            : `${settlement.payerName} paid you`}
+                          {settlement.status === 'requested'
+                            ? settlement.payerId === uid
+                              ? `${settlement.receiverName} requested payment`
+                              : `You requested payment from ${settlement.payerName}`
+                            : settlement.payerId === uid
+                              ? `You paid ${settlement.receiverName}`
+                              : `${settlement.payerName} paid you`}
                         </Text>
                         <Text style={styles.timestamp}>
                           {new Date(settlement.timestamp).toLocaleDateString()}
@@ -182,7 +170,7 @@ export default function SettlementsScreen() {
                       {formatCurrency(settlement.amount)}
                     </Text>
                   </View>
-                  
+
                   {settlement.note && (
                     <View style={styles.noteContainer}>
                       <Text style={styles.noteText}>{settlement.note}</Text>
@@ -190,15 +178,15 @@ export default function SettlementsScreen() {
                   )}
 
                   {/* Actions - Only if someone paid YOU, you need to confirm */}
-                  {settlement.receiverId === 'user1' && (
+                  {settlement.status === 'pending' && settlement.receiverId === uid && (
                     <View style={styles.actions}>
-                      <TouchableOpacity 
+                      <TouchableOpacity
                         style={styles.approveBtn}
                         onPress={() => handleApprove(settlement.id)}
                       >
                         <Text style={styles.btnTextWhite}>Confirm</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity 
+                      <TouchableOpacity
                         style={styles.rejectBtn}
                         onPress={() => handleReject(settlement.id)}
                       >
@@ -206,9 +194,24 @@ export default function SettlementsScreen() {
                       </TouchableOpacity>
                     </View>
                   )}
-                  
+
+                  {settlement.status === "requested" && (
+                    <View style={styles.actions}>
+                      {settlement.payerId === uid && (
+                        <TouchableOpacity style={styles.approveBtn} onPress={() =>
+                          router.push({ pathname: "/settle/[friendId]", params: { friendId: settlement.receiverId, requestId: settlement.id } })
+                        }>
+                          <Text style={styles.btnTextWhite}>Record payment</Text>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity style={styles.rejectBtn} onPress={() => handleReject(settlement.id)}>
+                        <Text style={styles.btnTextMuted}>Dismiss request</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
                   {/* Status for sent payments */}
-                  {settlement.payerId === 'user1' && (
+                  {settlement.status === 'pending' && settlement.payerId === uid && (
                     <View style={styles.statusContainer}>
                       <MaterialCommunityIcons name="clock-outline" size={16} color={Colors.text.muted} />
                       <Text style={styles.statusText}>Waiting for confirmation</Text>
@@ -225,18 +228,18 @@ export default function SettlementsScreen() {
               <Text style={styles.emptyText}>No history yet</Text>
             </Card>
           ) : (
-             completedSettlements.map((settlement, index) => (
+             completedSettlements.map((settlement) => (
               <Animated.View
                 key={settlement.id}
-                entering={FadeInDown.delay(index * 50).springify()}
+                entering={FadeInDown.springify()}
               >
                 <Card variant="outlined" style={styles.card}>
                   <View style={styles.cardHeader}>
                     <View style={styles.userInfo}>
-                      <Avatar name={settlement.payerName === 'You' ? settlement.receiverName : settlement.payerName} size="sm" />
+                      <Avatar name={settlement.payerId === uid ? settlement.receiverName : settlement.payerName} size="sm" />
                       <View style={styles.userText}>
                         <Text style={styles.userName}>
-                          {settlement.payerName === 'You' 
+                          {settlement.payerId === uid
                             ? `Paid ${settlement.receiverName}`
                             : `Received from ${settlement.payerName}`}
                         </Text>

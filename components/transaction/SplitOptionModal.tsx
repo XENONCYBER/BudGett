@@ -1,3 +1,4 @@
+import { equalShares } from "@/store/ledger-math";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
@@ -90,8 +91,8 @@ export function SplitOptionModal({
       const initValues: Record<string, string> = {};
       if (currentMode === "equal") {
         // Equal split among all (including self)
-        const split = totalAmount / (participants.length + 1);
-        participants.forEach((p) => (initValues[p.uid] = split.toFixed(2)));
+        const shares = equalShares(Math.max(0, totalAmount), participants.length + 1);
+        participants.forEach((p, i) => (initValues[p.uid] = shares[i + 1].toFixed(2)));
       } else {
         // Custom mode - use empty string for cleaner UX (user can type directly)
         participants.forEach((p) => {
@@ -110,9 +111,9 @@ export function SplitOptionModal({
     setMode(newMode);
     if (newMode === "equal") {
       // Equal split among all (including self)
-      const split = totalAmount / (participants.length + 1);
+      const shares = equalShares(Math.max(0, totalAmount), participants.length + 1);
       const newValues: Record<string, string> = {};
-      participants.forEach((p) => (newValues[p.uid] = split.toFixed(2)));
+      participants.forEach((p, i) => (newValues[p.uid] = shares[i + 1].toFixed(2)));
       setValues(newValues);
     } else {
       // Custom mode - use empty string for cleaner UX
@@ -134,11 +135,12 @@ export function SplitOptionModal({
   };
 
   const handleConfirm = () => {
+    if (isOverBudget) return;
     let finalAmounts: Record<string, number> = {};
 
     if (mode === "equal") {
-      const split = totalAmount / (participants.length + 1);
-      participants.forEach((p) => (finalAmounts[p.uid] = split));
+      const shares = equalShares(Math.max(0, totalAmount), participants.length + 1);
+      participants.forEach((p, i) => (finalAmounts[p.uid] = shares[i + 1]));
     } else {
       // Custom mode - just use what they entered
       participants.forEach((p) => {
@@ -321,9 +323,7 @@ export function SplitOptionModal({
                         <View style={styles.readOnlyWrap}>
                           <Text style={styles.currencyPrefix}>{symbol}</Text>
                           <Text style={styles.readOnlyAmount}>
-                            {(totalAmount / (participants.length + 1)).toFixed(
-                              2
-                            )}
+                            {equalShares(Math.max(0, totalAmount), participants.length + 1)[participants.indexOf(p) + 1].toFixed(2)}
                           </Text>
                         </View>
                       ) : (

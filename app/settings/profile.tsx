@@ -36,7 +36,6 @@ export default function EditProfileScreen() {
   const {
     profile,
     updateProfile,
-    fetchProfile,
     checkUsernameAvailable,
     loading: storeLoading,
   } = useUserStore();
@@ -81,13 +80,6 @@ export default function EditProfileScreen() {
       setChangingPassword(false);
     }
   };
-
-  // Fetch profile on mount if not loaded
-  useEffect(() => {
-    if (!profile && user?.uid) {
-      fetchProfile(user.uid);
-    }
-  }, [profile, user?.uid]);
 
   // Update local state when profile is fetched
   useEffect(() => {

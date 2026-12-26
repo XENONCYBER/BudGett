@@ -14,20 +14,29 @@ import {
   groupedCorners,
   groupedCornersH,
 } from "@/constants/theme";
+import { useAuthStore } from "@/store/auth-store";
 import { useSettingsStore } from "@/store/settings-store";
-import { useTransactionStore } from "@/store/transaction-store";
+import {
+  loadCompleteSettlementHistory,
+  loadCompleteTransactionHistory,
+  loadSettlementPage,
+  loadTransactionPage,
+  type Cursor,
+  type HistoryCursor,
+} from "@/store/transaction-history";
+import { useTransactionStore, type Settlement, type Transaction } from "@/store/transaction-store";
+import { useMonthTransactions } from "@/store/use-month-transactions";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { File, Paths } from "expo-file-system";
 import { router } from "expo-router";
-import * as Sharing from "expo-sharing";
 import React, { useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
-  Dimensions,
   KeyboardAvoidingView,
   Modal,
   Platform,
   ScrollView,
+  SectionList,
   StyleSheet,
   Text,
   TextInput,
@@ -36,8 +45,6 @@ import {
 } from "react-native";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-const { width } = Dimensions.get("window");
 
 type FilterType = "all" | "expenses" | "income" | "settlements";
 type TimePeriod = "all" | "today" | "week" | "month" | "year" | "custom";
@@ -65,205 +72,204 @@ const DEFAULT_FILTERS: Filters = {
   maxAmount: null,
 };
 
+function getDateRange(period: TimePeriod, customRange: DateRange): DateRange {
+  const now = new Date();
+  const start = new Date();
+
+  switch (period) {
+    case "today":
+      start.setHours(0, 0, 0, 0);
+      return { start, end: now };
+    case "week":
+      start.setDate(now.getDate() - 7);
+      return { start, end: now };
+    case "month":
+      start.setMonth(now.getMonth() - 1);
+      return { start, end: now };
+    case "year":
+      start.setFullYear(now.getFullYear() - 1);
+      return { start, end: now };
+    case "custom":
+      return customRange;
+    default:
+      return { start: null, end: null };
+  }
+}
+
+function filterActivity(transactions: Transaction[], settlements: Settlement[], filters: Filters, searchQuery: string) {
+  // Combine transactions and settlements
+  let allActivity = [
+    ...transactions.map((t) => ({
+      ...t,
+      activityType: "transaction" as const,
+      isExpense: t.amount < 0 || t.type === "expense",
+    })),
+    ...settlements.map((s) => ({
+      ...s,
+      activityType: "settlement" as const,
+      date: s.timestamp,
+      title: `Settlement with ${s.receiverName || "friend"}`,
+      category: "other" as CategoryKey,
+      isExpense: false,
+    })),
+  ];
+
+  // Filter by type
+  if (filters.type !== "all") {
+    allActivity = allActivity.filter((item) => {
+      if (filters.type === "expenses")
+        return item.activityType === "transaction" && item.isExpense;
+      if (filters.type === "income")
+        return item.activityType === "transaction" && !item.isExpense;
+      if (filters.type === "settlements")
+        return item.activityType === "settlement";
+      return true;
+    });
+  }
+
+  // Filter by date range
+  const dateRange = getDateRange(filters.timePeriod, filters.dateRange);
+  if (dateRange.start || dateRange.end) {
+    allActivity = allActivity.filter((item) => {
+      const itemDate = new Date(item.date);
+      if (dateRange.start && itemDate < dateRange.start) return false;
+      if (dateRange.end && itemDate > dateRange.end) return false;
+      return true;
+    });
+  }
+
+  // Filter by categories
+  if (filters.categories.length > 0) {
+    allActivity = allActivity.filter((item) => {
+      if (item.activityType === "settlement") return true;
+      return filters.categories.includes(item.category as CategoryKey);
+    });
+  }
+
+  // Filter by amount range
+  if (filters.minAmount !== null || filters.maxAmount !== null) {
+    allActivity = allActivity.filter((item) => {
+      const amount = Math.abs(item.amount);
+      if (filters.minAmount !== null && amount < filters.minAmount)
+        return false;
+      if (filters.maxAmount !== null && amount > filters.maxAmount)
+        return false;
+      return true;
+    });
+  }
+
+  // Filter by search query
+  if (searchQuery.trim()) {
+    const query = searchQuery.trim().toLowerCase();
+    allActivity = allActivity.filter((item) => {
+      const title = item.title?.toLowerCase() || "";
+      const category =
+        item.activityType === "transaction"
+          ? (
+              Categories[item.category as CategoryKey]?.label || ""
+            ).toLowerCase()
+          : "";
+      return title.includes(query) || category.includes(query);
+    });
+  }
+
+  // Sort by date
+  return allActivity.sort(
+    (a, b) => b.date.getTime() - a.date.getTime()
+  );
+}
+
 export default function ActivityScreen() {
   const insets = useSafeAreaInsets();
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [searchQuery, setSearchQuery] = useState("");
   const [showFilterModal, setShowFilterModal] = useState(false);
-  const [selectedMonth, setSelectedMonth] = useState(new Date());
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date());
 
-  const { transactions, settlements } = useTransactionStore();
-  const { formatCurrency } = useSettingsStore();
+  const uid = useAuthStore((s) => s.user?.uid);
+  const recent = useTransactionStore((s) => s.transactions);
+  const recentSettlements = useTransactionStore((s) => s.settlements);
+  const currency = useSettingsStore((s) => s.currency);
+  const formatCurrency = useSettingsStore((s) => s.formatCurrency);
+  const { transactions, settlements, complete: monthComplete, error: monthError } = useMonthTransactions(selectedMonth, true);
+  const [history, setHistory] = useState<{
+    uid: string;
+    dates: Date[];
+    transactions: HistoryCursor;
+    settlements: Cursor;
+  }>();
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const currentHistory = history?.uid === uid ? history : undefined;
+  const historyComplete = currentHistory?.transactions.every((cursor) => cursor === null) &&
+    currentHistory.settlements === null;
 
-  // Calculate date range based on time period
-  const getDateRange = (period: TimePeriod): DateRange => {
-    const now = new Date();
-    const start = new Date();
-
-    switch (period) {
-      case "today":
-        start.setHours(0, 0, 0, 0);
-        return { start, end: now };
-      case "week":
-        start.setDate(now.getDate() - 7);
-        return { start, end: now };
-      case "month":
-        start.setMonth(now.getMonth() - 1);
-        return { start, end: now };
-      case "year":
-        start.setFullYear(now.getFullYear() - 1);
-        return { start, end: now };
-      case "custom":
-        return filters.dateRange;
-      default:
-        return { start: null, end: null };
+  const loadOlder = async () => {
+    if (!uid || loadingOlder || historyComplete) return;
+    setLoadingOlder(true);
+    try {
+      const [past, payments] = await Promise.all([
+        loadTransactionPage(uid, currentHistory?.transactions),
+        loadSettlementPage(uid, currentHistory?.settlements),
+      ]);
+      if (useAuthStore.getState().user?.uid === uid) {
+        setHistory({
+          uid,
+          dates: [...(currentHistory?.dates ?? []), ...past.entries.map((t) => t.date),
+            ...payments.entries.map((s) => s.timestamp)],
+          transactions: past.next,
+          settlements: payments.next,
+        });
+      }
+    } catch {
+      Alert.alert("Could not load older activity", "Check your connection and try again.");
+    } finally {
+      setLoadingOlder(false);
     }
   };
 
-  // Apply all filters
-  const filteredActivity = useMemo(() => {
-    // Combine transactions and settlements
-    let allActivity = [
-      ...transactions.map((t) => ({
-        ...t,
-        activityType: "transaction" as const,
-        isExpense: t.amount < 0 || t.type === "expense",
-      })),
-      ...settlements.map((s) => ({
-        ...s,
-        activityType: "settlement" as const,
-        date: s.timestamp,
-        title: `Settlement with ${s.receiverName || "friend"}`,
-        category: "other" as CategoryKey,
-        isExpense: false,
-      })),
-    ];
+  const monthFilteredActivity = useMemo(() => filterActivity(
+    transactions ?? [], settlements ?? [], filters, searchQuery,
+  ), [transactions, settlements, filters, searchQuery]);
 
-    // Filter by type
-    if (filters.type !== "all") {
-      allActivity = allActivity.filter((item) => {
-        if (filters.type === "expenses")
-          return item.activityType === "transaction" && item.isExpense;
-        if (filters.type === "income")
-          return item.activityType === "transaction" && !item.isExpense;
-        if (filters.type === "settlements")
-          return item.activityType === "settlement";
-        return true;
-      });
-    }
-
-    // Filter by date range
-    const dateRange = getDateRange(filters.timePeriod);
-    if (dateRange.start || dateRange.end) {
-      allActivity = allActivity.filter((item) => {
-        const itemDate = new Date(item.date);
-        if (dateRange.start && itemDate < dateRange.start) return false;
-        if (dateRange.end && itemDate > dateRange.end) return false;
-        return true;
-      });
-    }
-
-    // Filter by categories
-    if (filters.categories.length > 0) {
-      allActivity = allActivity.filter((item) => {
-        if (item.activityType === "settlement") return true;
-        return filters.categories.includes(item.category as CategoryKey);
-      });
-    }
-
-    // Filter by amount range
-    if (filters.minAmount !== null || filters.maxAmount !== null) {
-      allActivity = allActivity.filter((item) => {
-        const amount = Math.abs(item.amount);
-        if (filters.minAmount !== null && amount < filters.minAmount)
-          return false;
-        if (filters.maxAmount !== null && amount > filters.maxAmount)
-          return false;
-        return true;
-      });
-    }
-
-    // Filter by search query
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      allActivity = allActivity.filter((item) => {
-        const title = item.title?.toLowerCase() || "";
-        const category =
-          item.activityType === "transaction"
-            ? (
-                Categories[item.category as CategoryKey]?.label || ""
-              ).toLowerCase()
-            : "";
-        return title.includes(query) || category.includes(query);
-      });
-    }
-
-    // Sort by date
-    return allActivity.sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-    );
-  }, [transactions, settlements, filters, searchQuery]);
-
-  // Filter by selected month (for month picker mode)
-  const monthFilteredActivity = useMemo(() => {
-    return filteredActivity.filter((item) => {
-      const itemDate = new Date(item.date);
-      return (
-        itemDate.getMonth() === selectedMonth.getMonth() &&
-        itemDate.getFullYear() === selectedMonth.getFullYear()
-      );
-    });
-  }, [filteredActivity, selectedMonth]);
-
-  // Monthly stats for the picker
   const monthlyStats = useMemo(() => {
-    const expense = monthFilteredActivity
-      .filter((i) => i.activityType === "transaction" && i.isExpense)
-      .reduce((sum, i) => sum + Math.abs(i.amount), 0);
-
-    const income = monthFilteredActivity
-      .filter((i) => i.activityType === "transaction" && !i.isExpense)
-      .reduce((sum, i) => sum + i.amount, 0);
-
+    let income = 0;
+    let expense = 0;
+    for (const item of monthFilteredActivity) {
+      if (item.activityType !== "transaction") continue;
+      if (item.isExpense) expense += Math.abs(item.amount);
+      else income += item.amount;
+    }
     return { income, expense };
   }, [monthFilteredActivity]);
 
-  // Group by date with better formatting
-  const groupedActivity = useMemo(() => {
-    const groups: Record<
-      string,
-      { items: typeof monthFilteredActivity; dateObj: Date; expenseTotal: number }
-    > = {};
+  const sections = useMemo(() => {
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    const todayKey = today.toDateString();
+    const yesterdayKey = yesterday.toDateString();
+    const groups = new Map<string, {
+      key: string; title: string; data: typeof monthFilteredActivity; expenseTotal: number;
+    }>();
 
-    monthFilteredActivity.forEach((item) => {
-      const date = new Date(item.date);
-      const today = new Date();
-      const yesterday = new Date(today);
-      yesterday.setDate(yesterday.getDate() - 1);
-
-      // Create a consistent date key for grouping
-      const dateStr = date.toDateString();
-
-      // Format display label
-      let displayLabel: string;
-      if (date.toDateString() === today.toDateString()) {
-        displayLabel = "Today";
-      } else if (date.toDateString() === yesterday.toDateString()) {
-        displayLabel = "Yesterday";
-      } else {
-        // Format: "Wednesday, January 7"
-        displayLabel = date.toLocaleDateString("en-US", {
-          weekday: "long",
-          month: "long",
-          day: "numeric",
-          year:
-            date.getFullYear() !== today.getFullYear() ? "numeric" : undefined,
-        });
+    for (const item of monthFilteredActivity) {
+      const key = item.date.toDateString();
+      let group = groups.get(key);
+      if (!group) {
+        const title = key === todayKey ? "Today" : key === yesterdayKey ? "Yesterday"
+          : item.date.toLocaleDateString("en-US", {
+            weekday: "long", month: "long", day: "numeric",
+            year: item.date.getFullYear() === today.getFullYear() ? undefined : "numeric",
+          });
+        group = { key, title, data: [], expenseTotal: 0 };
+        groups.set(key, group);
       }
+      group.data.push(item);
+      if (item.activityType === "transaction" && item.isExpense) group.expenseTotal += Math.abs(item.amount);
+    }
 
-      if (!groups[displayLabel]) {
-        groups[displayLabel] = { items: [], dateObj: date, expenseTotal: 0 };
-      }
-      groups[displayLabel].items.push(item);
-      if (item.activityType === "transaction" && item.isExpense) {
-        groups[displayLabel].expenseTotal += Math.abs(item.amount);
-      }
-    });
-
-    return groups;
-  }, [monthFilteredActivity]);
-
-  // Calculate stats
-  const stats = useMemo(() => {
-    const totalExpense = monthFilteredActivity
-      .filter((i) => i.activityType === "transaction" && i.isExpense)
-      .reduce((sum, i) => sum + Math.abs(i.amount), 0);
-
-    const totalIncome = monthFilteredActivity
-      .filter((i) => i.activityType === "transaction" && !i.isExpense)
-      .reduce((sum, i) => sum + i.amount, 0);
-
-    return { totalExpense, totalIncome, count: monthFilteredActivity.length };
+    return [...groups.values()];
   }, [monthFilteredActivity]);
 
   const activeFiltersCount = useMemo(() => {
@@ -275,11 +281,12 @@ export default function ActivityScreen() {
     return count;
   }, [filters]);
 
-  // Dates for the month picker markers
-  const transactionDates = useMemo(
-    () => filteredActivity.map((item) => new Date(item.date)),
-    [filteredActivity]
-  );
+  const transactionDates = useMemo(() => [
+    selectedMonth,
+    ...recent.map((item) => item.date),
+    ...recentSettlements.map((item) => item.timestamp),
+    ...(currentHistory?.dates ?? []),
+  ], [selectedMonth, recent, recentSettlements, currentHistory]);
 
   const clearFilters = () => {
     setFilters(DEFAULT_FILTERS);
@@ -287,7 +294,17 @@ export default function ActivityScreen() {
   };
 
   const exportToCSV = async () => {
+    if (!uid || exporting) return;
+    setExporting(true);
     try {
+      const isActive = () => useAuthStore.getState().user?.uid === uid;
+      const [transactions, settlements, Sharing] = await Promise.all([
+        loadCompleteTransactionHistory(uid, isActive),
+        loadCompleteSettlementHistory(uid, isActive),
+        import("expo-sharing"),
+      ]);
+      if (!isActive()) return;
+      const filteredActivity = filterActivity(transactions, settlements, filters, searchQuery);
       if (filteredActivity.length === 0) {
         Alert.alert(
           "No Data",
@@ -296,40 +313,28 @@ export default function ActivityScreen() {
         return;
       }
 
-      // Create CSV header
       const headers = ["Date", "Title", "Category", "Type", "Amount"];
-
-      // Create CSV rows
+      const quote = (value: string) => '"' + value.replace(/"/g, '""') + '"';
       const rows = filteredActivity.map((item) => {
-        const date = new Date(item.date).toLocaleDateString();
-        const title = (item.title || "").replace(/,/g, ";"); // Escape commas
-        const category =
-          item.activityType === "transaction"
-            ? Categories[item.category as CategoryKey]?.label || "Other"
-            : "Settlement";
-        const type = item.isExpense ? "Expense" : "Income";
-        const amount = Math.abs(item.amount).toFixed(2);
-
-        return [date, title, category, type, amount].join(",");
+        const date = item.date.toLocaleDateString();
+        const title = (item.title || "").replace(/^([\s]*[=+@-])/, "'$1");
+        const category = item.activityType === "transaction"
+          ? Categories[item.category as CategoryKey]?.label || "Other"
+          : "Settlement";
+        const type = item.activityType === "settlement" ? "Settlement" : item.isExpense ? "Expense" : "Income";
+        return [date, title, category, type, Math.abs(item.amount).toFixed(2)].map(quote).join(",");
       });
-
-      // Combine header and rows
-      const csvContent = [headers.join(","), ...rows].join("\n");
-
-      // Generate filename with date
-      const dateStr = new Date().toISOString().split("T")[0];
-      const filename = `budgett_transactions_${dateStr}.csv`;
-
-      // Create file using new expo-file-system API
-      const file = new File(Paths.cache, filename);
-      await file.write(csvContent);
-
-      // Check if sharing is available
-      const isAvailable = await Sharing.isAvailableAsync();
-      if (!isAvailable) {
-        Alert.alert("Error", "Sharing is not available on this device.");
+      const csvContent = [headers.join(","), ...rows].join("\r\n");
+      if (!await Sharing.isAvailableAsync()) {
+        Alert.alert("Sharing unavailable", "File sharing is unavailable on this device.");
         return;
       }
+
+      const { File, Paths } = await import("expo-file-system");
+      if (!isActive()) return;
+      const dateStr = new Date().toISOString().split("T")[0];
+      const file = new File(Paths.cache, `budgett_transactions_${dateStr}.csv`);
+      file.write(csvContent);
 
       // Share file
       await Sharing.shareAsync(file.uri, {
@@ -343,6 +348,8 @@ export default function ActivityScreen() {
         "Export Failed",
         "Unable to export transactions. Please try again."
       );
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -351,9 +358,9 @@ export default function ActivityScreen() {
       {/* Header */}
       <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.header}>
         <Text style={styles.title}>Transactions</Text>
-        <TouchableOpacity style={styles.exportBtn} onPress={exportToCSV}>
+        <TouchableOpacity style={styles.exportBtn} onPress={exportToCSV} disabled={exporting}>
           <MaterialCommunityIcons
-            name="download-outline"
+            name={exporting ? "progress-download" : "download-outline"}
             size={22}
             color={Colors.text.primary}
           />
@@ -489,23 +496,23 @@ export default function ActivityScreen() {
       </Animated.View>
 
       {/* Stats Summary */}
-      {activeFiltersCount > 0 && (
+      {activeFiltersCount > 0 && monthComplete && !monthError && (
         <Animated.View entering={FadeInUp.springify()} style={styles.statsBar}>
           <View style={styles.statItem}>
-            <Text style={styles.statLabel}>{stats.count} items</Text>
+            <Text style={styles.statLabel}>{monthFilteredActivity.length} items</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statItem}>
             <MaterialCommunityIcons name="arrow-bottom-left" size={14} color={Colors.income} />
             <Text style={[styles.statValue, { color: Colors.income }]}>
-              {formatCurrency(stats.totalIncome)}
+              {formatCurrency(monthlyStats.income)}
             </Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statItem}>
             <MaterialCommunityIcons name="arrow-top-right" size={14} color={Colors.expense} />
             <Text style={[styles.statValue, { color: Colors.expense }]}>
-              {formatCurrency(stats.totalExpense)}
+              {formatCurrency(monthlyStats.expense)}
             </Text>
           </View>
           <TouchableOpacity style={styles.clearBtn} onPress={clearFilters}>
@@ -518,16 +525,75 @@ export default function ActivityScreen() {
       <MonthPicker
         selectedMonth={selectedMonth}
         onMonthChange={setSelectedMonth}
-        monthlyStats={monthlyStats}
+        monthlyStats={!monthError && monthComplete ? monthlyStats : undefined}
         formatCurrency={formatCurrency}
         transactionDates={transactionDates}
       />
 
-      <ScrollView
+      {transactions && settlements && !monthComplete && !monthError && (
+        <Text style={styles.emptySubtext}>Showing cached activity while the month syncs.</Text>
+      )}
+      <SectionList
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
-      >
-        {Object.keys(groupedActivity).length === 0 ? (
+        sections={sections}
+        extraData={currency}
+        keyExtractor={(item) => `${item.activityType}:${item.id}`}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) => (
+          <View style={styles.dateHeader}>
+            <Text style={styles.dateLabel}>{section.title}</Text>
+            {section.expenseTotal > 0 && (
+              <View style={styles.dateSummaryChip}>
+                <MaterialCommunityIcons
+                  name="arrow-top-right"
+                  size={14}
+                  color={Colors.expense}
+                />
+                <Text style={styles.dateSummary}>
+                  {formatCurrency(section.expenseTotal)}
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
+        renderSectionFooter={() => <View style={styles.dateGroup} />}
+        renderItem={({ item, index, section }) => {
+          const pos = groupPositionFor(index, section.data.length);
+          return item.activityType === "transaction" ? (
+            <TouchableOpacity
+              onPress={() =>
+                router.push({
+                  pathname: "/transaction/[id]",
+                  params: { id: item.id },
+                })
+              }
+            >
+              <TransactionCard
+                title={item.title || "Untitled"}
+                amount={item.amount}
+                category={item.category}
+                date={item.date}
+                isExpense={item.isExpense}
+                note={item.note}
+                participants={item.participants || []}
+                formatCurrency={formatCurrency}
+                groupPosition={pos}
+              />
+            </TouchableOpacity>
+          ) : (
+            <SettlementCard
+              item={item}
+              formatCurrency={formatCurrency}
+              groupPosition={pos}
+            />
+          );
+        }}
+        ListEmptyComponent={monthError ? (
+          <Text style={styles.emptySubtext}>Could not load this month. Check your connection.</Text>
+        ) : !monthComplete ? (
+          <ActivityIndicator color={Colors.primary.main} />
+        ) : (
           <Card variant="filled" style={styles.emptyCard}>
             <MaterialCommunityIcons
               name="receipt-text-outline"
@@ -549,65 +615,13 @@ export default function ActivityScreen() {
               </TouchableOpacity>
             )}
           </Card>
-        ) : (
-          Object.entries(groupedActivity).map(([date, group], groupIndex) => (
-            <Animated.View
-              key={date}
-              entering={FadeInDown.delay(100 + Math.min(groupIndex, 5) * 30).springify()}
-              style={styles.dateGroup}
-            >
-              <View style={styles.dateHeader}>
-                <Text style={styles.dateLabel}>{date}</Text>
-                {group.expenseTotal > 0 && (
-                  <View style={styles.dateSummaryChip}>
-                    <MaterialCommunityIcons
-                      name="arrow-top-right"
-                      size={14}
-                      color={Colors.expense}
-                    />
-                    <Text style={styles.dateSummary}>
-                      {formatCurrency(group.expenseTotal)}
-                    </Text>
-                  </View>
-                )}
-              </View>
-              {group.items.map((item, itemIndex) => {
-                const pos = groupPositionFor(itemIndex, group.items.length);
-                return item.activityType === "transaction" ? (
-                  <TouchableOpacity
-                    key={item.id}
-                    onPress={() =>
-                      router.push({
-                        pathname: "/transaction/[id]",
-                        params: { id: item.id },
-                      })
-                    }
-                  >
-                    <TransactionCard
-                      title={item.title || "Untitled"}
-                      amount={item.amount}
-                      category={item.category}
-                      date={item.date}
-                      isExpense={item.isExpense}
-                      note={item.note}
-                      participants={item.participants || []}
-                      formatCurrency={formatCurrency}
-                      groupPosition={pos}
-                    />
-                  </TouchableOpacity>
-                ) : (
-                  <SettlementCard
-                    key={item.id}
-                    item={item as any}
-                    formatCurrency={formatCurrency}
-                    groupPosition={pos}
-                  />
-                );
-              })}
-            </Animated.View>
-          ))
         )}
-      </ScrollView>
+        ListFooterComponent={historyComplete ? null : (
+          <TouchableOpacity style={styles.clearFiltersBtn} onPress={loadOlder} disabled={loadingOlder}>
+            <Text style={styles.clearFiltersText}>{loadingOlder ? "Loading…" : "Load older months"}</Text>
+          </TouchableOpacity>
+        )}
+      />
 
       {/* Advanced Filter Modal */}
       <FilterModal
@@ -641,7 +655,6 @@ function FilterModal({
   onReset: () => void;
 }) {
   const [localFilters, setLocalFilters] = useState(filters);
-  const { formatCurrency } = useSettingsStore();
 
   React.useEffect(() => {
     if (visible) {
@@ -820,7 +833,7 @@ function SettlementCard({
   formatCurrency,
   groupPosition = "single",
 }: {
-  item: any;
+  item: Settlement & { title: string };
   formatCurrency: (n: number) => string;
   groupPosition?: GroupPosition;
 }) {

@@ -28,7 +28,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function SettleUpScreen() {
   const insets = useSafeAreaInsets();
-  const { friendId } = useLocalSearchParams<{ friendId?: string }>();
+  const { friendId, requestId } = useLocalSearchParams<{ friendId?: string; requestId?: string }>();
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(
     friendId === "new" ? null : friendId || null
   );
@@ -38,10 +38,10 @@ export default function SettleUpScreen() {
   const [showFriendPicker, setShowFriendPicker] = useState(false);
   const [showAccountPicker, setShowAccountPicker] = useState(false);
 
-  const { friends, updateFriendBalance } = useFriendsStore();
+  const { friends } = useFriendsStore();
   const { addSettlement } = useTransactionStore();
   const { getCurrencySymbol, defaultAccountId } = useSettingsStore();
-  const { accounts, updateBalance: updateAccountBalance } = useAccountStore();
+  const { accounts } = useAccountStore();
   const { user } = useAuthStore();
   const { profile } = useUserStore();
   const { addNotification } = useNotificationStore();
@@ -152,19 +152,10 @@ export default function SettleUpScreen() {
         note: note.trim() || undefined,
         timestamp: new Date(),
         accountId: selectedAccountId || undefined,
+        requestId,
       };
 
-      await addSettlement(newSettlement);
-
-      // Update friend balance - I paid, so add to my negative balance (makes it less negative)
-      const currentBalance = selectedFriend.balance || 0;
-      const newBalance = currentBalance + settleAmount;
-      await updateFriendBalance(selectedFriendId, newBalance);
-
-      // Update account balance - subtract from my account since I paid
-      if (selectedAccountId) {
-        await updateAccountBalance(selectedAccountId, settleAmount, "subtract");
-      }
+      const settlementId = await addSettlement(newSettlement);
 
       // Send notification to friend about the payment
       // This payment is auto-accepted after 15 days
@@ -177,7 +168,7 @@ export default function SettleUpScreen() {
         data: {
           friendId: myUid,
           amount: settleAmount,
-          settlementId: newSettlement.id,
+          settlementId,
         },
         fromUid: myUid,
       });
@@ -186,9 +177,9 @@ export default function SettleUpScreen() {
 
       Alert.alert(
         "Payment Recorded",
-        `Payment of ${symbol}${settleAmount.toFixed(2)} recorded and sent to ${
+        `Payment of ${symbol}${settleAmount.toFixed(2)} recorded for ${
           selectedFriend.displayName
-        }. Auto-accepted after 15 days.`,
+        }. Awaiting confirmation.`,
         [{ text: "OK", onPress: () => router.back() }]
       );
     } catch (error) {

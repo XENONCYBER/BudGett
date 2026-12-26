@@ -20,9 +20,15 @@
         "APP_VARIANT": "preview"
       }
     },
+    "preview-arm64": {
+      "extends": "preview",
+      "env": {
+        "BUDGETT_ANDROID_ARM64": "1"
+      }
+    },
     "production": {
       "android": {
-        "buildType": "apk"
+        "buildType": "app-bundle"
       },
       "env": {
         "EAS_BUILD_NO_EXPO_GO_WARNING": "true"

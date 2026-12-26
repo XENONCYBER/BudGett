@@ -2,6 +2,14 @@
 
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
+## Android release builds
+
+- `npm run build:android` creates the Android App Bundle for Google Play. Play delivers the native libraries and resources for each device.
+- `npm run build:android:apk` creates a direct-install APK for ARM64 phones. The EAS `preview` profile still creates the universal APK for other Android devices and emulators.
+- Compare Google Play's per-device download size separately from the size of either build file.
+
+Configure the `EXPO_PUBLIC_FIREBASE_*` variables in the EAS build environment. For local Expo builds, use `.env.local`. Apply the composite indexes in `firestore.indexes.json` to the matching Firebase project and wait until they are ready before distributing the app. The new queries use them to load recent transactions, monthly totals, and shared and pending settlement records.
+
 ## Get started
 
 1. Install dependencies

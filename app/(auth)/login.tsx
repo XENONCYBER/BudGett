@@ -2,7 +2,6 @@ import { GradientButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
-import { useUserStore } from "@/store/user-store";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -28,7 +27,6 @@ export default function LoginScreen() {
   );
 
   const { signIn, resetPassword, loading } = useAuthStore();
-  const { fetchProfile } = useUserStore();
 
   const handleForgotPassword = async () => {
     if (!email || !/\S+@\S+\.\S+/.test(email)) {
@@ -70,12 +68,6 @@ export default function LoginScreen() {
 
     try {
       await signIn(email, password);
-      // Fetch profile after successful sign in
-      const user = useAuthStore.getState().user;
-      if (user) {
-        await fetchProfile(user.uid);
-      }
-      router.replace("/(tabs)");
     } catch (error: any) {
       // Show specific error message
       if (error.message === "Incorrect password") {

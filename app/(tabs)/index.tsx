@@ -11,12 +11,12 @@ import {
   Spacing,
   Typography,
 } from "@/constants/theme";
-import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
+import { useAccountStore } from "@/store/account-store";
 import { useCategoryStore } from "@/store/category-store";
-import { useFriendsStore } from "@/store/friends-store";
 import { useNotificationStore } from "@/store/notification-store";
 import { useQuickTransactionStore } from "@/store/quick-transaction-store";
 import { useSettingsStore } from "@/store/settings-store";
+import { useMonthTransactions } from "@/store/use-month-transactions";
 import { useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
@@ -32,7 +32,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const { width } = Dimensions.get("window");
@@ -41,14 +41,17 @@ export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const [showQuickModal, setShowQuickModal] = useState(false);
 
-  const { transactions, addTransaction } = useTransactionStore();
-  const { friends } = useFriendsStore();
-  const { accounts } = useAccountStore();
-  const { formatCurrency, getCurrencySymbol } = useSettingsStore();
-  const { profile } = useUserStore();
-  const { unreadCount } = useNotificationStore();
-  const { quickTransactions, recordUsage } = useQuickTransactionStore();
-  const { getCategoryById } = useCategoryStore();
+  const transactions = useTransactionStore((s) => s.transactions);
+  const addTransaction = useTransactionStore((s) => s.addTransaction);
+  const accounts = useAccountStore((s) => s.accounts);
+  useSettingsStore((s) => s.currency);
+  const formatCurrency = useSettingsStore((s) => s.formatCurrency);
+  const profile = useUserStore((s) => s.profile);
+  const unreadCount = useNotificationStore((s) => s.unreadCount);
+  const quickTransactions = useQuickTransactionStore((s) => s.quickTransactions);
+  const recordUsage = useQuickTransactionStore((s) => s.recordUsage);
+  const getCategoryById = useCategoryStore((s) => s.getCategoryById);
+  const { transactions: monthTransactions, complete: monthComplete, error: monthError } = useMonthTransactions(new Date());
 
   // Total account balance
   const totalAccountBalance = useMemo(
@@ -56,39 +59,18 @@ export default function DashboardScreen() {
     [accounts]
   );
 
-  // Sort transactions by date descending
-  const recentTransactions = useMemo(
-    () =>
-      [...transactions]
-        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-        .slice(0, 20),
-    [transactions]
-  );
+  const recentTransactions = useMemo(() => transactions.slice(0, 20), [transactions]);
+  const totalBalance = formatCurrency(totalAccountBalance);
 
-  // Income/Expense for period (defaulting to current month for stats)
   const { periodIncome, periodExpense } = useMemo(() => {
-    const now = new Date();
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
-
-    return transactions.reduce(
-      (acc, t) => {
-        const tDate = new Date(t.date);
-        if (
-          tDate.getMonth() === currentMonth &&
-          tDate.getFullYear() === currentYear
-        ) {
-          if (t.amount > 0) {
-            acc.periodIncome += t.amount;
-          } else {
-            acc.periodExpense += Math.abs(t.amount);
-          }
-        }
-        return acc;
-      },
-      { periodIncome: 0, periodExpense: 0 }
-    );
-  }, [transactions]);
+    let periodIncome = 0;
+    let periodExpense = 0;
+    for (const transaction of monthTransactions ?? []) {
+      if (transaction.type === "income") periodIncome += transaction.amount;
+      else periodExpense += Math.abs(transaction.amount);
+    }
+    return { periodIncome, periodExpense };
+  }, [monthTransactions]);
 
   // Handle quick transaction selection
   const handleQuickTransaction = async (
@@ -133,7 +115,7 @@ export default function DashboardScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header - Avatar & Bell */}
-        <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.header}>
+        <View style={styles.header}>
           <TouchableOpacity
             onPress={() => router.push("/(tabs)/profile")}
             activeOpacity={0.8}
@@ -164,16 +146,16 @@ export default function DashboardScreen() {
             />
             {unreadCount > 0 && <View style={styles.badge} />}
           </TouchableOpacity>
-        </Animated.View>
+        </View>
 
         {/* Total Balance Card — M3E tonal color block */}
-        <Animated.View entering={FadeInDown.delay(200).springify()}>
+        <View>
           <View style={styles.balanceCard}>
             <View style={styles.balanceHeader}>
               <Text style={styles.balanceLabel}>Total Balance</Text>
             </View>
             <Text style={styles.balanceAmount}>
-              {formatCurrency(totalAccountBalance)}
+              {totalBalance}
             </Text>
 
             {/* Income / Expense — M3E connected pair, solid tonal colors,
@@ -190,7 +172,7 @@ export default function DashboardScreen() {
                   numberOfLines={1}
                   adjustsFontSizeToFit
                 >
-                  {formatCurrency(periodIncome)}
+                  {monthComplete && !monthError ? formatCurrency(periodIncome) : "—"}
                 </Text>
               </View>
 
@@ -205,12 +187,12 @@ export default function DashboardScreen() {
                   numberOfLines={1}
                   adjustsFontSizeToFit
                 >
-                  {formatCurrency(periodExpense)}
+                  {monthComplete && !monthError ? formatCurrency(periodExpense) : "—"}
                 </Text>
               </View>
             </View>
           </View>
-        </Animated.View>
+        </View>
 
         {/* Accounts Section */}
         <View style={styles.sectionHeader}>
@@ -245,10 +227,7 @@ export default function DashboardScreen() {
         </ScrollView>
 
         {/* Quick Actions — M3E connected button group */}
-        <Animated.View
-          entering={FadeInDown.delay(350).springify()}
-          style={styles.quickActionsContainer}
-        >
+        <View style={styles.quickActionsContainer}>
           <TouchableOpacity
             style={[styles.segment, styles.segmentLeft]}
             activeOpacity={0.7}
@@ -308,7 +287,7 @@ export default function DashboardScreen() {
               Stats
             </Text>
           </TouchableOpacity>
-        </Animated.View>
+        </View>
 
         {/* Recent Transactions */}
         <View style={styles.sectionHeader}>

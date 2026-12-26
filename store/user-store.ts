@@ -1,11 +1,5 @@
 import { db } from '@/config/firebase';
-import {
-    deleteDoc,
-    doc,
-    getDoc,
-    setDoc,
-    updateDoc
-} from 'firebase/firestore';
+import { doc, getDoc, runTransaction } from 'firebase/firestore';
 import { create } from 'zustand';
 import { useAuthStore } from './auth-store';
 
@@ -61,6 +55,8 @@ interface UserState {
     fetchProfile: (uid: string) => Promise<UserProfile | null>;
 }
 
+const pendingProfiles = new Map<string, Promise<UserProfile | null>>();
+
 export const useUserStore = create<UserState>((set, get) => ({
     profile: null,
     loading: false,
@@ -75,34 +71,20 @@ export const useUserStore = create<UserState>((set, get) => ({
             const authUser = useAuthStore.getState().user;
             if (!authUser) throw new Error('No authenticated user');
 
-            // Check username availability
-            const isAvailable = await get().checkUsernameAvailable(username);
-            if (!isAvailable) {
-                throw new Error('Username is already taken');
-            }
-
+            const normalized = username.trim().toLowerCase();
             const newProfile: UserProfile = {
-                uid: authUser.uid,
-                username: username.toLowerCase(),
-                displayName,
-                email,
-                avatarColor: getRandomAvatarColor(),
-                createdAt: new Date(),
-                stats: {
-                    totalOwedToMe: 0,
-                    totalIOwe: 0,
-                },
+                uid: authUser.uid, username: normalized, displayName, email,
+                avatarColor: getRandomAvatarColor(), createdAt: new Date(),
+                stats: { totalOwedToMe: 0, totalIOwe: 0 },
             };
-
-            // Create user document in Firestore
-            await setDoc(doc(db, 'users', authUser.uid), {
-                ...newProfile,
-                createdAt: new Date().toISOString(),
-            });
-
-            // Also create a username lookup document for uniqueness
-            await setDoc(doc(db, 'usernames', username.toLowerCase()), {
-                uid: authUser.uid,
+            await runTransaction(db, async tx => {
+                const nameRef = doc(db, 'usernames', normalized);
+                const profileRef = doc(db, 'users', authUser.uid);
+                const [name, profile] = await Promise.all([tx.get(nameRef), tx.get(profileRef)]);
+                if (name.exists() && name.data().uid !== authUser.uid) throw new Error('Username is already taken');
+                if (profile.exists()) throw new Error('Profile already exists');
+                tx.set(profileRef, { ...newProfile, createdAt: newProfile.createdAt.toISOString() });
+                tx.set(nameRef, { uid: authUser.uid });
             });
 
             set({ profile: newProfile, loading: false });
@@ -118,34 +100,27 @@ export const useUserStore = create<UserState>((set, get) => ({
             const currentProfile = get().profile;
             if (!currentProfile) throw new Error('No profile to update');
 
-            // Handle username change with uniqueness check
-            if (updates.username && updates.username !== currentProfile.username) {
-                const newUsername = updates.username.toLowerCase();
-
-                // Check if new username is available
-                const isAvailable = await get().checkUsernameAvailable(newUsername);
-                if (!isAvailable) {
-                    set({ loading: false });
-                    throw new Error('Username is already taken');
+            const next = { ...updates };
+            const newUsername = next.username?.trim().toLowerCase();
+            if (newUsername) next.username = newUsername;
+            await runTransaction(db, async tx => {
+                const profileRef = doc(db, 'users', currentProfile.uid);
+                const profile = await tx.get(profileRef);
+                if (!profile.exists()) throw new Error('Profile no longer exists');
+                const oldUsername = profile.data().username as string;
+                if (newUsername && newUsername !== oldUsername) {
+                    const newRef = doc(db, 'usernames', newUsername);
+                    const oldRef = doc(db, 'usernames', oldUsername);
+                    const [target, previous] = await Promise.all([tx.get(newRef), tx.get(oldRef)]);
+                    if (target.exists() && target.data().uid !== currentProfile.uid) throw new Error('Username is already taken');
+                    if (previous.exists() && previous.data().uid === currentProfile.uid) tx.delete(oldRef);
+                    tx.set(newRef, { uid: currentProfile.uid });
                 }
-
-                // Delete old username document
-                await deleteDoc(doc(db, 'usernames', currentProfile.username.toLowerCase()));
-
-                // Create new username document
-                await setDoc(doc(db, 'usernames', newUsername), {
-                    uid: currentProfile.uid,
-                });
-
-                // Ensure username is lowercase
-                updates.username = newUsername;
-            }
-
-            // Update in Firestore
-            await updateDoc(doc(db, 'users', currentProfile.uid), updates);
+                tx.update(profileRef, next);
+            });
 
             set({
-                profile: { ...currentProfile, ...updates },
+                profile: { ...currentProfile, ...next },
                 loading: false,
             });
         } catch (error: any) {
@@ -164,32 +139,35 @@ export const useUserStore = create<UserState>((set, get) => ({
         }
     },
 
-    fetchProfile: async (uid: string) => {
+    fetchProfile: (uid) => {
+        const pending = pendingProfiles.get(uid);
+        if (pending) return pending;
         set({ loading: true, error: null });
-        try {
-            const userDoc = await getDoc(doc(db, 'users', uid));
-
-            if (userDoc.exists()) {
+        const task = (async () => {
+            try {
+                const userDoc = await getDoc(doc(db, 'users', uid));
+                if (!userDoc.exists()) {
+                    if (useAuthStore.getState().user?.uid === uid) set({ profile: null, loading: false });
+                    return null;
+                }
                 const data = userDoc.data();
                 const profile: UserProfile = {
-                    uid: data.uid,
-                    username: data.username,
-                    displayName: data.displayName,
-                    email: data.email,
-                    avatarUrl: data.avatarUrl,
+                    uid: data.uid, username: data.username, displayName: data.displayName,
+                    email: data.email, avatarUrl: data.avatarUrl,
                     avatarColor: data.avatarColor || getRandomAvatarColor(),
                     createdAt: new Date(data.createdAt),
                     stats: data.stats || { totalOwedToMe: 0, totalIOwe: 0 },
                 };
-                set({ profile, loading: false });
+                if (useAuthStore.getState().user?.uid === uid) set({ profile, loading: false });
                 return profile;
-            } else {
-                set({ profile: null, loading: false });
-                return null;
+            } catch (error: any) {
+                if (useAuthStore.getState().user?.uid === uid) set({ error: error.message, loading: false });
+                throw error;
+            } finally {
+                pendingProfiles.delete(uid);
             }
-        } catch (error: any) {
-            set({ error: error.message, loading: false });
-            throw error;
-        }
+        })();
+        pendingProfiles.set(uid, task);
+        return task;
     },
 }));
