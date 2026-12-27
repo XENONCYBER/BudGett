@@ -16,13 +16,16 @@
         "android": {
             "versionCode": 2,
             "adaptiveIcon": {
-                "backgroundColor": "#ffdc5a",
+                "backgroundColor": "#ffde59",
                 "foregroundImage": "./assets/adaptive-icon.png"
             },
             "edgeToEdgeEnabled": true,
             "predictiveBackGestureEnabled": false,
             "package": "com.budgett.app",
             "jsEngine": "hermes"
+        },
+        "web": {
+            "favicon": "./assets/icon.png"
         },
         "plugins": [
             "expo-router",
@@ -32,10 +35,7 @@
                     "image": "./assets/icon.png",
                     "imageWidth": 200,
                     "resizeMode": "contain",
-                    "backgroundColor": "#0A0A0B",
-                    "dark": {
-                        "backgroundColor": "#0A0A0B"
-                    }
+                    "backgroundColor": "#0A0A0B"
                 }
             ],
             [
@@ -58,8 +58,7 @@
                     "microphonePermission": false
                 }
             ],
-            "expo-font",
-            "./plugins/withCustomAndroidIcons"
+            "expo-font"
         ],
         "experiments": {
             "typedRoutes": true,

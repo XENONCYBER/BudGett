@@ -86,7 +86,7 @@ private fun SettlementCard(s: Settlement, currency: DisplayCurrency, open: () ->
         modifier = Modifier.fillMaxWidth().clickable(onClick = open)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("${s.payerName} → ${s.receiverName}", style = MaterialTheme.typography.titleMedium)
-            Text(formatMoney(s.amount, currency), color = BudgettColors.Gold)
+            Text(formatMoney(s.amount, currency), color = BudgettColors.Accent)
             Text("${label(s)} · ${date(s)}", color = BudgettColors.SecondaryText)
         }
     }

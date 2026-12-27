@@ -14,9 +14,10 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import java.time.Instant
 
-data class SessionUser(val uid: String, val email: String?)
+data class SessionUser(val uid: String, val email: String?, val hasPassword: Boolean = true)
 
 interface SessionRepository {
+    suspend fun signInWithGoogle(idToken: String)
     val users: Flow<SessionUser?>
     suspend fun signIn(email: String, password: String)
     suspend fun signUp(email: String, password: String)
@@ -25,11 +26,11 @@ interface SessionRepository {
     suspend fun changePassword(current: String, next: String)
 }
 
-class FirebaseSessionRepository(private val auth: FirebaseAuth) : SessionRepository {
+class FirebaseSessionRepository(private val auth: FirebaseAuth, private val context: android.content.Context) : SessionRepository {
     override val users: Flow<SessionUser?> = callbackFlow {
         val listener = FirebaseAuth.AuthStateListener { instance ->
             val user = instance.currentUser
-            trySend(user?.let { SessionUser(it.uid, it.email) })
+            trySend(user?.let { SessionUser(it.uid, it.email, it.providerData.any { provider -> provider.providerId == "password" }) })
         }
         auth.addAuthStateListener(listener)
         awaitClose { auth.removeAuthStateListener(listener) }
@@ -41,7 +42,19 @@ class FirebaseSessionRepository(private val auth: FirebaseAuth) : SessionReposit
         auth.createUserWithEmailAndPassword(email, password).await()
     }
     override suspend fun resetPassword(email: String) { auth.sendPasswordResetEmail(email).await() }
-    override suspend fun signOut() { auth.signOut() }
+    override suspend fun signInWithGoogle(idToken: String) {
+        val credential = com.google.firebase.auth.GoogleAuthProvider.getCredential(idToken, null)
+        auth.signInWithCredential(credential).await()
+    }
+    override suspend fun signOut() {
+        auth.signOut()
+        try {
+            androidx.credentials.CredentialManager.create(context).clearCredentialState(
+                androidx.credentials.ClearCredentialStateRequest())
+        } catch (_: androidx.credentials.exceptions.ClearCredentialException) {
+            // Firebase has already signed out. The next Google login uses an explicit account picker.
+        }
+    }
     override suspend fun changePassword(current: String, next: String) {
         val user = requireNotNull(auth.currentUser) { "Sign in again to continue." }
         val email = requireNotNull(user.email) { "Email is unavailable." }

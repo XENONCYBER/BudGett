@@ -257,7 +257,7 @@ fun PersonDetail(controller: PeopleController, key: PersonKey, currency: Display
         else {
             item {
                 Text(person.name, style = MaterialTheme.typography.headlineLarge)
-                Text(balanceLabel(person.balance, currency), color = BudgettColors.Gold)
+                Text(balanceLabel(person.balance, currency), color = BudgettColors.Accent)
                 if (key.kind == PersonKind.CONTACT) Row {
                     TextButton(onClick = editContact) { Text("Edit contact") }
                     TextButton(onClick = { addEntry = true }) { Text("Add entry") }

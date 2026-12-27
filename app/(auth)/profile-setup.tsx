@@ -20,13 +20,13 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 export default function ProfileSetupScreen() {
   const insets = useSafeAreaInsets();
   const [username, setUsername] = useState('');
-  const [displayName, setDisplayName] = useState('');
+  const user = useAuthStore((s) => s.user);
+  const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [errors, setErrors] = useState<{ 
     username?: string; 
     displayName?: string;
   }>({});
   
-  const { user } = useAuthStore();
   const { createProfile, loading, checkUsernameAvailable } = useUserStore();
 
   const validateForm = async () => {

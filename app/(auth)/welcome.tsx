@@ -26,7 +26,7 @@ export default function WelcomeScreen() {
           style={styles.logoContainer}
         >
           <Image
-            source={require("@/assets/adaptive-icon.png")}
+            source={require("@/assets/icon.png")}
             style={styles.heroLogo}
             resizeMode="contain"
           />

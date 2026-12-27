@@ -110,7 +110,7 @@ export default function EditProfileScreen() {
       try {
         const available = await checkUsernameAvailable(username.toLowerCase());
         setUsernameAvailable(available);
-      } catch (_) {
+      } catch {
         setUsernameAvailable(false);
       } finally {
         setCheckingUsername(false);
@@ -177,7 +177,7 @@ export default function EditProfileScreen() {
         setAvatarUrl(selectedImage);
         setHasChanges(true);
       }
-    } catch (error) {
+    } catch {
       Alert.alert("Error", "Failed to pick image");
     }
   };
@@ -404,7 +404,11 @@ export default function EditProfileScreen() {
 
           {/* Security */}
           <Text style={styles.sectionTitle}>Security</Text>
-          {!showPasswordForm ? (
+          {user && !user.hasPassword ? (
+            <View style={styles.securityRow}>
+              <Text style={styles.securityRowText}>You sign in with Google</Text>
+            </View>
+          ) : !showPasswordForm ? (
             <TouchableOpacity
               style={styles.securityRow}
               onPress={() => setShowPasswordForm(true)}

@@ -242,7 +242,7 @@ fun HistoryItem(row: HistoryRow, ledger: LedgerState, open: () -> Unit) {
                 Text(formatMoney(row.amount, ledger.preferences.currency), color = when (row.kind) {
                     HistoryKind.EXPENSE -> BudgettColors.Expense
                     HistoryKind.INCOME -> BudgettColors.Income
-                    HistoryKind.SETTLEMENT -> BudgettColors.Gold
+                    HistoryKind.SETTLEMENT -> BudgettColors.Accent
                 })
             }
         }

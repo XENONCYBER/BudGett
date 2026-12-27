@@ -18,7 +18,7 @@ fun FinanceGlyph(key: String, tint: String? = null) {
     Canvas(Modifier.size(42.dp).background(BudgettColors.Raised, RoundedCornerShape(12.dp))) {
         val scale = size.minDimension / 24f
         val color = tint?.let { runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(it)) }.getOrNull() }
-            ?: BudgettColors.Gold
+            ?: BudgettColors.Accent
         fun p(x: Float, y: Float) = Offset(x * scale, y * scale)
         fun line(a: Float, b: Float, c: Float, d: Float) = drawLine(color, p(a, b), p(c, d), 1.4f * scale)
         fun circle(x: Float, y: Float, r: Float) = drawCircle(color, r * scale, p(x, y), style = Stroke(1.4f * scale))
@@ -64,6 +64,13 @@ fun FinanceGlyph(key: String, tint: String? = null) {
 @Composable
 fun CategoryGlyph(id: String, categories: List<com.budgett.app.domain.Category>) {
     val category = categories.find { it.id == id }
-    FinanceGlyph(if (category != null && id.startsWith("custom_")) category.icon else id,
-        if (category != null && id.startsWith("custom_")) category.color else null)
+    val custom = category?.takeIf { id.startsWith("custom_") }
+    val tint = custom?.color ?: when (id) {
+        "food", "travel" -> "#FFB68F"
+        "transport", "utilities" -> "#8FCDE6"
+        "shopping", "health" -> "#F5B7CE"
+        "groceries" -> "#A6D48E"
+        else -> "#D0BCFF"
+    }
+    FinanceGlyph(custom?.icon ?: id, tint)
 }

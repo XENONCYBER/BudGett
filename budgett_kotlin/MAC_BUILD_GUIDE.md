@@ -68,6 +68,12 @@ Use a separate **test Firebase project** with Email/Password Authentication enab
 4. The other registered client, `com.budgett.budgett`, is unused by this app. SHA fingerprints are only needed for features that require them, such as Google sign-in.
 The build also accepts the existing `env.local` fallback when no Google services file exists. It checks `budgett_kotlin/env.local` then the repository root, with environment variables taking precedence. The fallback expects `EXPO_PUBLIC_FIREBASE_APP_ID`, `EXPO_PUBLIC_FIREBASE_API_KEY`, `EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`, `EXPO_PUBLIC_FIREBASE_PROJECT_ID` and `EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET`. The previously supplied app ID was a **Web** ID. Use the Android JSON for verified testing. If any variant JSON is present, the Google services plugin is enabled and every variant you build needs a matching file. Without a valid configuration the app may show the Firebase setup screen.
 
+### Google sign-in
+
+In Firebase Console, enable **Authentication → Sign-in method → Google** and select the project support email. Under **Project settings → Your apps → com.budgett.app**, add the SHA-1 certificate fingerprint for each build you install. For a Gradle-signed build run `./gradlew :app:signingReport` on the Mac with the same signing configuration. For Play-delivered builds use the Play app signing certificate. The test key used to sign the previous APK has SHA-1 `63:3A:1A:29:30:5A:79:D6:84:F7:4E:A4:43:C7:A4:89:13:7C:00:CB`.
+
+Download the refreshed Android JSON into `app/google-services.json` and rebuild. The Google services plugin supplies the web client ID used by Credential Manager. On a phone with Google Play services, tap **Continue with Google**. Check an existing Budgett user, a new user who needs a username, picker cancellation, and signing out and switching accounts. [Firebase Android Google sign-in](https://firebase.google.com/docs/auth/android/google-signin)
+
 ### Indexes and rules
 
 `firestore.phase6.indexes.json` includes prior Kotlin query indexes and the Phase 6 additions. Merge it with the existing `../firestore.indexes.json` for the test project. Preserve any existing field overrides. One way to generate a local merged file from the Kotlin directory is
@@ -88,7 +94,7 @@ Path("firestore.test.indexes.json").write_text(json.dumps(base, indent=2) + "\n"
 PY
 ```
 
-Review the file, then configure a separate Firebase CLI config pointing to that file and your reviewed **test** rules. The Firebase CLI is optional for building. If using it, install the [Firebase CLI](https://firebase.google.com/docs/cli), log in, and explicitly select the test project for every deployment. For example, after creating `firebase.test.json` with `{"firestore":{"indexes":"firestore.test.indexes.json"}}`, use
+The local `firebase.test.json` and `firestore.test.indexes.json` files are already provided. Review the indexes before deployment. The config only points to indexes and contains no project ID or security rules. The Firebase CLI is optional for building. If using it, install the [Firebase CLI](https://firebase.google.com/docs/cli), log in, and explicitly select the test project for every deployment. From the `budgett_kotlin` directory, use
 
 ```sh
 firebase deploy --only firestore:indexes --config firebase.test.json --project YOUR_TEST_PROJECT_ID

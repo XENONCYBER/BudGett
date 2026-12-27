@@ -10,6 +10,17 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
 
 Configure the `EXPO_PUBLIC_FIREBASE_*` variables in the EAS build environment. For local Expo builds, use `.env.local`. Apply the composite indexes in `firestore.indexes.json` to the matching Firebase project and wait until they are ready before distributing the app. The new queries use them to load recent transactions, monthly totals, and shared and pending settlement records.
 
+## Sign-in setup
+
+- In Firebase Authentication, enable **Email/Password** and **Google**. Set the project support email and check the Password reset email template. Budgett sends Firebase’s hosted reset link. For an existing user, open the link and sign in with the new password to verify the full flow.
+- Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` to the Firebase project’s Web OAuth client ID for mobile builds. Register `com.budgett.app` as an Android app with the SHA-1 certificate for each build you distribute, including the Google Play signing certificate for Play installs.
+- For iOS, also set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` to the iOS OAuth client ID for `com.budgett.app`. Expo derives the callback URL scheme from it. Rebuild the native app after setting these values. Google sign-in on mobile requires a Budgett build.
+- On web, add the deployed hostname to Firebase Authentication’s authorized domains. Google sign-in uses Firebase’s browser popup. New Google users complete a Budgett profile after their first sign-in.
+
+Set public client IDs in the EAS build environment or `.env.local`. The shared local `env.local` file is also supported. These are public client IDs. Keep OAuth client secrets in Google/Firebase, outside the app environment.
+
+[Expo Google authentication](https://docs.expo.dev/guides/google-authentication/) · [Firebase Google sign-in](https://firebase.google.com/docs/auth/web/google-signin) · [Firebase password reset](https://firebase.google.com/docs/auth/web/manage-users#send_a_password_reset_email)
+
 ## Get started
 
 1. Install dependencies

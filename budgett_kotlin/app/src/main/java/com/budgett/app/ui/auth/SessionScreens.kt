@@ -2,6 +2,13 @@ package com.budgett.app.ui.auth
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import com.budgett.app.R
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -55,10 +62,18 @@ fun SessionScreen(state: SessionState, action: SessionAction, model: SessionView
                 is SessionState.NeedsProfile -> ProfileSetup(action, model)
                 SessionState.SignedOut -> when (page) {
                     AuthPage.Welcome -> {
-                        Text("Budgett", style = MaterialTheme.typography.displayLarge, color = BudgettColors.Gold)
-                        Text("Your budget, in one place.", style = MaterialTheme.typography.titleLarge)
-                        Button(onClick = { go(AuthPage.SignIn) }, modifier = Modifier.fillMaxWidth()) { Text("Sign in") }
-                        OutlinedButton(onClick = { go(AuthPage.SignUp) }, modifier = Modifier.fillMaxWidth()) { Text("Create account") }
+                        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(
+                            MaterialTheme.colorScheme.primaryContainer, BudgettColors.Raised)), RoundedCornerShape(32.dp))
+                            .padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Image(painterResource(R.drawable.budgett_splash_logo), null, Modifier.size(76.dp))
+                            Text("Budgett", style = MaterialTheme.typography.displayLarge)
+                            Text("Your budget, in one place.", style = MaterialTheme.typography.titleMedium,
+                                color = BudgettColors.SecondaryText)
+                        }
+                        GoogleSignInButton(!action.busy, model::signInWithGoogle)
+                        Button(enabled = !action.busy, onClick = { go(AuthPage.SignIn) }, modifier = Modifier.fillMaxWidth()) { Text("Sign in with email") }
+                        TextButton(enabled = !action.busy, onClick = { go(AuthPage.SignUp) }, modifier = Modifier.fillMaxWidth()) { Text("Create account") }
+                        Feedback(action)
                     }
                     else -> AuthForm(page, action, model, ::go)
                 }
@@ -86,6 +101,7 @@ private fun AuthForm(page: AuthPage, action: SessionAction, model: SessionViewMo
         AuthPage.SignUp -> "Create account"
         else -> "Reset password"
     }, style = MaterialTheme.typography.headlineLarge)
+    if (page != AuthPage.Reset) GoogleSignInButton(!action.busy, model::signInWithGoogle)
     OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
     if (page != AuthPage.Reset) {

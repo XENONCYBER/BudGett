@@ -69,7 +69,7 @@ fun SplitSheet(controller: PeopleController, total: Money?, currency: DisplayCur
             Text("Total · ${total?.let { formatMoney(it, currency) } ?: "—"}")
             preview?.let {
                 Text("Others · ${formatMoney(Money(it.shares.sumOf { s -> s.amount.minor }), currency)}")
-                Text("Your share · ${formatMoney(it.own, currency)}", color = BudgettColors.Gold)
+                Text("Your share · ${formatMoney(it.own, currency)}", color = BudgettColors.Accent)
             }
             error?.let { Text(it, color = BudgettColors.Expense) }
             Row {

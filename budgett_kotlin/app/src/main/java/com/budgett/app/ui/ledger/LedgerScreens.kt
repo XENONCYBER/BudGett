@@ -14,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,16 +60,24 @@ fun LedgerHome(state: LedgerState, onAdd: () -> Unit, onAccounts: () -> Unit,
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("Budgett", style = MaterialTheme.typography.headlineLarge)
-                    Text(displayName, color = BudgettColors.SecondaryText)
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = androidx.compose.foundation.shape.CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            Text(displayName.take(1).uppercase(), style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                    Column {
+                        Text(displayName, style = MaterialTheme.typography.labelSmall, color = BudgettColors.SecondaryText)
+                        Text("Overview", style = MaterialTheme.typography.headlineLarge)
+                    }
                 }
                 IconButton(onClick = onNotifications, modifier = Modifier.semantics {
                     contentDescription = if (unread > 0) "Notifications, $unread unread" else "Notifications"
                 }) {
                     Box {
-                        com.budgett.app.ui.components.BudgettIcon(com.budgett.app.ui.components.BudgettIconName.Bell, BudgettColors.Gold)
-                        if (unread > 0) Text(unread.coerceAtMost(99).toString(), color = BudgettColors.Gold,
+                        com.budgett.app.ui.components.BudgettIcon(com.budgett.app.ui.components.BudgettIconName.Bell, BudgettColors.Accent)
+                        if (unread > 0) Text(unread.coerceAtMost(99).toString(), color = BudgettColors.Accent,
                             style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.TopEnd))
                     }
                 }
@@ -77,13 +87,26 @@ fun LedgerHome(state: LedgerState, onAdd: () -> Unit, onAccounts: () -> Unit,
             state.error?.let { Text(it, color = BudgettColors.Expense); TextButton(onClick = onRetry) { Text("Retry") } }
         }
         item {
-            CardBlock {
-                Text("Total balance", color = BudgettColors.SecondaryText)
+            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(
+                MaterialTheme.colorScheme.primaryContainer, Color(0xFF302341))), RoundedCornerShape(28.dp))
+                .padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Total balance", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Text(if (state.accountsLoaded) money(Money(state.accounts.sumOf { it.balance.minor })) else "—",
-                    style = MaterialTheme.typography.headlineLarge)
-                Text("This month", color = BudgettColors.SecondaryText)
-                Text("Income  " + (state.monthIncome?.let(::money) ?: "—"), color = BudgettColors.Income)
-                Text("Expenses  " + (state.monthExpense?.let(::money) ?: "—"), color = BudgettColors.Expense)
+                    style = MaterialTheme.typography.displayLarge)
+                Spacer(Modifier.height(8.dp))
+                Text("This month", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(Triple("Income", state.monthIncome, Color(0xFFCBDD87)),
+                        Triple("Expenses", state.monthExpense, Color(0xFFFFB68F))).forEach { (label, value, tint) ->
+                        Surface(Modifier.weight(1f), color = tint, contentColor = Color(0xFF261F27),
+                            shape = RoundedCornerShape(16.dp)) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(label, style = MaterialTheme.typography.labelMedium)
+                                Text(value?.let(::money) ?: "—", style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                    }
+                }
                 if (state.monthCached) Text("Last saved monthly totals", color = BudgettColors.Warning)
                 state.monthError?.let { Text(it, color = BudgettColors.Warning) }
             }
@@ -97,13 +120,18 @@ fun LedgerHome(state: LedgerState, onAdd: () -> Unit, onAccounts: () -> Unit,
             else if (state.accounts.isEmpty()) Button(onClick = onAccounts) { Text("Add account") }
             else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 state.accounts.sortedByDescending { it.isDefault }.forEach { a ->
-                    Surface(Modifier.width(180.dp).clickable { onAccount(a.id) }, color = BudgettColors.Surface,
+                    Surface(Modifier.width(206.dp).clickable { onAccount(a.id) }, color = BudgettColors.Surface,
                         shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.padding(14.dp)) {
-                            FinanceGlyph(a.type)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                FinanceGlyph(a.type, a.color)
+                                Text(AccountType.from(a.type).label, style = MaterialTheme.typography.labelMedium,
+                                    color = BudgettColors.SecondaryText)
+                            }
+                            Spacer(Modifier.height(16.dp))
                             Text(a.name, style = MaterialTheme.typography.titleMedium)
-                            Text(AccountType.from(a.type).label, color = BudgettColors.SecondaryText)
-                            Text(money(a.balance), color = BudgettColors.Gold)
+                            Text(money(a.balance), color = BudgettColors.Accent)
                         }
                     }
                 }

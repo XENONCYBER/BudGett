@@ -18,6 +18,7 @@ class SessionViewModelTest {
     private val user = SessionUser("u1", "a@example.com")
     private val auth = object : SessionRepository {
         override val users = MutableStateFlow<SessionUser?>(null)
+        override suspend fun signInWithGoogle(idToken: String) { users.value = user }
         override suspend fun signIn(email: String, password: String) { users.value = user }
         override suspend fun signUp(email: String, password: String) { users.value = user }
         override suspend fun resetPassword(email: String) {}
@@ -54,6 +55,21 @@ class SessionViewModelTest {
         model.signOut()
         testScheduler.runCurrent()
         assertEquals(SessionState.SignedOut, model.state.value)
+    }
+
+    @Test fun googleSignInRoutesByExistingFirebaseProfile() = runTest(dispatcher) {
+        val model = SessionViewModel(auth, profiles)
+        testScheduler.runCurrent()
+        model.signInWithGoogle("test-token")
+        testScheduler.runCurrent()
+        assertTrue(model.state.value is SessionState.NeedsProfile)
+        model.createProfile("budget_user", "Budget User")
+        testScheduler.runCurrent()
+        model.signOut()
+        testScheduler.runCurrent()
+        model.signInWithGoogle("test-token")
+        testScheduler.runCurrent()
+        assertEquals("budget_user", (model.state.value as SessionState.Ready).profile.username)
     }
 
     @Test fun failureIsNotTreatedAsMissingProfile() = runTest(dispatcher) {

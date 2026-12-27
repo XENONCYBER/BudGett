@@ -45,3 +45,5 @@ app-example
 
 # Local Firebase build configuration
 env.local
+
+.private-backups/

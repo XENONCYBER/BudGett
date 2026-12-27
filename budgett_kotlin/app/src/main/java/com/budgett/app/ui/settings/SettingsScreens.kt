@@ -67,7 +67,7 @@ private fun Avatar(profile: UserProfile, selected: Uri? = null) {
     Box(Modifier.size(88.dp).clip(CircleShape).background(BudgettColors.Raised), contentAlignment = Alignment.Center) {
         val image = bitmap
         if (image != null) Image(image.asImageBitmap(), "Profile photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Text(profile.displayName.take(2).uppercase(), style = MaterialTheme.typography.titleLarge, color = BudgettColors.Gold)
+        else Text(profile.displayName.take(2).uppercase(), style = MaterialTheme.typography.titleLarge, color = BudgettColors.Accent)
     }
 }
 
@@ -86,9 +86,16 @@ fun ProfileHome(profile: UserProfile, session: SessionViewModel, signingOut: Boo
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(BudgettSpace.screen),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Profile", style = MaterialTheme.typography.headlineLarge)
-        Avatar(profile)
-        Text(profile.displayName, style = MaterialTheme.typography.titleLarge)
-        Text("@${profile.username}", color = BudgettColors.SecondaryText)
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = BudgettColors.Raised) {
+            Row(Modifier.padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Avatar(profile)
+                Column {
+                    Text(profile.displayName, style = MaterialTheme.typography.titleLarge)
+                    Text("@${profile.username}", color = BudgettColors.SecondaryText)
+                }
+            }
+        }
         val c = counts
         if (c != null) Text("${c.first} friends  ·  ${c.second} contacts  ·  ${c.third} transactions")
         else if (failed) TextButton(onClick = { refresh++ }) { Text("Counts unavailable · Retry") }
@@ -97,7 +104,15 @@ fun ProfileHome(profile: UserProfile, session: SessionViewModel, signingOut: Boo
             "Defaults and preferences" to "settings/defaults", "Custom categories" to "settings/categories",
             "Quick transactions" to "settings/templates", "Notification settings" to "notifications/settings",
             "Change password" to "settings/password", "Local backup" to "settings/backup").forEach { (label, route) ->
-            OutlinedButton(onClick = { open(route) }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+            if (route != "settings/password" || (session.state.value as? SessionState.Ready)?.user?.hasPassword == true) {
+                Surface(onClick = { open(route) }, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp), color = BudgettColors.Surface) {
+                    Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(label, style = MaterialTheme.typography.titleMedium)
+                        Text("›", color = BudgettColors.Accent)
+                    }
+                }
+            }
         }
         error?.let { Text(it, color = BudgettColors.Expense) }
         TextButton(onClick = signOut, enabled = !signingOut) { Text("Sign out") }

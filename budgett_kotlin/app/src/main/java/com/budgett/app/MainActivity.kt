@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     private val session: SessionViewModel by viewModels { SessionViewModel.Factory(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_Budgett)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),

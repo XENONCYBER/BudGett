@@ -11,17 +11,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object BudgettColors {
-    val Background = Color(0xFF0A0A0B)
-    val Surface = Color(0xFF161618)
-    val Raised = Color(0xFF202023)
-    val Divider = Color(0xFF303034)
-    val Text = Color(0xFFF3F1EB)
-    val SecondaryText = Color(0xFFAAA8A2)
-    val MutedText = Color(0xFF817F7A)
-    val Gold = Color(0xFFC9AC72)
-    val OnGold = Color(0xFF17130B)
-    val Income = Color(0xFF8DC9A3)
-    val Expense = Color(0xFFE59A90)
+    val Background = Color(0xFF141218)
+    val Surface = Color(0xFF1D1B22)
+    val Raised = Color(0xFF282530)
+    val Divider = Color(0xFF49454F)
+    val Text = Color(0xFFE6E0E9)
+    val SecondaryText = Color(0xFFCAC4D0)
+    val MutedText = Color(0xFFA59EAC)
+    val Accent = Color(0xFFD0BCFF)
+    val OnAccent = Color(0xFF381E72)
+    val Income = Color(0xFFA6D48E)
+    val Expense = Color(0xFFFFB4AB)
     val Warning = Color(0xFFD8B66A)
 }
 
@@ -36,17 +36,23 @@ object BudgettSpace {
 }
 
 private val DarkColors = darkColorScheme(
-    primary = BudgettColors.Gold,
-    onPrimary = BudgettColors.OnGold,
-    secondary = BudgettColors.Gold,
-    onSecondary = BudgettColors.OnGold,
+    primary = BudgettColors.Accent,
+    onPrimary = BudgettColors.OnAccent,
+    primaryContainer = Color(0xFF4F378B),
+    onPrimaryContainer = Color(0xFFEADDFF),
+    secondaryContainer = Color(0xFF414B14),
+    onSecondaryContainer = Color(0xFFE2F3A2),
+    tertiary = Color(0xFFFFB68F),
+    secondary = Color(0xFFCBDD87),
+    onSecondary = Color(0xFF2C3400),
     background = BudgettColors.Background,
     onBackground = BudgettColors.Text,
     surface = BudgettColors.Surface,
     onSurface = BudgettColors.Text,
     surfaceVariant = BudgettColors.Raised,
     onSurfaceVariant = BudgettColors.SecondaryText,
-    outline = BudgettColors.Divider,
+    outlineVariant = BudgettColors.Divider,
+    outline = BudgettColors.MutedText,
     error = BudgettColors.Expense,
 )
 

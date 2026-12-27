@@ -92,6 +92,14 @@ class SessionViewModel(
         requireNotNull(session).signIn(email.trim(), password)
         null
     }
+    fun signInWithGoogle(idToken: String) = action {
+        try {
+            requireNotNull(session).signInWithGoogle(idToken)
+        } catch (_: com.google.firebase.auth.FirebaseAuthUserCollisionException) {
+            error("This email uses another sign-in method. Use your original method to access Budgett.")
+        }
+        null
+    }
     fun signUp(email: String, password: String, confirmation: String) = action {
         require(SessionValidation.validEmail(email)) { "Enter a valid email address." }
         require(password.length >= 6) { "Use at least 6 characters for your password." }
@@ -152,7 +160,7 @@ class SessionViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             val configured = FirebaseApp.getApps(context).isNotEmpty()
             return (if (configured) SessionViewModel(
-                FirebaseSessionRepository(FirebaseAuth.getInstance()),
+                FirebaseSessionRepository(FirebaseAuth.getInstance(), context.applicationContext),
                 FirestoreProfileRepository(FirebaseFirestore.getInstance())
             ) else SessionViewModel(null, null)) as T
         }

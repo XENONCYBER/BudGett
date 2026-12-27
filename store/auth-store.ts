@@ -1,9 +1,10 @@
 import { auth } from '@/config/firebase';
+import { clearGoogleSession, signInToFirebaseWithGoogle } from '@/config/google-auth';
 import {
     createUserWithEmailAndPassword,
     EmailAuthProvider,
     signOut as firebaseSignOut,
-    User as FirebaseUser,
+    type User as FirebaseUser,
     onAuthStateChanged,
     reauthenticateWithCredential,
     sendPasswordResetEmail,
@@ -11,15 +12,19 @@ import {
     updatePassword,
 } from 'firebase/auth';
 import { create } from 'zustand';
+import { emailError } from './auth-email';
 
 interface User {
     uid: string;
     email: string | null;
+    displayName: string | null;
+    hasPassword: boolean;
 }
 
 interface AuthState {
     user: User | null;
     loading: boolean;
+    googleLoading: boolean;
     error: string | null;
     initialized: boolean;
 
@@ -31,6 +36,7 @@ interface AuthState {
 
     // Auth operations
     signIn: (email: string, password: string) => Promise<void>;
+    signInWithGoogle: () => Promise<void>;
     signUp: (email: string, password: string) => Promise<void>;
     signOut: () => Promise<void>;
     resetPassword: (email: string) => Promise<void>;
@@ -44,12 +50,15 @@ const mapFirebaseUser = (firebaseUser: FirebaseUser | null): User | null => {
     return {
         uid: firebaseUser.uid,
         email: firebaseUser.email,
+        displayName: firebaseUser.displayName,
+        hasPassword: firebaseUser.providerData.some(provider => provider.providerId === EmailAuthProvider.PROVIDER_ID),
     };
 };
 
 export const useAuthStore = create<AuthState>((set, get) => ({
     user: null,
     loading: false,
+    googleLoading: false,
     error: null,
     initialized: false,
 
@@ -59,33 +68,76 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     setInitialized: (initialized) => set({ initialized }),
 
     signIn: async (email: string, password: string) => {
+        if (get().loading || get().googleLoading) return;
         set({ loading: true, error: null });
         try {
-            const userCredential = await signInWithEmailAndPassword(auth, email, password);
+            const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
             set({
                 user: mapFirebaseUser(userCredential.user),
                 loading: false
             });
         } catch (error: any) {
             let errorMessage = 'Sign in failed';
-            if (error.code === 'auth/user-not-found') {
-                errorMessage = 'Account not found. Please sign up first.';
-            } else if (error.code === 'auth/wrong-password') {
-                errorMessage = 'Incorrect password';
+            if (['auth/user-not-found', 'auth/wrong-password', 'auth/invalid-credential'].includes(error.code)) {
+                errorMessage = 'Email or password is incorrect.';
             } else if (error.code === 'auth/invalid-email') {
                 errorMessage = 'Invalid email address';
             } else if (error.code === 'auth/too-many-requests') {
                 errorMessage = 'Too many attempts. Please try again later';
+            } else if (error.code === 'auth/network-request-failed') {
+                errorMessage = 'Check your internet connection and try again.';
+            } else if (error.code === 'auth/user-disabled') {
+                errorMessage = 'This account is disabled. Contact Budgett support.';
+            } else if (error.code === 'auth/operation-not-allowed') {
+                errorMessage = 'Email sign-in is unavailable for this build.';
+            } else if (error.code === 'auth/invalid-api-key' || error.code === 'auth/app-not-authorized') {
+                errorMessage = 'This build cannot connect to the sign-in service. Contact Budgett support.';
             }
             set({ error: errorMessage, loading: false });
             throw new Error(errorMessage);
         }
     },
 
+    signInWithGoogle: async () => {
+        if (get().googleLoading || get().loading) return;
+        set({ googleLoading: true, error: null });
+        try {
+            const result = await signInToFirebaseWithGoogle();
+            if (result) set({ user: mapFirebaseUser(result.user) });
+        } catch (error) {
+            const code = (error as { code?: string }).code;
+            let message: string;
+            switch (code) {
+                case 'auth/account-exists-with-different-credential':
+                    message = 'This email uses another sign-in method. Sign in with your original method to access your Budgett account.';
+                    break;
+                case 'auth/operation-not-allowed':
+                case 'auth/unauthorized-domain':
+                case 'auth/invalid-api-key':
+                case 'auth/invalid-credential':
+                    message = 'Google sign-in is unavailable for this build. Contact Budgett support.';
+                    break;
+                case 'auth/network-request-failed':
+                    message = 'Check your internet connection and try again.';
+                    break;
+                case undefined:
+                    message = error instanceof Error ? error.message : 'Google sign-in failed. Please try again.';
+                    break;
+                default:
+                    message = 'Google sign-in failed. Please try again.';
+            }
+            set({ error: message });
+            throw new Error(message);
+        } finally {
+            set({ googleLoading: false });
+        }
+    },
+
     signUp: async (email: string, password: string) => {
+        if (get().loading || get().googleLoading) return;
         set({ loading: true, error: null });
         try {
-            const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+            const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
             set({
                 user: mapFirebaseUser(userCredential.user),
                 loading: false
@@ -104,22 +156,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
     },
 
-    resetPassword: async (email: string) => {
-        set({ loading: true, error: null });
+    resetPassword: async (email) => {
+        const validationError = emailError(email);
+        if (validationError) throw new Error(validationError);
         try {
-            await sendPasswordResetEmail(auth, email);
-            set({ loading: false });
-        } catch (error: any) {
-            let errorMessage = 'Failed to send reset email';
-            if (error.code === 'auth/user-not-found') {
-                errorMessage = 'No account found with this email';
-            } else if (error.code === 'auth/invalid-email') {
-                errorMessage = 'Invalid email address';
-            } else if (error.code === 'auth/too-many-requests') {
-                errorMessage = 'Too many attempts. Please try again later';
+            // The link uses Firebase's hosted reset page.
+            await sendPasswordResetEmail(auth, email.trim());
+        } catch (error) {
+            const code = (error as { code?: string }).code;
+            // Return the same result for unknown addresses on older Firebase projects.
+            if (code === 'auth/user-not-found') return;
+            if (code === 'auth/invalid-email') throw new Error('Enter a valid email address.');
+            if (code === 'auth/network-request-failed') throw new Error('Check your internet connection and try again.');
+            if (code === 'auth/too-many-requests') throw new Error('Too many attempts. Wait a while and try again.');
+            if (code === 'auth/invalid-api-key' || code === 'auth/operation-not-allowed') {
+                throw new Error('Password reset is unavailable for this build. Contact Budgett support.');
             }
-            set({ error: errorMessage, loading: false });
-            throw new Error(errorMessage);
+            throw new Error('Could not request a password reset. Please try again.');
         }
     },
 
@@ -172,6 +225,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 import('./notification-store'),
             ]);
 
+            if (auth.currentUser?.providerData.some(provider => provider.providerId === 'google.com')) {
+                await clearGoogleSession().catch(() => {});
+            }
             await firebaseSignOut(auth);
             useUserStore.getState().setProfile(null);
             useTransactionStore.setState({ transactions: [], settlements: [] });

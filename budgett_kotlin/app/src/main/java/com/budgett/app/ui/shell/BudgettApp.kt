@@ -107,15 +107,18 @@ fun BudgettApp(controller: LedgerController, state: LedgerState, history: Histor
                                     restoreState = true
                                 }
                             }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            val color = if (active) BudgettColors.Gold else BudgettColors.SecondaryText
-                            BudgettIcon(destination.icon(), color)
+                            val color = if (active) BudgettColors.Accent else BudgettColors.SecondaryText
+                            Box(Modifier.background(if (active) MaterialTheme.colorScheme.primaryContainer else BudgettColors.Surface,
+                                RoundedCornerShape(16.dp)).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                                BudgettIcon(destination.icon(), color)
+                            }
                             Spacer(Modifier.height(3.dp))
                             Text(destination.label, style = MaterialTheme.typography.labelSmall, color = color)
                         }
                     }
-                    IconButton(onClick = ::add, modifier = Modifier.size(48.dp).background(BudgettColors.Gold, CircleShape)
+                    IconButton(onClick = ::add, modifier = Modifier.size(48.dp).background(BudgettColors.Accent, CircleShape)
                         .semantics { contentDescription = "New transaction" }) {
-                        BudgettIcon(BudgettIconName.Add, BudgettColors.OnGold)
+                        BudgettIcon(BudgettIconName.Add, BudgettColors.OnAccent)
                     }
                 }
             }

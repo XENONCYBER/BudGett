@@ -1,6 +1,8 @@
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { GradientButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import { emailError } from "@/store/auth-email";
 import { useAuthStore } from "@/store/auth-store";
 import { router } from "expo-router";
 import React, { useState } from "react";
@@ -29,16 +31,13 @@ export default function SignUpScreen() {
     confirmPassword?: string;
   }>({});
 
-  const { signUp, loading } = useAuthStore();
+  const { signUp, loading, googleLoading } = useAuthStore();
 
   const validateForm = () => {
     const newErrors: typeof errors = {};
 
-    if (!email) {
-      newErrors.email = "Email is required";
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
-      newErrors.email = "Please enter a valid email";
-    }
+    const invalidEmail = emailError(email);
+    if (invalidEmail) newErrors.email = invalidEmail;
 
     if (!password) {
       newErrors.password = "Password is required";
@@ -111,6 +110,7 @@ export default function SignUpScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoComplete="email"
+                autoCorrect={false}
                 error={errors.email}
                 leftIcon={
                   <MaterialCommunityIcons
@@ -161,8 +161,10 @@ export default function SignUpScreen() {
               title="Create Account"
               size="lg"
               loading={loading}
+              disabled={googleLoading}
               onPress={handleSignUp}
             />
+            <GoogleSignInButton />
 
             {/* Login Link */}
             <View style={styles.footer}>

@@ -1,6 +1,9 @@
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
+import { PasswordResetModal } from "@/components/auth/PasswordResetModal";
 import { GradientButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import { emailError } from "@/store/auth-email";
 import { useAuthStore } from "@/store/auth-store";
 import { router } from "expo-router";
 import React, { useState } from "react";
@@ -26,37 +29,17 @@ export default function LoginScreen() {
     {}
   );
 
-  const { signIn, resetPassword, loading } = useAuthStore();
-
-  const handleForgotPassword = async () => {
-    if (!email || !/\S+@\S+\.\S+/.test(email)) {
-      setErrors({ email: "Enter your email above, then tap Forgot Password" });
-      return;
-    }
-    try {
-      await resetPassword(email);
-      Alert.alert(
-        "Reset Email Sent",
-        `A password reset link has been sent to ${email}. Check your inbox.`
-      );
-    } catch (error: any) {
-      Alert.alert("Reset Failed", error.message || "Please try again");
-    }
-  };
+  const { signIn, loading, googleLoading } = useAuthStore();
+  const [showReset, setShowReset] = useState(false);
 
   const validateForm = () => {
     const newErrors: typeof errors = {};
 
-    if (!email) {
-      newErrors.email = "Email is required";
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
-      newErrors.email = "Please enter a valid email";
-    }
+    const invalidEmail = emailError(email);
+    if (invalidEmail) newErrors.email = invalidEmail;
 
     if (!password) {
       newErrors.password = "Password is required";
-    } else if (password.length < 6) {
-      newErrors.password = "Password must be at least 6 characters";
     }
 
     setErrors(newErrors);
@@ -69,12 +52,7 @@ export default function LoginScreen() {
     try {
       await signIn(email, password);
     } catch (error: any) {
-      // Show specific error message
-      if (error.message === "Incorrect password") {
-        setErrors({ password: "Wrong password. Please try again." });
-      } else {
-        Alert.alert("Login Failed", error.message || "Please try again");
-      }
+      Alert.alert("Login Failed", error.message || "Please try again");
     }
   };
 
@@ -123,6 +101,7 @@ export default function LoginScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoComplete="email"
+                autoCorrect={false}
                 error={errors.email}
                 leftIcon={
                   <MaterialCommunityIcons
@@ -153,7 +132,8 @@ export default function LoginScreen() {
 
             {/* Forgot Password */}
             <TouchableOpacity
-              onPress={handleForgotPassword}
+              onPress={() => setShowReset(true)}
+              disabled={loading || googleLoading}
               style={styles.forgotBtn}
             >
               <Text style={styles.forgotText}>Forgot Password?</Text>
@@ -165,8 +145,10 @@ export default function LoginScreen() {
                 title="Sign In"
                 size="lg"
                 loading={loading}
+                disabled={googleLoading}
                 onPress={handleLogin}
               />
+              <GoogleSignInButton />
             </View>
 
             {/* Sign Up Link */}
@@ -181,6 +163,7 @@ export default function LoginScreen() {
           </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>
+      {showReset && <PasswordResetModal initialEmail={email} onClose={() => setShowReset(false)} />}
     </View>
   );
 }
