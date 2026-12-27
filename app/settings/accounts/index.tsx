@@ -1,356 +1,56 @@
 import { GradientButton } from "@/components/ui/Button";
-import { ConfirmDialog } from "@/components/ui/CustomDialog";
+import { FinanceRow } from "@/components/ui/FinanceRow";
+import { SettingsPage, settingsPageStyles as styles } from "@/components/ui/SettingsPage";
 import { WalletCard } from "@/components/ui/WalletCard";
-import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
-import { useAccountStore } from "@/store/account-store";
+import { groupAccounts, useAccountStore } from "@/store/account-store";
+import { useAuthStore } from "@/store/auth-store";
 import { useSettingsStore } from "@/store/settings-store";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
-import React, { useState } from "react";
-import {
-    Dimensions,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
-} from "react-native";
-import Animated, {
-    FadeInDown,
-    useAnimatedStyle,
-    withSpring,
-} from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ActivityIndicator, Text, View } from "react-native";
+import { Colors } from "@/constants/theme";
 
-const { width } = Dimensions.get("window");
-const CARD_WIDTH = width - 48;
-const CARD_HEIGHT = 180;
-
-function AccountCard({
-  account,
-  index,
-  totalCards,
-  isExpanded,
-  onPress,
-  onDelete,
-  formatCurrency,
-}: {
-  account: any;
-  index: number;
-  totalCards: number;
-  isExpanded: boolean;
-  onPress: () => void;
-  onDelete: () => void;
-  formatCurrency: (n: number) => string;
-}) {
-  // Stack offset when collapsed
-  const stackOffset = isExpanded ? index * (CARD_HEIGHT + 16) : index * 40;
-  const scale = isExpanded ? 1 : 1 - index * 0.02;
-  // Lower cards (higher index) should be on top to be visible
-  const zIndex = index + 1;
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: withSpring(stackOffset, { damping: 25, stiffness: 300 }) },
-      { scale: withSpring(scale, { damping: 25, stiffness: 300 }) },
-    ],
-  }));
+export default function AccountsScreen() {
+  const uid = useAuthStore(state => state.user?.uid);
+  const accounts = useAccountStore(state => state.accounts);
+  const snapshot = useAccountStore(state => state.accountSnapshot);
+  const currency = useSettingsStore(state => state.currency);
+  const ready = snapshot?.uid === uid && !!snapshot;
+  const walletGroups = groupAccounts(ready ? accounts : []);
 
   return (
-    <Animated.View style={[styles.cardWrapper, { zIndex }, animatedStyle]}>
-      <WalletCard
-        account={account}
-        onPress={onPress}
-        onLongPress={onDelete}
-        formatCurrency={formatCurrency}
-        width={CARD_WIDTH}
-        height={CARD_HEIGHT}
-        hint={isExpanded ? "Tap to edit • Long press to delete" : undefined}
-      />
-    </Animated.View>
-  );
-}
-
-export default function AccountsListScreen() {
-  const insets = useSafeAreaInsets();
-  const { accounts, deleteAccount } = useAccountStore();
-  const { formatCurrency } = useSettingsStore();
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<{
-    id: string;
-    name: string;
-  } | null>(null);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [showMinAccountAlert, setShowMinAccountAlert] = useState(false);
-  const [loading, setLoading] = useState(false);
-
-  const handleDelete = (id: string, name: string) => {
-    if (accounts.length <= 1) {
-      setShowMinAccountAlert(true);
-      return;
-    }
-    setDeleteTarget({ id, name });
-    setShowDeleteConfirm(true);
-  };
-
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    setLoading(true);
-    try {
-      await deleteAccount(deleteTarget.id);
-      setShowDeleteConfirm(false);
-      setDeleteTarget(null);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCardPress = (accountId: string) => {
-    if (isExpanded) {
-      router.push({
-        pathname: "/settings/accounts/[id]",
-        params: { id: accountId },
-      });
-    } else {
-      setIsExpanded(true);
-    }
-  };
-
-  // Calculate total balance
-  const totalBalance = accounts.reduce((sum, a) => sum + a.balance, 0);
-
-  return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Delete Confirmation Dialog */}
-      <ConfirmDialog
-        visible={showDeleteConfirm}
-        title="Delete Account"
-        message={`Are you sure you want to delete "${deleteTarget?.name}"? This action cannot be undone.`}
-        icon="trash-outline"
-        iconColor={Colors.expense}
-        confirmText="Delete"
-        confirmColor={Colors.expense}
-        onConfirm={confirmDelete}
-        onCancel={() => {
-          setShowDeleteConfirm(false);
-          setDeleteTarget(null);
-        }}
-        loading={loading}
-      />
-
-      {/* Minimum Account Alert */}
-      <ConfirmDialog
-        visible={showMinAccountAlert}
-        title="Cannot Delete"
-        message="You must have at least one account."
-        icon="information-circle-outline"
-        iconColor={Colors.primary.main}
-        confirmText="OK"
-        confirmColor={Colors.primary.main}
-        onConfirm={() => setShowMinAccountAlert(false)}
-        onCancel={() => setShowMinAccountAlert(false)}
-      />
-
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
-        </TouchableOpacity>
-        <Text style={styles.title}>My Accounts</Text>
-        <TouchableOpacity
-          onPress={() => setIsExpanded(!isExpanded)}
-          style={styles.backBtn}
-        >
-          <MaterialCommunityIcons
-            name={isExpanded ? "layers" : "layers-outline"}
-            size={22}
-            color={Colors.text.primary}
-          />
-        </TouchableOpacity>
+    <SettingsPage title="Accounts">
+      <View>
+        <FinanceRow title="Balances and net worth" icon="chart-box-outline"
+          onPress={() => router.push("/settings/accounts/overview")} />
+        <FinanceRow title="Credit card statements" icon="credit-card-outline"
+          onPress={() => router.push({ pathname: "/settings/accounts/overview", params: { panel: "cards" } })} />
+        <FinanceRow title="Payment methods" icon="contactless-payment"
+          onPress={() => router.push({ pathname: "/settings/accounts/overview", params: { panel: "methods" } })} />
+        <FinanceRow title="Investments" icon="chart-line"
+          onPress={() => router.push({ pathname: "/settings/accounts/overview", params: { panel: "portfolio" } })} />
+        <FinanceRow title="Wallet transfers" icon="swap-horizontal"
+          onPress={() => router.push("/settings/accounts/transfers")} />
+        <FinanceRow title="Reconcile a statement" icon="playlist-check"
+          onPress={() => router.push("/settings/accounts/reconcile")} />
       </View>
-
-      {/* Total Balance */}
-      <Animated.View
-        entering={FadeInDown.delay(100).springify()}
-        style={styles.totalSection}
-      >
-        <Text style={styles.totalLabel}>Total Balance</Text>
-        <Text style={styles.totalAmount}>{formatCurrency(totalBalance)}</Text>
-        <Text style={styles.accountCount}>
-          {accounts.length} account{accounts.length !== 1 ? "s" : ""}
-        </Text>
-      </Animated.View>
-
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingBottom: isExpanded ? 200 : 200 + accounts.length * 40,
-          },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Stacked Cards */}
-        <TouchableOpacity
-          activeOpacity={1}
-          onPress={() => !isExpanded && setIsExpanded(true)}
-          style={[
-            styles.cardsContainer,
-            {
-              height: isExpanded
-                ? accounts.length * (CARD_HEIGHT + 16)
-                : CARD_HEIGHT + (accounts.length - 1) * 40,
-            },
-          ]}
-        >
-          {accounts.map((account, index) => (
-            <AccountCard
-              key={account.id}
-              account={account}
-              index={index}
-              totalCards={accounts.length}
-              isExpanded={isExpanded}
-              onPress={() => handleCardPress(account.id)}
-              onDelete={() => handleDelete(account.id, account.name)}
-              formatCurrency={formatCurrency}
-            />
+      <GradientButton title="Add account"
+        onPress={() => router.push({ pathname: "/settings/accounts/[id]", params: { id: "new" } })} />
+      {!ready ? (
+        <ActivityIndicator accessibilityLabel="Loading accounts" color={Colors.primary.main} />
+      ) : snapshot.failed ? (
+        <Text accessibilityLiveRegion="polite" style={styles.error}>Could not load accounts. Check your connection.</Text>
+      ) : snapshot.fromCache ? (
+        <Text style={styles.detail}>{accounts.length ? "Showing saved account balances while syncing." : "Waiting to sync accounts."}</Text>
+      ) : !accounts.length ? <Text style={styles.detail}>Add an account to start tracking its balance.</Text> : null}
+      {[...walletGroups].map(([group, wallets]) => (
+        <View key={group} style={styles.section}>
+          <Text accessibilityRole="header" style={styles.label}>{group}</Text>
+          {wallets.map(account => (
+            <WalletCard key={account.id} account={account} currency={currency} showPurpose={false}
+              onPress={() => router.push({ pathname: "/settings/accounts/[id]", params: { id: account.id } })} />
           ))}
-        </TouchableOpacity>
-
-        {accounts.length === 0 && (
-          <View style={styles.emptyState}>
-            <MaterialCommunityIcons
-              name="wallet-outline"
-              size={64}
-              color={Colors.text.muted}
-            />
-            <Text style={styles.emptyText}>No accounts yet</Text>
-            <Text style={styles.emptySubtext}>
-              Add your first account to get started
-            </Text>
-          </View>
-        )}
-
-        {/* Tap hint when collapsed */}
-        {!isExpanded && accounts.length > 1 && (
-          <Animated.View entering={FadeInDown.springify()} style={styles.tapHint}>
-            <MaterialCommunityIcons
-              name="hand-back-left-outline"
-              size={16}
-              color={Colors.text.muted}
-            />
-            <Text style={styles.tapHintText}>Tap to expand cards</Text>
-          </Animated.View>
-        )}
-      </ScrollView>
-
-      {/* FAB to Add Account */}
-      <View
-        style={[
-          styles.fabContainer,
-          { paddingBottom: insets.bottom + Spacing.lg },
-        ]}
-      >
-        <GradientButton
-          title="Add New Account"
-          icon={<MaterialCommunityIcons name="plus" size={24} color={Colors.primary.onMain} />}
-          onPress={() =>
-            router.push({
-              pathname: "/settings/accounts/[id]",
-              params: { id: "new" },
-            })
-          }
-        />
-      </View>
-    </View>
+        </View>
+      ))}
+    </SettingsPage>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.surface.background,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-  },
-  backBtn: {
-    width: 44,
-    height: 44,
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: Shape.md,
-    backgroundColor: Colors.surface.containerHigh,
-  },
-  title: {
-    ...Typography.headlineSmall,
-    color: Colors.text.primary,
-  },
-  totalSection: {
-    alignItems: "center",
-    paddingVertical: Spacing.lg,
-  },
-  totalLabel: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
-  },
-  totalAmount: {
-    ...Typography.displaySmall,
-    color: Colors.text.primary,
-    fontWeight: "700",
-    marginTop: Spacing.xs,
-  },
-  accountCount: {
-    ...Typography.bodySmall,
-    color: Colors.text.muted,
-    marginTop: Spacing.xs,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: Spacing.lg,
-  },
-  cardsContainer: {
-    position: "relative",
-    marginTop: Spacing.md,
-  },
-  cardWrapper: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-  },
-  emptyState: {
-    alignItems: "center",
-    paddingVertical: Spacing.xxl * 2,
-  },
-  emptyText: {
-    ...Typography.titleMedium,
-    color: Colors.text.muted,
-    marginTop: Spacing.md,
-  },
-  emptySubtext: {
-    ...Typography.bodySmall,
-    color: Colors.text.muted,
-    marginTop: Spacing.xs,
-  },
-  tapHint: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.xs,
-    marginTop: Spacing.lg,
-  },
-  tapHintText: {
-    ...Typography.bodySmall,
-    color: Colors.text.muted,
-  },
-  fabContainer: {
-    paddingHorizontal: Spacing.lg,
-  },
-});

@@ -28,12 +28,14 @@ export function Input({
   style,
   containerStyle,
   secureTextEntry,
+  onFocus,
+  onBlur,
   ...props
 }: InputProps) {
   const [isFocused, setIsFocused] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  const isPassword = secureTextEntry !== undefined;
+  const isPassword = secureTextEntry === true;
 
   return (
     <View style={[styles.container, containerStyle]}>
@@ -43,8 +45,8 @@ export function Input({
       <View
         style={[
           styles.inputContainer,
-          error && styles.errorBorder,
           isFocused && styles.focusBorder,
+          error && styles.errorBorder,
         ]}
       >
         {leftIcon && <View style={styles.leftIcon}>{leftIcon}</View>}
@@ -52,13 +54,16 @@ export function Input({
           style={[styles.input, style]}
           placeholderTextColor={Colors.text.muted}
           selectionColor={Colors.primary.main}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
+          accessibilityLabel={label}
+          onFocus={(event) => { setIsFocused(true); onFocus?.(event); }}
+          onBlur={(event) => { setIsFocused(false); onBlur?.(event); }}
           secureTextEntry={isPassword && !showPassword}
           {...props}
         />
         {isPassword && (
           <TouchableOpacity 
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? "Hide password" : "Show password"}
             onPress={() => setShowPassword(!showPassword)}
             style={styles.eyeIcon}
           >
@@ -73,7 +78,7 @@ export function Input({
           <View style={styles.rightIcon}>{rightIcon}</View>
         )}
       </View>
-      {error && <Text style={styles.error}>{error}</Text>}
+      {error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
     </View>
   );
 }
@@ -99,7 +104,7 @@ export function SearchInput({
         {...props}
       />
       {value && value.length > 0 && onClear && (
-        <TouchableOpacity onPress={onClear}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear search" style={styles.eyeIcon} onPress={onClear}>
           <MaterialCommunityIcons name="close-circle" size={20} color={Colors.text.muted} />
         </TouchableOpacity>
       )}
@@ -122,10 +127,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.sm,
     paddingHorizontal: Spacing.lg,
     borderWidth: 2,
-    borderColor: 'transparent',
+    borderColor: Colors.outlineInteractive,
   },
   focusBorder: {
     borderColor: Colors.primary.main,
@@ -141,11 +146,14 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.md,
   },
   eyeIcon: {
-    marginLeft: Spacing.sm,
-    padding: Spacing.xs,
+    minHeight: 48,
+    minWidth: 48,
+    justifyContent: "center",
+    alignItems: "center",
   },
   input: {
     flex: 1,
+    minHeight: 48,
     paddingVertical: Spacing.lg,
     color: Colors.text.primary,
     fontSize: 16,
@@ -165,6 +173,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
+    minHeight: 48,
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.md,
     color: Colors.text.primary,

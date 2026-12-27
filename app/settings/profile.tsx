@@ -1,5 +1,6 @@
 // Edit Profile Screen with Firebase backend
 import { Avatar } from "@/components/ui/Avatar";
+import { googleSignInAvailable } from "@/config/google-auth";
 import {
     Colors,
     Group,
@@ -32,7 +33,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function EditProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, changePassword } = useAuthStore();
+  const { user, changePassword, resetPassword, connectGoogle, googleLoading } = useAuthStore();
   const {
     profile,
     updateProfile,
@@ -57,12 +58,37 @@ export default function EditProfileScreen() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
+  const [sendingPasswordEmail, setSendingPasswordEmail] = useState(false);
 
   const canChangePassword =
-    currentPassword.length >= 6 &&
+    currentPassword.length > 0 &&
     newPassword.length >= 6 &&
     newPassword === confirmPassword &&
-    !changingPassword;
+    !changingPassword &&
+    !googleLoading;
+
+  const handleConnectGoogle = async () => {
+    try {
+      if (await connectGoogle()) {
+        Alert.alert("Google connected", "You can sign in to this Budgett account with Google.");
+      }
+    } catch (error) {
+      Alert.alert("Could not connect Google", error instanceof Error ? error.message : "Please try again.");
+    }
+  };
+
+  const handleAddPassword = async () => {
+    if (!user?.email || sendingPasswordEmail) return;
+    setSendingPasswordEmail(true);
+    try {
+      await resetPassword(user.email);
+      Alert.alert("Check your email", "Open the password reset link to set a Budgett password. You can then sign in with your email and password or Google.");
+    } catch (error) {
+      Alert.alert("Could not send email", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setSendingPasswordEmail(false);
+    }
+  };
 
   const handleChangePassword = async () => {
     if (!canChangePassword) return;
@@ -73,9 +99,9 @@ export default function EditProfileScreen() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      Alert.alert("Success", "Your password has been updated");
-    } catch (error: any) {
-      Alert.alert("Error", error.message || "Failed to change password");
+      Alert.alert("Success", "Your password has been updated.");
+    } catch (error) {
+      Alert.alert("Could not save password", error instanceof Error ? error.message : "Please try again.");
     } finally {
       setChangingPassword(false);
     }
@@ -385,7 +411,7 @@ export default function EditProfileScreen() {
                 <Text style={styles.label}>Email</Text>
                 <View style={styles.readOnlyContainer}>
                   <Text style={styles.readOnlyText}>
-                    {profile?.email || user?.email}
+                    {user?.email || profile?.email}
                   </Text>
                   <MaterialCommunityIcons
                     name="lock-outline"
@@ -403,16 +429,46 @@ export default function EditProfileScreen() {
           </Text>
 
           {/* Security */}
-          <Text style={styles.sectionTitle}>Security</Text>
-          {user && !user.hasPassword ? (
+          <Text accessibilityRole="header" style={styles.sectionTitle}>Security</Text>
+          <Text style={styles.hint}>Connect a sign-in method here to keep using this account and its records.</Text>
+          {user?.hasGoogle ? (
             <View style={styles.securityRow}>
-              <Text style={styles.securityRowText}>You sign in with Google</Text>
+              <Text style={styles.securityRowText}>Google connected</Text>
             </View>
-          ) : !showPasswordForm ? (
+          ) : user?.email && googleSignInAvailable ? (
+            <TouchableOpacity
+              style={styles.securityRow}
+              accessibilityRole="button"
+              onPress={handleConnectGoogle}
+              disabled={googleLoading || changingPassword}
+            >
+              <View style={styles.securityIcon}>
+                <MaterialCommunityIcons name="google" size={20} color={Colors.tertiary.onContainer} />
+              </View>
+              <Text style={styles.securityRowText}>Connect Google</Text>
+              {googleLoading && <ActivityIndicator size="small" color={Colors.primary.main} />}
+            </TouchableOpacity>
+          ) : null}
+          {user?.hasGoogle && user.email && !user.hasPassword && (
+            <TouchableOpacity
+              style={styles.securityRow}
+              accessibilityRole="button"
+              onPress={handleAddPassword}
+              disabled={sendingPasswordEmail}
+            >
+              <View style={styles.securityIcon}>
+                <MaterialCommunityIcons name="key" size={20} color={Colors.tertiary.onContainer} />
+              </View>
+              <Text style={styles.securityRowText}>Email a link to add a password</Text>
+              {sendingPasswordEmail && <ActivityIndicator size="small" color={Colors.primary.main} />}
+            </TouchableOpacity>
+          )}
+          {user?.hasPassword && (!showPasswordForm ? (
             <TouchableOpacity
               style={styles.securityRow}
               onPress={() => setShowPasswordForm(true)}
               activeOpacity={0.7}
+              disabled={googleLoading}
             >
               <View style={styles.securityIcon}>
                 <MaterialCommunityIcons
@@ -511,6 +567,7 @@ export default function EditProfileScreen() {
               <View style={styles.passwordActions}>
                 <TouchableOpacity
                   style={styles.passwordCancelBtn}
+                  disabled={changingPassword}
                   onPress={() => {
                     setShowPasswordForm(false);
                     setCurrentPassword("");
@@ -541,7 +598,7 @@ export default function EditProfileScreen() {
                 </TouchableOpacity>
               </View>
             </View>
-          )}
+          ))}
         </Animated.View>
       </ScrollView>
     </KeyboardAvoidingView>

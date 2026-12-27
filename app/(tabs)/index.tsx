@@ -1,819 +1,266 @@
-import { TransactionCard } from "@/components/transaction/TransactionCard";
 import { Avatar } from "@/components/ui/Avatar";
-import { CategoryIcon } from "@/components/ui/CategoryIcon";
-import { WalletCard } from "@/components/ui/WalletCard";
-import {
-  Categories,
-  CategoryKey,
-  Colors,
-  GroupPosition,
-  Shape,
-  Spacing,
-  Typography,
-} from "@/constants/theme";
+import { FinanceRow } from "@/components/ui/FinanceRow";
+import { Colors, Shape, Spacing, Typography, type CategoryKey } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
-import { useCategoryStore } from "@/store/category-store";
+import { useAuthStore } from "@/store/auth-store";
+import { entryCurrency, formatMoney, walletCurrency, type CurrencyCode } from "@/store/currency";
+import { remainingStatement, useFinanceRecords, type CardStatement } from "@/store/finance-accounts";
 import { useNotificationStore } from "@/store/notification-store";
-import { useQuickTransactionStore } from "@/store/quick-transaction-store";
+import { usePlanner, type Recurrence } from "@/store/planner";
+import { dayKey, formatDay } from "@/store/planner-dates";
+import { useQuickTransactionStore, type QuickTransaction } from "@/store/quick-transaction-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { useMonthTransactions } from "@/store/use-month-transactions";
+import { playTransactionFeedback } from "@/store/transaction-feedback";
 import { useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import { useIsFocused } from "@react-navigation/native";
 import { router } from "expo-router";
-import React, { useMemo, useState } from "react";
-import {
-  Alert,
-  Dimensions,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const { width } = Dimensions.get("window");
+function SectionHeading({ title, action }: { title: string; action?: ReactNode }) {
+  return <View style={styles.sectionHeading}>
+    <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
+    {action}
+  </View>;
+}
+
+function TextAction({ label, onPress }: { label: string; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" style={styles.textAction} onPress={onPress}>
+    <Text style={styles.link}>{label}</Text>
+    <MaterialCommunityIcons name="chevron-right" size={16} color={Colors.primary.main} />
+  </Pressable>;
+}
 
 export default function DashboardScreen() {
-  const insets = useSafeAreaInsets();
-  const [showQuickModal, setShowQuickModal] = useState(false);
+  const { top } = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const uid = useAuthStore(state => state.user?.uid);
+  const profile = useUserStore(state => state.profile);
+  const accounts = useAccountStore(state => state.accounts);
+  const snapshot = useAccountStore(state => state.accountSnapshot);
+  const currency = useSettingsStore(state => state.currency);
+  const defaultAccountId = useSettingsStore(state => state.defaultAccountId);
+  const unread = useNotificationStore(state => state.unreadCount);
+  const templates = useQuickTransactionStore(state => state.quickTransactions);
+  const [showQuick, setShowQuick] = useState(false);
+  const [savingQuick, setSavingQuick] = useState(false);
+  const quickPending = useRef(false);
+  const [quickError, setQuickError] = useState<string>();
+  const month = new Date();
+  const { transactions: monthItems, error: monthError, complete: monthComplete } = useMonthTransactions(month);
+  const recurrences = usePlanner<Recurrence>(focused ? uid : undefined, "recurrences");
+  const statements = useFinanceRecords<CardStatement>(focused ? uid : undefined, "cardStatements");
+  const walletMap = useMemo(() => new Map(accounts.map(wallet => [wallet.id, wallet])), [accounts]);
+  const ready = !!snapshot && snapshot.uid === uid;
+  const totalCash = new Map<CurrencyCode, number>();
+  for (const account of ready ? accounts : []) {
+    if (account.type === "credit" || account.type === "broker") continue;
+    const code = walletCurrency(account, currency);
+    totalCash.set(code, (totalCash.get(code) ?? 0) + account.balance);
+  }
 
-  const transactions = useTransactionStore((s) => s.transactions);
-  const addTransaction = useTransactionStore((s) => s.addTransaction);
-  const accounts = useAccountStore((s) => s.accounts);
-  useSettingsStore((s) => s.currency);
-  const formatCurrency = useSettingsStore((s) => s.formatCurrency);
-  const profile = useUserStore((s) => s.profile);
-  const unreadCount = useNotificationStore((s) => s.unreadCount);
-  const quickTransactions = useQuickTransactionStore((s) => s.quickTransactions);
-  const recordUsage = useQuickTransactionStore((s) => s.recordUsage);
-  const getCategoryById = useCategoryStore((s) => s.getCategoryById);
-  const { transactions: monthTransactions, complete: monthComplete, error: monthError } = useMonthTransactions(new Date());
+  const totals = new Map<CurrencyCode, { income: number; expense: number }>();
+  for (const entry of monthItems ?? []) {
+    const code = entryCurrency(entry, walletMap, currency);
+    const result = totals.get(code) ?? { income: 0, expense: 0 };
+    result[entry.type === "income" ? "income" : "expense"] += Math.abs(entry.amount);
+    totals.set(code, result);
+  }
 
-  // Total account balance
-  const totalAccountBalance = useMemo(
-    () => accounts.reduce((sum, a) => sum + a.balance, 0),
-    [accounts]
-  );
+  const today = dayKey(month);
+  const upcoming = [
+    ...(recurrences?.entries ?? []).map(item => ({
+      id: "recurrence-" + item.id, title: item.title, wallet: walletMap.get(item.walletId)?.name,
+      date: item.nextDue, amount: item.amount, currency: walletCurrency(item, walletCurrency(walletMap.get(item.walletId), currency)),
+      kind: "recurrence" as const, walletId: item.walletId,
+    })),
+    ...(statements?.items ?? []).filter(item => remainingStatement(item) > 0).map(item => ({
+      id: "statement-" + item.id, title: "Card payment", wallet: walletMap.get(item.walletId)?.name,
+      date: item.dueOn, amount: remainingStatement(item), currency: item.currency,
+      kind: "statement" as const, walletId: item.walletId,
+    })),
+  ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
 
-  const recentTransactions = useMemo(() => transactions.slice(0, 20), [transactions]);
-  const totalBalance = formatCurrency(totalAccountBalance);
+  const quickWallet = (template: QuickTransaction) => template.accountId
+    ? walletMap.get(template.accountId)
+    : accounts.find(wallet => wallet.id === defaultAccountId && wallet.type !== "broker")
+      ?? accounts.find(wallet => wallet.isDefault && wallet.type !== "broker") ?? accounts.find(wallet => wallet.type !== "broker");
 
-  const { periodIncome, periodExpense } = useMemo(() => {
-    let periodIncome = 0;
-    let periodExpense = 0;
-    for (const transaction of monthTransactions ?? []) {
-      if (transaction.type === "income") periodIncome += transaction.amount;
-      else periodExpense += Math.abs(transaction.amount);
+  const recordQuick = async (template: QuickTransaction) => {
+    if (quickPending.current || !uid) return;
+    const account = quickWallet(template);
+    if (!account) {
+      setQuickError("This preset needs an available account. Edit it under Manage presets.");
+      return;
     }
-    return { periodIncome, periodExpense };
-  }, [monthTransactions]);
-
-  // Handle quick transaction selection
-  const handleQuickTransaction = async (
-    quickTx: (typeof quickTransactions)[0]
-  ) => {
+    quickPending.current = true;
+    setSavingQuick(true);
+    setQuickError(undefined);
     try {
-      const accountId =
-        quickTx.accountId ||
-        accounts.find((a) => a.isDefault)?.id ||
-        accounts[0]?.id;
-      if (!accountId) {
-        Alert.alert("Error", "No account available");
-        return;
-      }
-
-      await addTransaction({
-        title: quickTx.title,
-        amount: quickTx.type === "expense" ? -quickTx.amount : quickTx.amount,
-        category: quickTx.category as CategoryKey,
+      const id = await useTransactionStore.getState().addTransaction({
+        title: template.title,
+        amount: template.type === "expense" ? -template.amount : template.amount,
+        category: template.category as CategoryKey,
         date: new Date(),
-        createdBy: profile?.uid || "unknown",
+        createdBy: uid,
         createdByName: profile?.displayName || "You",
         participants: [],
-        accountId,
-        type: quickTx.type,
-        note: quickTx.note || null,
+        accountId: account.id,
+        type: template.type,
+        note: template.note || null,
       });
-
-      recordUsage(quickTx.id);
-      setShowQuickModal(false);
+      if (useAuthStore.getState().user?.uid === uid) {
+        void playTransactionFeedback();
+        useQuickTransactionStore.getState().recordUsage(template.id);
+        setShowQuick(false);
+        router.push({ pathname: "/transaction/[id]", params: { id, saved: template.type } });
+      }
     } catch (error) {
-      console.error(error);
-      Alert.alert("Error", "Failed to add transaction");
+      setQuickError(error instanceof Error ? error.message : "Could not save the transaction. Try again.");
+    } finally {
+      quickPending.current = false;
+      setSavingQuick(false);
     }
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Header - Avatar & Bell */}
+    <View style={[styles.screen, { paddingTop: top }]}>
+      <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.push("/(tabs)/profile")}
-            activeOpacity={0.8}
-          >
-            <View style={styles.userInfo}>
-              <Avatar
-                name={profile?.displayName || "User"}
-                size="md"
-                imageUrl={profile?.avatarUrl || undefined}
-                color={profile?.avatarColor}
-              />
-              <View style={styles.userText}>
-                <Text style={styles.greeting}>
-                  {profile?.displayName?.split(" ")[0] || "User"}
-                </Text>
-              </View>
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={() => router.push("/notifications")}
-          >
-            <MaterialCommunityIcons
-              name="bell-outline"
-              size={24}
-              color={Colors.text.primary}
-            />
-            {unreadCount > 0 && <View style={styles.badge} />}
-          </TouchableOpacity>
-        </View>
-
-        {/* Total Balance Card — M3E tonal color block */}
-        <View>
-          <View style={styles.balanceCard}>
-            <View style={styles.balanceHeader}>
-              <Text style={styles.balanceLabel}>Total Balance</Text>
-            </View>
-            <Text style={styles.balanceAmount}>
-              {totalBalance}
-            </Text>
-
-            {/* Income / Expense — M3E connected pair, solid tonal colors,
-                icon + big bold amount only */}
-            <View style={styles.statsGroup}>
-              <View style={[styles.statSegment, styles.statSegmentLeft]}>
-                <MaterialCommunityIcons
-                  name="arrow-bottom-left"
-                  size={22}
-                  color={Colors.secondary.onMain}
-                />
-                <Text
-                  style={[styles.statValue, { color: Colors.secondary.onMain }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                >
-                  {monthComplete && !monthError ? formatCurrency(periodIncome) : "—"}
-                </Text>
-              </View>
-
-              <View style={[styles.statSegment, styles.statSegmentRight]}>
-                <MaterialCommunityIcons
-                  name="arrow-top-right"
-                  size={22}
-                  color={Colors.tertiary.onMain}
-                />
-                <Text
-                  style={[styles.statValue, { color: Colors.tertiary.onMain }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                >
-                  {monthComplete && !monthError ? formatCurrency(periodExpense) : "—"}
-                </Text>
-              </View>
-            </View>
+          <View style={styles.identity}>
+            <Avatar name={profile?.displayName || "Budgett"} size="sm" imageUrl={profile?.avatarUrl || undefined} color={profile?.avatarColor} />
+            <Text accessibilityRole="header" style={styles.pageTitle}>Home</Text>
           </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={unread ? `Inbox, ${unread} unread` : "Inbox"}
+            onPress={() => router.push("/notifications")} style={styles.iconButton}>
+            <MaterialCommunityIcons name="bell-outline" size={23} color={Colors.text.primary} />
+            {unread > 0 && <View style={styles.badge} />}
+          </Pressable>
         </View>
 
-        {/* Accounts Section */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>My Wallets</Text>
+        <View style={styles.hero}>
+          <View style={styles.sectionHeading}>
+            <Text accessibilityRole="header" style={styles.balanceLabel}>Cash in wallets</Text>
+            <TextAction label="Accounts" onPress={() => router.push("/settings/accounts")} />
+          </View>
+          {!ready || (snapshot.fromCache && !totalCash.size) ? (
+            <Text style={styles.detail}>{snapshot?.failed ? "Could not load balances." : "Waiting to sync balances…"}</Text>
+          ) : totalCash.size ? [...totalCash].map(([code, value], index) => (
+            <View key={code} style={styles.balanceLine}>
+              <Text style={index === 0 ? styles.balance : styles.secondaryBalance}>{formatMoney(value, code)}</Text>
+              <Text style={styles.code}>{code}</Text>
+            </View>
+          )) : <Text style={styles.detail}>Add a cash, bank, or UPI wallet to see your available cash.</Text>}
+          {ready && snapshot.fromCache && totalCash.size > 0 &&
+            <Text style={styles.detail}>{snapshot.failed ? "Could not refresh balances." : "Showing saved balances while syncing."}</Text>}
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.accountsScroll}
-          decelerationRate="fast"
-          snapToInterval={width * 0.85 + Spacing.md}
-        >
-          {accounts.map((acc) => (
-            <View key={acc.id} style={{ marginRight: Spacing.md }}>
-              <WalletCard
-                account={acc}
-                onPress={() => router.push("/settings/accounts")}
-                formatCurrency={formatCurrency}
-                width={width * 0.85}
-                height={180}
-              />
+        <View style={styles.actions}>
+          <TextAction label="Quick add" onPress={() => { setQuickError(undefined); setShowQuick(true); }} />
+          <TextAction label="Settle up" onPress={() => router.push("/settle")} />
+        </View>
+
+        <View>
+          <SectionHeading title="Upcoming" action={<TextAction label="Planner" onPress={() => router.push("/settings/planner")} />} />
+          {upcoming.map(item => <FinanceRow key={item.id} title={item.title}
+            icon={item.kind === "statement" ? "credit-card-outline" : "calendar-clock"}
+            detail={`${item.date < today ? "Overdue" : item.date === today ? "Due today" : "Due " + formatDay(item.date)} · ${item.wallet || "Account unavailable"}`}
+            value={`${formatMoney(item.amount, item.currency)} ${item.currency}`}
+            onPress={() => item.kind === "statement"
+              ? router.push({ pathname: "/settings/accounts/overview", params: { panel: "cards", wallet: item.walletId } })
+              : router.push("/settings/planner")} />)}
+          {(!recurrences || !statements) && <Text style={styles.detail}>Loading bills and card payments…</Text>}
+          {(recurrences?.error || statements?.error) && <Text accessibilityLiveRegion="polite" style={styles.detail}>Some upcoming items could not be loaded.</Text>}
+          {!upcoming.length && recurrences && statements && !recurrences.error && !statements.error &&
+            <Text style={styles.detail}>No recurring entries or unpaid statements.</Text>}
+        </View>
+
+        <View>
+          <SectionHeading title={month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+            action={<TextAction label="Stats" onPress={() => router.navigate("/(tabs)/stats")} />} />
+          {monthError ? <Text style={styles.detail}>Could not load the full month.</Text> : !monthComplete ? (
+            <Text style={styles.detail}>Loading this month’s totals…</Text>
+          ) : (totals.size ? [...totals.entries()] : [[currency, { income: 0, expense: 0 }]] as const).map(([code, total]) => (
+            <View key={code} style={styles.monthRow}>
+              <Text style={styles.code}>{code}</Text>
+              <Text style={styles.detail}>Income <Text style={styles.income}>{formatMoney(total.income, code)}</Text></Text>
+              <Text style={styles.detail}>Spent <Text style={styles.expense}>{formatMoney(total.expense, code)}</Text></Text>
             </View>
           ))}
-          <TouchableOpacity
-            style={styles.addWalletCard}
-            onPress={() => router.push("/settings/accounts")}
-          >
-            <MaterialCommunityIcons name="plus" size={32} color={Colors.text.muted} />
-            <Text style={styles.addWalletText}>Add Wallet</Text>
-          </TouchableOpacity>
-        </ScrollView>
-
-        {/* Quick Actions — M3E connected button group */}
-        <View style={styles.quickActionsContainer}>
-          <TouchableOpacity
-            style={[styles.segment, styles.segmentLeft]}
-            activeOpacity={0.7}
-            onPress={() => setShowQuickModal(true)}
-          >
-            <MaterialCommunityIcons
-              name="lightning-bolt"
-              size={24}
-              color={Colors.secondary.onContainer}
-            />
-            <Text
-              style={[
-                styles.segmentLabel,
-                { color: Colors.secondary.onContainer },
-              ]}
-            >
-              Quick
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.segment, styles.segmentMiddle]}
-            activeOpacity={0.7}
-            onPress={() => router.push("/settle")}
-          >
-            <MaterialCommunityIcons
-              name="swap-horizontal"
-              size={24}
-              color={Colors.tertiary.onContainer}
-            />
-            <Text
-              style={[
-                styles.segmentLabel,
-                { color: Colors.tertiary.onContainer },
-              ]}
-            >
-              Settle
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.segment, styles.segmentRight]}
-            activeOpacity={0.7}
-            onPress={() => router.push("/(tabs)/stats")}
-          >
-            <MaterialCommunityIcons
-              name="chart-donut"
-              size={24}
-              color={Colors.primary.onContainer}
-            />
-            <Text
-              style={[
-                styles.segmentLabel,
-                { color: Colors.primary.onContainer },
-              ]}
-            >
-              Stats
-            </Text>
-          </TouchableOpacity>
         </View>
 
-        {/* Recent Transactions */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Recent</Text>
-          <TouchableOpacity
-            style={styles.actionChip}
-            onPress={() => router.push("/(tabs)/activity")}
-          >
-            <Text style={styles.actionChipText}>See All</Text>
-            <MaterialCommunityIcons
-              name="chevron-right"
-              size={14}
-              color={Colors.primary.main}
-            />
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.transactionsList}>
-          {recentTransactions.map((t, i) => {
-            // M3E connected grouping — cards on the same date share tight seams
-            const dayKey = new Date(t.date).toDateString();
-            const prevSame =
-              i > 0 &&
-              new Date(recentTransactions[i - 1].date).toDateString() === dayKey;
-            const nextSame =
-              i < recentTransactions.length - 1 &&
-              new Date(recentTransactions[i + 1].date).toDateString() === dayKey;
-            const pos: GroupPosition =
-              prevSame && nextSame
-                ? "middle"
-                : prevSame
-                ? "last"
-                : nextSame
-                ? "first"
-                : "single";
-            return (
-              <View key={t.id} style={!nextSame && { marginBottom: Spacing.sm }}>
-                <TouchableOpacity
-                  onPress={() =>
-                    router.push({
-                      pathname: "/transaction/[id]",
-                      params: { id: t.id },
-                    })
-                  }
-                >
-                  <TransactionCard
-                    title={t.title}
-                    amount={t.amount}
-                    category={t.category}
-                    date={t.date}
-                    isExpense={t.type === "expense" || t.amount < 0}
-                    note={t.note}
-                    participants={t.participants || []}
-                    formatCurrency={formatCurrency}
-                    groupPosition={pos}
-                  />
-                </TouchableOpacity>
-              </View>
-            );
-          })}
-          {recentTransactions.length === 0 && (
-            <Text style={styles.emptyText}>No recent activity</Text>
-          )}
-        </View>
       </ScrollView>
 
-      {/* Quick Transaction Modal */}
-      <Modal visible={showQuickModal} transparent animationType="fade">
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setShowQuickModal(false)}
-        >
-          <Animated.View
-            entering={FadeIn}
-            style={styles.quickModalContent}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={styles.quickModalHeader}>
-              <Text style={styles.quickModalTitle}>Quick Add</Text>
-              <TouchableOpacity onPress={() => setShowQuickModal(false)}>
-                <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
-              </TouchableOpacity>
+      <Modal visible={showQuick} transparent animationType="none" onRequestClose={() => { if (!savingQuick) setShowQuick(false); }}>
+        <View style={styles.overlay}>
+          <View style={styles.sheet} accessibilityViewIsModal>
+            <View style={styles.sectionHeading}>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>Quick add</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close quick add" disabled={savingQuick}
+                style={styles.iconButton} onPress={() => setShowQuick(false)}>
+                <MaterialCommunityIcons name="close" size={22} color={Colors.text.primary} />
+              </Pressable>
             </View>
-
-            <ScrollView
-              style={styles.quickModalScroll}
-              showsVerticalScrollIndicator={false}
-            >
-              {quickTransactions.length === 0 ? (
-                <View style={styles.emptyQuick}>
-                  <MaterialCommunityIcons
-                    name="flash-outline"
-                    size={48}
-                    color={Colors.text.muted}
-                  />
-                  <Text style={styles.emptyQuickText}>
-                    No quick transactions
-                  </Text>
-                  <Text style={styles.emptyQuickSubtext}>
-                    Create presets in Settings → Quick Transactions
-                  </Text>
-                </View>
-              ) : (
-                quickTransactions.map((qt) => {
-                  const isCustomCat = qt.category.startsWith("custom_");
-                  const customCat = isCustomCat
-                    ? getCategoryById(qt.category)
-                    : null;
-                  const builtInCat = !isCustomCat
-                    ? Categories[qt.category as CategoryKey]
-                    : null;
-                  const catIcon =
-                    customCat?.icon || builtInCat?.ionIcon || "receipt-text-outline";
-                  const catColor =
-                    customCat?.color || builtInCat?.color || Colors.text.muted;
-                  const catLabel =
-                    customCat?.name || builtInCat?.label || "Other";
-
-                  return (
-                    <TouchableOpacity
-                      key={qt.id}
-                      style={styles.quickItem}
-                      onPress={() => handleQuickTransaction(qt)}
-                    >
-                      <CategoryIcon
-                        name={catIcon}
-                        color={catColor}
-                        size={22}
-                        contained
-                        style={{ marginRight: Spacing.md }}
-                      />
-                      <View style={styles.quickItemInfo}>
-                        <Text style={styles.quickItemTitle}>{qt.title}</Text>
-                        <Text style={styles.quickItemMeta}>{catLabel}</Text>
-                      </View>
-                      <Text
-                        style={[
-                          styles.quickItemAmount,
-                          {
-                            color:
-                              qt.type === "expense"
-                                ? Colors.expense
-                                : Colors.income,
-                          },
-                        ]}
-                      >
-                        {qt.type === "expense" ? "-" : "+"}
-                        {formatCurrency(qt.amount)}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })
-              )}
+            <ScrollView style={styles.templates}>
+              {!templates.length && <Text style={styles.detail}>Create presets for transactions you record often.</Text>}
+              {templates.map(template => {
+                const wallet = quickWallet(template);
+                const code = walletCurrency(wallet, currency);
+                const expense = template.type === "expense";
+                return <FinanceRow key={template.id} title={template.title}
+                  detail={wallet ? `${expense ? "From" : "Into"} ${wallet.name} · ${code}` : "Account unavailable"}
+                  value={wallet ? `${expense ? "−" : "+"}${formatMoney(template.amount, code)}` : undefined}
+                  valueColor={expense ? Colors.expense : Colors.income}
+                  icon={expense ? "arrow-top-right" : "arrow-bottom-left"} disabled={savingQuick}
+                  onPress={() => {
+                    if (!wallet) { setQuickError("This preset needs an account. Choose Manage presets to update it."); return; }
+                    Alert.alert(expense ? "Record expense?" : "Record income?",
+                      `${formatMoney(template.amount, code)} ${code} ${expense ? "from" : "into"} ${wallet.name}`,
+                      [{ text: "Cancel", style: "cancel" }, { text: "Record", onPress: () => void recordQuick(template) }]);
+                  }} />;
+              })}
             </ScrollView>
-
-            <TouchableOpacity
-              style={styles.manageQuickBtn}
-              onPress={() => {
-                setShowQuickModal(false);
-                router.push("/settings/quick-transactions");
-              }}
-            >
-              <MaterialCommunityIcons
-                name="cog-outline"
-                size={18}
-                color={Colors.primary.main}
-              />
-              <Text style={styles.manageQuickText}>
-                Manage Quick Transactions
-              </Text>
-            </TouchableOpacity>
-          </Animated.View>
-        </TouchableOpacity>
+            {savingQuick && <Text accessibilityLiveRegion="polite" style={styles.detail}>Saving transaction…</Text>}
+            {quickError && <Text accessibilityLiveRegion="polite" style={styles.expense}>{quickError}</Text>}
+            {!savingQuick && <TextAction label="Manage presets" onPress={() => {
+              setShowQuick(false);
+              router.push("/settings/quick-transactions");
+            }} />}
+          </View>
+        </View>
       </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.surface.background,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 100,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    marginBottom: Spacing.sm,
-  },
-  userInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.md,
-  },
-  userText: {
-    gap: 2,
-  },
-  greeting: {
-    ...Typography.titleMedium,
-    color: Colors.text.primary,
-  },
-  subtitle: {
-    ...Typography.bodySmall,
-    color: Colors.text.secondary,
-  },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: Shape.md,
-    backgroundColor: Colors.surface.containerHigh,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  badge: {
-    position: "absolute",
-    top: 10,
-    right: 12,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.error,
-    borderWidth: 1,
-    borderColor: Colors.surface.container,
-  },
-  balanceCard: {
-    marginHorizontal: Spacing.lg,
-    padding: Spacing.xl,
-    borderRadius: Shape.xxl,
-    marginBottom: Spacing.xl,
-    backgroundColor: Colors.primary.container,
-  },
-  balanceHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    marginBottom: Spacing.xs,
-  },
-  balanceLabel: {
-    ...Typography.labelMedium,
-    color: Colors.primary.onContainer,
-    opacity: 0.8,
-  },
-  currencyBadge: {
-    backgroundColor: Colors.surface.containerHigh,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: Shape.full,
-  },
-  currencyText: {
-    ...Typography.labelSmall,
-    color: Colors.text.secondary,
-    fontWeight: "700",
-  },
-  balanceAmount: {
-    ...Typography.amountLarge,
-    color: Colors.primary.onContainer,
-    marginBottom: Spacing.xl,
-  },
-  statsGroup: {
-    flexDirection: "row",
-    gap: 3,
-  },
-  statSegment: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.sm,
-    paddingVertical: Spacing.lg,
-    paddingHorizontal: Spacing.md,
-    borderRadius: Shape.xs,
-  },
-  // Connected pair — outward-facing corners rounded big
-  statSegmentLeft: {
-    backgroundColor: Colors.income,
-    borderTopLeftRadius: Shape.lg,
-    borderBottomLeftRadius: Shape.lg,
-  },
-  statSegmentRight: {
-    backgroundColor: Colors.expense,
-    borderTopRightRadius: Shape.lg,
-    borderBottomRightRadius: Shape.lg,
-  },
-  statValue: {
-    ...Typography.titleLarge,
-    fontWeight: "800",
-    letterSpacing: -0.25,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: Spacing.lg,
-    marginBottom: Spacing.md,
-  },
-  sectionTitle: {
-    ...Typography.titleLarge,
-    color: Colors.text.primary,
-    fontWeight: "700",
-  },
-  actionChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-  },
-  actionChipText: {
-    ...Typography.labelLarge,
-    color: Colors.primary.main,
-  },
-  filterRow: {
-    flexDirection: "row",
-    paddingHorizontal: Spacing.lg,
-    gap: Spacing.md,
-    marginBottom: Spacing.md,
-  },
-  filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: Colors.surface.container,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-  },
-  filterChipActive: {
-    backgroundColor: Colors.primary.main,
-    borderColor: Colors.primary.main,
-  },
-  filterText: {
-    ...Typography.labelSmall,
-    color: Colors.text.secondary,
-  },
-  filterTextActive: {
-    color: Colors.primary.onMain,
-  },
-  chartCard: {
-    marginHorizontal: Spacing.lg,
-    marginBottom: Spacing.xl,
-    padding: Spacing.md,
-  },
-  accountsScroll: {
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.lg,
-    gap: Spacing.md,
-  },
-  addWalletCard: {
-    width: 100,
-    height: 180,
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.xl,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-    borderStyle: "dashed",
-    gap: Spacing.sm,
-  },
-  addWalletText: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-    textAlign: "center",
-  },
-  transactionsList: {
-    paddingHorizontal: Spacing.lg,
-  },
-  transactionCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-  },
-  catIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: Spacing.md,
-  },
-  transInfo: {
-    flex: 1,
-  },
-  transTitle: {
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
-    fontWeight: "600",
-  },
-  transDate: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-    marginTop: 2,
-  },
-  transAmount: {
-    ...Typography.titleMedium,
-    fontWeight: "600",
-  },
-  emptyText: {
-    textAlign: "center",
-    color: Colors.text.muted,
-    marginTop: Spacing.lg,
-  },
-  quickActionsContainer: {
-    flexDirection: "row",
-    gap: 3,
-    paddingHorizontal: Spacing.lg,
-    marginBottom: Spacing.xl,
-  },
-  segment: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.xs,
-    paddingVertical: Spacing.lg,
-    borderRadius: Shape.xs,
-  },
-  segmentLeft: {
-    backgroundColor: Colors.secondary.container,
-    borderTopLeftRadius: Shape.lg,
-    borderBottomLeftRadius: Shape.lg,
-  },
-  segmentMiddle: {
-    backgroundColor: Colors.tertiary.container,
-  },
-  segmentRight: {
-    backgroundColor: Colors.primary.container,
-    borderTopRightRadius: Shape.lg,
-    borderBottomRightRadius: Shape.lg,
-  },
-  segmentLabel: {
-    ...Typography.labelMedium,
-    fontWeight: "600",
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    justifyContent: "flex-end",
-  },
-  quickModalContent: {
-    backgroundColor: Colors.surface.background,
-    borderTopLeftRadius: Shape.xxl,
-    borderTopRightRadius: Shape.xxl,
-    maxHeight: "70%",
-    paddingTop: Spacing.md,
-    paddingBottom: Spacing.xl,
-  },
-  quickModalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: Spacing.xl,
-    marginBottom: Spacing.md,
-  },
-  quickModalTitle: {
-    ...Typography.titleLarge,
-    color: Colors.text.primary,
-    fontWeight: "700",
-  },
-  quickModalScroll: {
-    paddingHorizontal: Spacing.xl,
-    maxHeight: 400,
-  },
-  emptyQuick: {
-    alignItems: "center",
-    paddingVertical: Spacing.xxl,
-  },
-  emptyQuickText: {
-    ...Typography.bodyMedium,
-    color: Colors.text.secondary,
-    marginTop: Spacing.md,
-  },
-  emptyQuickSubtext: {
-    ...Typography.bodySmall,
-    color: Colors.text.muted,
-    textAlign: "center",
-    marginTop: Spacing.xs,
-  },
-  quickItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.lg,
-    padding: Spacing.md,
-    marginBottom: Spacing.sm,
-  },
-  quickItemInfo: {
-    flex: 1,
-  },
-  quickItemTitle: {
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
-    fontWeight: "600",
-  },
-  quickItemMeta: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-    marginTop: 2,
-  },
-  quickItemAmount: {
-    ...Typography.titleMedium,
-    fontWeight: "700",
-  },
-  manageQuickBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.xs,
-    paddingVertical: Spacing.md,
-    marginHorizontal: Spacing.xl,
-    marginTop: Spacing.sm,
-    backgroundColor: Colors.primary.container,
-    borderRadius: Shape.lg,
-  },
-  manageQuickText: {
-    ...Typography.labelMedium,
-    color: Colors.primary.onContainer,
-    fontWeight: "600",
-  },
+  screen: { flex: 1, backgroundColor: Colors.surface.background },
+  content: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.lg },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: Spacing.sm, gap: Spacing.md },
+  identity: { flex: 1, flexDirection: "row", alignItems: "center", gap: Spacing.md },
+  pageTitle: { ...Typography.pageTitle, color: Colors.text.primary },
+  iconButton: { width: 48, height: 48, borderRadius: Shape.sm, alignItems: "center", justifyContent: "center", backgroundColor: Colors.surface.container },
+  badge: { position: "absolute", right: 10, top: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.expense },
+  hero: { backgroundColor: Colors.surface.container, borderRadius: Shape.xl, paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.lg, gap: Spacing.xs },
+  balanceLabel: { ...Typography.titleMedium, color: Colors.text.primary, flexShrink: 1 },
+  balance: { ...Typography.financialTotal, color: Colors.text.primary, flexShrink: 1 },
+  secondaryBalance: { ...Typography.headlineMedium, fontVariant: ["tabular-nums"], color: Colors.text.primary, flexShrink: 1 },
+  balanceLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: Spacing.sm },
+  code: { ...Typography.labelLarge, color: Colors.text.secondary },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.xl },
+  sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: Spacing.sm },
+  sectionTitle: { ...Typography.titleLarge, color: Colors.text.primary, flexShrink: 1 },
+  detail: { ...Typography.bodyMedium, color: Colors.text.secondary },
+  link: { ...Typography.labelLarge, color: Colors.primary.main, flexShrink: 1 },
+  textAction: { minWidth: 48, minHeight: 48, flexDirection: "row", alignItems: "center", gap: Spacing.xs },
+  monthRow: { paddingVertical: Spacing.sm, flexDirection: "row", flexWrap: "wrap", gap: Spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.outline },
+  income: { ...Typography.financialValue, color: Colors.income },
+  expense: { ...Typography.financialValue, color: Colors.expense },
+  overlay: { flex: 1, padding: Spacing.lg, justifyContent: "center", backgroundColor: "#000A" },
+  sheet: { maxHeight: "85%", borderRadius: Shape.xl, backgroundColor: Colors.surface.container, padding: Spacing.lg, gap: Spacing.sm },
+  templates: { flexGrow: 0 },
 });

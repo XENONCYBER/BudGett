@@ -15,6 +15,7 @@ import {
 import { useAccountStore } from "@/store/account-store";
 import { useCategoryStore } from "@/store/category-store";
 import { useQuickTransactionStore } from "@/store/quick-transaction-store";
+import { formatMoney, walletCurrency } from "@/store/currency";
 import { useSettingsStore } from "@/store/settings-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
@@ -31,14 +32,14 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function QuickTransactionsScreen() {
   const insets = useSafeAreaInsets();
   const { quickTransactions, deleteQuickTransaction } =
     useQuickTransactionStore();
-  const { formatCurrency } = useSettingsStore();
+  const accounts = useAccountStore(state => state.accounts);
+  const currency = useSettingsStore(state => state.currency);
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -65,11 +66,13 @@ export default function QuickTransactionsScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn}
+          onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/profile")}>
           <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
-        <Text style={styles.title}>Quick Transactions</Text>
+        <Text accessibilityRole="header" style={styles.title}>Quick transactions</Text>
         <TouchableOpacity
+          accessibilityRole="button" accessibilityLabel="Add quick transaction"
           onPress={() => setShowAddModal(true)}
           style={styles.addBtn}
         >
@@ -116,9 +119,7 @@ export default function QuickTransactionsScreen() {
               const cat =
                 Categories[qt.category as CategoryKey] || Categories.other;
               return (
-                <Animated.View
-                  key={qt.id}
-                  entering={FadeInDown.delay(index * 50).springify()}
+                <View key={qt.id}
                 >
                   <View
                     style={[
@@ -152,7 +153,7 @@ export default function QuickTransactionsScreen() {
                         },
                       ]}
                     >
-                      {formatCurrency(qt.amount)}
+                      {formatMoney(qt.amount, walletCurrency(accounts.find(account => account.id === qt.accountId), currency))}
                     </Text>
                     <View style={styles.templateActions}>
                       <TouchableOpacity
@@ -177,7 +178,7 @@ export default function QuickTransactionsScreen() {
                       </TouchableOpacity>
                     </View>
                   </View>
-                </Animated.View>
+                </View>
               );
             })}
           </View>
@@ -185,14 +186,13 @@ export default function QuickTransactionsScreen() {
       </ScrollView>
 
       {/* Add/Edit Modal */}
-      <QuickTransactionModal
-        visible={showAddModal || editingId !== null}
+      {(showAddModal || editingId !== null) && <QuickTransactionModal key={editingId ?? "new"} visible
         onClose={() => {
           setShowAddModal(false);
           setEditingId(null);
         }}
         editId={editingId}
-      />
+      />}
 
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog
@@ -223,7 +223,7 @@ function QuickTransactionModal({
     useQuickTransactionStore();
   const { accounts } = useAccountStore();
   const { customCategories } = useCategoryStore();
-  const { defaultAccountId } = useSettingsStore();
+  const { defaultAccountId, currency } = useSettingsStore();
 
   const existing = editId
     ? quickTransactions.find((qt) => qt.id === editId)
@@ -243,37 +243,20 @@ function QuickTransactionModal({
   const [note, setNote] = useState(existing?.note || "");
   const [showCategoryPicker, setShowCategoryPicker] = useState(false);
 
-  React.useEffect(() => {
-    if (visible && existing) {
-      setTitle(existing.title);
-      setAmount(existing.amount.toString());
-      setCategory(existing.category);
-      setAccountId(existing.accountId);
-      setType(existing.type);
-      setNote(existing.note || "");
-    } else if (visible && !editId) {
-      setTitle("");
-      setAmount("");
-      setCategory("food");
-      setAccountId(defaultAccountId || accounts[0]?.id || null);
-      setType("expense");
-      setNote("");
-    }
-  }, [visible, existing, editId]);
-
   const handleSave = () => {
     if (!title.trim()) {
       Alert.alert("Error", "Please enter a title");
       return;
     }
-    if (!amount || parseFloat(amount) <= 0) {
+    const number = Number(amount.trim().replace(",", "."));
+    if (!/^\d*(?:[.,]\d{0,2})?$/.test(amount.trim()) || !Number.isFinite(number) || number <= 0) {
       Alert.alert("Error", "Please enter a valid amount");
       return;
     }
 
     const data = {
       title: title.trim(),
-      amount: parseFloat(amount),
+      amount: number,
       category,
       accountId,
       type,
@@ -309,7 +292,7 @@ function QuickTransactionModal({
   const selectedCategory = allCategories.find((c) => c.id === category);
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal visible={visible} animationType="none" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={{ flex: 1 }}
@@ -424,6 +407,8 @@ function QuickTransactionModal({
                 </View>
               </View>
 
+              <Text style={modalStyles.label}>Amount in {walletCurrency(selectedAccount, currency)}</Text>
+
               {/* Title */}
               <Text style={modalStyles.label}>Title</Text>
               <View style={modalStyles.inputRow}>
@@ -518,7 +503,10 @@ function QuickTransactionModal({
                         modalStyles.accountChip,
                         accountId === acc.id && modalStyles.accountChipActive,
                       ]}
-                      onPress={() => setAccountId(acc.id)}
+                      onPress={() => {
+                        if (walletCurrency(selectedAccount, currency) !== walletCurrency(acc, currency)) setAmount("");
+                        setAccountId(acc.id);
+                      }}
                     >
                       {accountId === acc.id && (
                         <MaterialCommunityIcons
@@ -536,7 +524,7 @@ function QuickTransactionModal({
                           },
                         ]}
                       >
-                        {acc.name}
+                        {acc.name} · {walletCurrency(acc, currency)}
                       </Text>
                     </TouchableOpacity>
                   ))}
@@ -600,8 +588,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Shape.md,
     backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
@@ -613,8 +601,8 @@ const styles = StyleSheet.create({
     color: Colors.text.primary,
   },
   addBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Shape.md,
     backgroundColor: Colors.primary.container,
     alignItems: "center",

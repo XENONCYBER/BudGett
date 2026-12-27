@@ -1,8 +1,11 @@
 import { db } from "@/config/firebase";
 import {
-    collection, doc, getDoc, getDocs, increment, query, runTransaction, where, writeBatch,
+    collection, doc, getDoc, getDocs, increment, query, runTransaction, where,
 } from "firebase/firestore";
 import { useNotificationStore } from "./notification-store";
+import { walletCurrency } from "./currency";
+import { financeCollection } from "./finance-accounts";
+import { useSettingsStore } from "./settings-store";
 import type { Transaction as PersonalTransaction } from "./transaction-store";
 import { accountDeltas, contactContribution, requireAmount, requireMoney } from "./ledger-math";
 import { addFriendDelta, friendshipIdFor } from "./friend-ledger";
@@ -13,7 +16,7 @@ export type SplitTargets = {
 };
 type NewPersonal = Omit<PersonalTransaction, "id" | "createdAt" | "updatedAt" | "version">;
 
-export async function createPersonal(input: NewPersonal, splits?: SplitTargets) {
+export async function createPersonal(input: NewPersonal, splits?: SplitTargets, methodId?: string) {
     requireMoney(input.amount);
     if (!input.amount) throw new Error("Amount must not be zero");
     const friends = splits?.friends ?? [];
@@ -29,38 +32,55 @@ export async function createPersonal(input: NewPersonal, splits?: SplitTargets) 
     const friendshipIds = await Promise.all(friends.map(f => friendshipIdFor(input.createdBy, f.uid)));
     const ref = doc(collection(db, "transactions"));
     const now = new Date().toISOString();
-    const batch = writeBatch(db);
-    batch.set(ref, {
-        ...input, date: input.date.toISOString(), version: 1,
-        users: [...new Set([input.createdBy, ...input.participants.map(p => p.uid).filter(Boolean)])],
-        createdAt: now, updatedAt: now,
-    });
-    batch.update(doc(db, "accounts", input.accountId), { balance: increment(input.amount) });
-    friends.forEach((friend, i) => {
-        const shared = doc(collection(db, "sharedTransactions"));
-        batch.set(shared, {
-            title: input.title, category: input.category,
-            ...(input.note ? { note: input.note } : {}),
-            creatorUid: input.createdBy, creatorName: input.createdByName,
-            participantUid: friend.uid, participantName: friend.name, participantAmount: friend.amount,
-            amount: Math.abs(input.amount), creatorAmount: Math.max(0, Math.abs(input.amount) - totalShares),
-            linkedTransactionId: ref.id, users: [input.createdBy, friend.uid],
-            status: "pending", autoApproved: false, createdAt: now,
-            expiresAt: new Date(Date.now() + 15 * 86400000).toISOString(),
+    const fallback = useSettingsStore.getState().currency;
+    const walletRef = doc(db, "accounts", input.accountId);
+    await runTransaction(db, async batch => {
+        const wallet = (await batch.get(walletRef)).data();
+        if (!wallet || wallet.userId !== input.createdBy) throw new Error("Wallet unavailable.");
+        if (wallet.type === "broker") throw new Error("Record investment account activity in the portfolio or as a transfer.");
+        const currency = walletCurrency(wallet, fallback);
+        if ((friends.length || contacts.length) && currency !== fallback) {
+            throw new Error("Shared expenses use your app’s default currency. Choose a wallet in that currency.");
+        }
+        const method = methodId
+            ? (await batch.get(doc(financeCollection(input.createdBy, "paymentMethods"), methodId))).data() : undefined;
+        if (methodId && (!method || method.archived || method.walletId !== input.accountId)) {
+            throw new Error("Choose a payment method linked to this wallet.");
+        }
+        batch.set(ref, {
+            ...input, currency, date: input.date.toISOString(), version: 1,
+            users: [...new Set([input.createdBy, ...input.participants.map(p => p.uid).filter(Boolean)])],
+            createdAt: now, updatedAt: now,
         });
-        addFriendDelta(batch, friendshipIds[i], input.createdBy, friend.uid, friend.amount);
-    });
-    contacts.forEach(contact => {
-        batch.set(doc(collection(db, "contactTransactions")), {
-            userId: input.createdBy, contactId: contact.id, type: "gave", amount: contact.amount,
-            description: input.title, note: input.note ?? "", date: now,
-            settled: false, linkedTransactionId: ref.id,
+        batch.update(walletRef, { balance: increment(input.amount), currency });
+        if (method) batch.set(doc(financeCollection(input.createdBy, "paymentTags"), ref.id), {
+            walletId: input.accountId, kind: method.kind, label: method.label, lastFour: method.lastFour ?? "",
         });
-        batch.update(doc(db, "contacts", contact.id), {
-            balance: increment(contact.amount), updatedAt: now,
+        friends.forEach((friend, i) => {
+            const shared = doc(collection(db, "sharedTransactions"));
+            batch.set(shared, {
+                title: input.title, category: input.category,
+                ...(input.note ? { note: input.note } : {}),
+                creatorUid: input.createdBy, creatorName: input.createdByName,
+                participantUid: friend.uid, participantName: friend.name, participantAmount: friend.amount,
+                amount: Math.abs(input.amount), creatorAmount: Math.max(0, Math.abs(input.amount) - totalShares),
+                linkedTransactionId: ref.id, users: [input.createdBy, friend.uid],
+                status: "pending", autoApproved: false, createdAt: now,
+                expiresAt: new Date(Date.now() + 15 * 86400000).toISOString(),
+            });
+            addFriendDelta(batch, friendshipIds[i], input.createdBy, friend.uid, friend.amount);
+        });
+        contacts.forEach(contact => {
+            batch.set(doc(collection(db, "contactTransactions")), {
+                userId: input.createdBy, contactId: contact.id, type: "gave", amount: contact.amount,
+                description: input.title, note: input.note ?? "", date: now,
+                settled: false, linkedTransactionId: ref.id,
+            });
+            batch.update(doc(db, "contacts", contact.id), {
+                balance: increment(contact.amount), updatedAt: now,
+            });
         });
     });
-    await batch.commit();
     for (const friend of friends) {
         useNotificationStore.getState().addNotification({
             type: "transaction", title: "Split Created",
@@ -85,6 +105,7 @@ export async function editPersonal(id: string, updates: Partial<PersonalTransact
     ]) : [];
     const linkedRefs = links.flatMap(result => result.docs.map(d => d.ref));
     if (linkedRefs.length > 150) throw new Error("Too many linked entries to update at once");
+    const fallback = useSettingsStore.getState().currency;
     await runTransaction(db, async tx => {
         const [snap, ...linked] = await Promise.all([tx.get(ref), ...linkedRefs.map(link => tx.get(link))]);
         if (!snap.exists()) throw new Error("Transaction no longer exists");
@@ -100,7 +121,21 @@ export async function editPersonal(id: string, updates: Partial<PersonalTransact
             (after.amount !== old.amount || after.accountId !== old.accountId)) {
             throw new Error("Split transaction amounts and accounts cannot be changed here");
         }
-        const allowed: Record<string, unknown> = {};
+        let currency = old.currency;
+        if (after.accountId !== old.accountId) {
+            const tag = await tx.get(doc(financeCollection(creator, "paymentTags"), id));
+            if (tag.exists()) throw new Error("This transaction has a payment method linked to its current wallet.");
+            const [source, target] = await Promise.all([
+                tx.get(doc(db, "accounts", old.accountId)),
+                tx.get(doc(db, "accounts", after.accountId)),
+            ]);
+            if (!source.exists() || target.data()?.userId !== creator) throw new Error("Wallet unavailable.");
+            currency = walletCurrency(old, walletCurrency(source.data(), fallback));
+            if (walletCurrency(target.data(), fallback) !== currency) {
+                throw new Error("Move transactions only between wallets in the same currency.");
+            }
+        }
+        const allowed: Record<string, unknown> = currency ? { currency } : {};
         for (const key of ["title", "amount", "category", "note", "type", "accountId"] as const) {
             if (updates[key] !== undefined) allowed[key] = updates[key];
         }
@@ -157,6 +192,7 @@ export async function deletePersonal(uid: string, id: string) {
             tx.delete(refs[i]);
         });
         tx.update(doc(db, "accounts", old.accountId), { balance: increment(-requireAmount(old.amount)) });
+        tx.delete(doc(financeCollection(uid, "paymentTags"), id));
         tx.delete(mainRef);
     });
 }

@@ -1,8 +1,8 @@
+import { formatMoney, type CurrencyCode } from "@/store/currency";
 import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import React, { useEffect, useMemo, useRef } from "react";
 import {
-    Dimensions,
     NativeScrollEvent,
     NativeSyntheticEvent,
     ScrollView,
@@ -10,25 +10,16 @@ import {
     Text,
     TouchableOpacity,
     View,
+    useWindowDimensions,
 } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
 
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const MONTH_WIDTH = 108;
-// Calculate padding to center the months
-// Account for container's marginHorizontal (Spacing.lg * 2 = 32px)
-const CONTAINER_MARGIN = 32;
-const CONTENT_WIDTH = SCREEN_WIDTH - CONTAINER_MARGIN;
-const HORIZONTAL_PADDING = (CONTENT_WIDTH - MONTH_WIDTH) / 2;
+const BORDER_WIDTH = StyleSheet.hairlineWidth;
 
 interface MonthPickerProps {
   selectedMonth: Date;
   onMonthChange: (date: Date) => void;
-  monthlyStats?: {
-    income: number;
-    expense: number;
-  };
-  formatCurrency: (n: number) => string;
+  monthlyStats?: { income: number; expense: number; currency: CurrencyCode }[];
   transactionDates?: Date[]; // Array of transaction dates to filter months
 }
 
@@ -51,9 +42,10 @@ export function MonthPicker({
   selectedMonth,
   onMonthChange,
   monthlyStats,
-  formatCurrency,
   transactionDates = [],
 }: MonthPickerProps) {
+  const { width } = useWindowDimensions();
+  const horizontalPadding = Math.max(0, (width - 2 * (Spacing.lg + BORDER_WIDTH) - MONTH_WIDTH) / 2);
   const scrollRef = useRef<ScrollView>(null);
   // Suppress the programmatic scroll that follows a scroll-selection
   const skipNextAutoScroll = useRef(false);
@@ -141,12 +133,8 @@ export function MonthPicker({
     );
   };
 
-  const netAmount = monthlyStats
-    ? monthlyStats.income - monthlyStats.expense
-    : 0;
-
   return (
-    <Animated.View entering={FadeIn} style={styles.container}>
+    <View style={styles.container}>
       {/* Month Scroll — swipe to change month, centered item is selected */}
       <ScrollView
         ref={scrollRef}
@@ -154,7 +142,7 @@ export function MonthPicker({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingHorizontal: HORIZONTAL_PADDING },
+          { paddingHorizontal: horizontalPadding },
         ]}
         snapToInterval={MONTH_WIDTH}
         decelerationRate="fast"
@@ -165,20 +153,12 @@ export function MonthPicker({
           return (
             <TouchableOpacity
               key={index}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
               style={styles.monthItem}
               onPress={() => onMonthChange(month)}
             >
-              {/* Inline background so Android never drops borderRadius
-                  after re-render inside the snapping ScrollView.
-                  M3E: solid tonal fill, no border */}
-              <View
-                style={[
-                  styles.monthPillBase,
-                  selected && {
-                    backgroundColor: Colors.secondary.container,
-                  },
-                ]}
-              >
+              <View style={[styles.monthPillBase, selected && styles.monthPillSelected]}>
                 <Text
                   style={[
                     styles.monthText,
@@ -207,8 +187,10 @@ export function MonthPicker({
       </ScrollView>
 
       {/* Monthly Summary — M3E connected group, expense is the hero */}
-      {monthlyStats && (
-        <View style={styles.summaryRow}>
+      {monthlyStats?.map(stats => {
+        const netAmount = stats.income - stats.expense;
+        return (
+        <View key={stats.currency} style={styles.summaryRow}>
           <View style={[styles.summaryChip, styles.summaryChipFirst]}>
             <MaterialCommunityIcons
               name="arrow-top-right"
@@ -220,7 +202,7 @@ export function MonthPicker({
               numberOfLines={1}
               adjustsFontSizeToFit
             >
-              {formatCurrency(monthlyStats.expense)}
+              {formatMoney(stats.expense, stats.currency)}
             </Text>
           </View>
 
@@ -235,7 +217,7 @@ export function MonthPicker({
               numberOfLines={1}
               adjustsFontSizeToFit
             >
-              {formatCurrency(monthlyStats.income)}
+              {formatMoney(stats.income, stats.currency)}
             </Text>
           </View>
 
@@ -250,19 +232,22 @@ export function MonthPicker({
               adjustsFontSizeToFit
             >
               {netAmount >= 0 ? "" : "−"}
-              {formatCurrency(Math.abs(netAmount))}
+              {formatMoney(Math.abs(netAmount), stats.currency)}
             </Text>
           </View>
         </View>
-      )}
-    </Animated.View>
+        );
+      })}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     backgroundColor: Colors.surface.container,
-    borderRadius: Shape.xl,
+    borderRadius: Shape.xxl,
+    borderWidth: BORDER_WIDTH,
+    borderColor: Colors.outline,
     marginHorizontal: Spacing.lg,
     marginBottom: Spacing.md,
     overflow: "hidden",
@@ -280,9 +265,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    borderRadius: Shape.lg,
+    borderRadius: Shape.full,
+    borderWidth: BORDER_WIDTH,
+    borderColor: "transparent",
     minWidth: 96,
-    backgroundColor: 'transparent',
+  },
+  monthPillSelected: {
+    backgroundColor: Colors.secondary.container,
+    borderColor: Colors.secondary.main,
   },
   monthText: {
     ...Typography.bodySmall,
@@ -313,7 +303,7 @@ const styles = StyleSheet.create({
   summaryRow: {
     flexDirection: "row",
     alignItems: "stretch",
-    gap: 3,
+    gap: Spacing.xs,
     padding: Spacing.md,
     marginTop: Spacing.sm,
   },
@@ -324,14 +314,11 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.md,
-    borderRadius: Shape.xs,
+    borderRadius: Shape.md,
   },
-  // Connected group: hero expense gets the big rounded left end
   summaryChipFirst: {
     flex: 1.3,
     backgroundColor: Colors.errorContainer,
-    borderTopLeftRadius: Shape.lg,
-    borderBottomLeftRadius: Shape.lg,
   },
   summaryChipMiddle: {
     flex: 1,
@@ -340,8 +327,6 @@ const styles = StyleSheet.create({
   summaryChipLast: {
     flex: 1,
     backgroundColor: Colors.surface.containerHighest,
-    borderTopRightRadius: Shape.lg,
-    borderBottomRightRadius: Shape.lg,
   },
   summaryEquals: {
     ...Typography.labelMedium,

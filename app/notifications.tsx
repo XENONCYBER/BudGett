@@ -161,6 +161,10 @@ export default function NotificationsScreen() {
 
   const handleNotificationPress = (notification: Notification) => {
     markAsRead(notification.id);
+    if (notification.type === "transaction" && notification.relatedTransactionId && !notification.data?.sharedTransactionId) {
+      router.push({ pathname: "/transaction/[id]", params: { id: notification.relatedTransactionId } });
+      return;
+    }
 
     // Navigate based on notification type
     if (
@@ -175,15 +179,9 @@ export default function NotificationsScreen() {
         });
       }
     } else if (notification.type === "friend_request") {
-      router.push("/(tabs)/friends");
-    } else if (
-      notification.type === "settlement" &&
-      notification.data?.friendId
-    ) {
-      router.push({
-        pathname: "/settle/[friendId]",
-        params: { friendId: notification.data.friendId },
-      });
+      router.push({ pathname: "/(tabs)/friends", params: { section: "requests" } });
+    } else if (notification.type === "settlement") {
+      router.push("/settle");
     }
   };
 
@@ -227,10 +225,11 @@ export default function NotificationsScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn}
+          onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")}>
           <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Notifications</Text>
+        <Text accessibilityRole="header" style={styles.headerTitle}>Inbox</Text>
         {unreadCount > 0 ? (
           <TouchableOpacity onPress={markAllAsRead} style={styles.markReadBtn}>
             <Text style={styles.markReadText}>Mark all read</Text>
@@ -243,7 +242,7 @@ export default function NotificationsScreen() {
       {/* Search */}
       <View style={styles.searchContainer}>
         <SearchInput
-          placeholder="Search notifications..."
+          accessibilityLabel="Search inbox" placeholder="Search inbox"
           value={searchQuery}
           onChangeText={setSearchQuery}
           onClear={() => setSearchQuery("")}
@@ -254,6 +253,7 @@ export default function NotificationsScreen() {
       <View style={styles.tabsContainer}>
         <TouchableOpacity
           style={[styles.tab, activeTab === "transactions" && styles.tabActive]}
+          accessibilityRole="tab" accessibilityState={{ selected: activeTab === "transactions" }}
           onPress={() => setActiveTab("transactions")}
         >
           {activeTab === "transactions" && (
@@ -279,6 +279,7 @@ export default function NotificationsScreen() {
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeTab === "settlements" && styles.tabActive]}
+          accessibilityRole="tab" accessibilityState={{ selected: activeTab === "settlements" }}
           onPress={() => setActiveTab("settlements")}
         >
           {activeTab === "settlements" && (

@@ -9,12 +9,7 @@ import {
     TouchableWithoutFeedback,
     View,
 } from "react-native";
-import Animated, {
-    FadeIn,
-    FadeOut,
-    SlideInDown,
-    SlideOutDown,
-} from "react-native-reanimated";
+
 
 export interface DialogButton {
   text: string;
@@ -48,9 +43,9 @@ export function CustomDialog({
   const getButtonStyle = (variant: DialogButton["variant"] = "secondary") => {
     switch (variant) {
       case "primary":
-        return { backgroundColor: Colors.primary.main, textColor: "#FFFFFF" };
+        return { backgroundColor: Colors.primary.main, textColor: Colors.surface.background };
       case "danger":
-        return { backgroundColor: Colors.error, textColor: "#FFFFFF" };
+        return { backgroundColor: Colors.error, textColor: Colors.surface.background };
       case "ghost":
         return {
           backgroundColor: "transparent",
@@ -73,17 +68,9 @@ export function CustomDialog({
       statusBarTranslucent
     >
       <TouchableWithoutFeedback onPress={onClose}>
-        <Animated.View
-          entering={FadeIn.duration(200)}
-          exiting={FadeOut.duration(200)}
-          style={styles.overlay}
-        >
+        <View style={styles.overlay}>
           <TouchableWithoutFeedback>
-            <Animated.View
-              entering={SlideInDown.springify().damping(20)}
-              exiting={SlideOutDown.duration(200)}
-              style={styles.dialog}
-            >
+            <View style={styles.dialog} accessibilityViewIsModal>
               {/* Icon */}
               {icon && (
                 <View
@@ -97,7 +84,7 @@ export function CustomDialog({
               )}
 
               {/* Title */}
-              <Text style={styles.title}>{title}</Text>
+              <Text accessibilityRole="header" style={styles.title}>{title}</Text>
 
               {/* Message */}
               {message && <Text style={styles.message}>{message}</Text>}
@@ -116,6 +103,7 @@ export function CustomDialog({
                         { backgroundColor },
                         buttons.length === 1 && styles.singleButton,
                       ]}
+                      accessibilityRole="button"
                       onPress={button.onPress}
                       activeOpacity={0.8}
                     >
@@ -126,9 +114,9 @@ export function CustomDialog({
                   );
                 })}
               </View>
-            </Animated.View>
+            </View>
           </TouchableWithoutFeedback>
-        </Animated.View>
+        </View>
       </TouchableWithoutFeedback>
     </Modal>
   );

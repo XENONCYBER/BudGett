@@ -10,7 +10,7 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         tabBarShowLabel: true,
-        animation: "fade",
+        animation: "none",
         sceneStyle: { backgroundColor: Colors.surface.background },
       }}
     >
@@ -23,13 +23,13 @@ export default function TabLayout() {
       <Tabs.Screen
         name="friends"
         options={{
-          title: "Friends",
+          title: "People",
         }}
       />
       <Tabs.Screen
         name="activity"
         options={{
-          title: "Transactions",
+          title: "Activity",
         }}
       />
       <Tabs.Screen

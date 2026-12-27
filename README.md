@@ -67,3 +67,26 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+## Personal data, planning, and notifications
+
+- **Settings → Backup and import** exports a personal JSON backup and previews missing records before restore. It does not overwrite existing records, adjust the balances of existing wallets on restore, or recreate shared splits and settlements. CSV import is separate. Confirm the destination wallet, date order, and balance change before importing.
+- **Settings → Recurring entries and budgets** manages weekly, monthly, and yearly entries and per-category monthly limits. Posting a due occurrence and updating its wallet happen in the same transaction.
+- **Settings → Notifications** requests Android notification permission. On-device reminders and live activity alerts work without Cloud Functions. Remote delivery while Budgett is closed uses FCM on Android. Test delivery on a fresh signed build with the notification permission granted.
+- Deploy the updated personal data rules with `npx firebase deploy --only firestore:rules --project budgett-b0dec`. There are no new composite indexes for these features.
+- Background push and server-verified settlement refunds require Cloud Functions on Blaze. Deploy `npx firebase deploy --only functions --project budgett-b0dec` after billing is enabled, and give the Functions runtime service account FCM send access if delivery requires it. Once the backend is live, set `EXPO_PUBLIC_BUDGETT_SERVER_ENABLED=1` in the EAS environments used to distribute the app and build a new Android release. Before then, legacy settlement recording and approval remain available. Older pending payments without a server receipt require review before a refund.
+
+## Wallet transfers, currency, and statements
+
+- **Settings → Manage Accounts → Wallet transfers** records an atomic debit and credit. With different currencies, enter the actual amount on each side. No live exchange rate is used. Transfers and reversals are listed separately from income and expense reports.
+- Set a currency when creating a wallet, or assign one to an older untagged wallet. An assigned wallet currency stays fixed. Personal reports keep currencies separate. Shared expenses still use the default currency.
+- **Settings → Manage Accounts → Reconcile a statement** accepts CSV files with Date and Description plus either a signed Amount or Debit and Credit. Budgett suggests entries with the same signed amount within three days. Confirm or undo matches without changing balances.
+- Recurring entries show their wallet and offer **Change wallet**. Use **Edit** to set a new amount when moving a recurring entry to a different currency.
+
+## Accounts overview, cards, and investments
+
+- Open **Accounts overview** from the home balance card or Settings. It separates spendable cash, card debt, broker cash, and estimated holding values. Net worth is listed by currency.
+- Use **Payment methods** to give a bank-linked UPI method or a debit card a nickname. You can keep the last four digits of a debit card. Choose the method when entering a transaction. Archived methods stay on past transactions.
+- Add a credit card wallet, record its purchases there, and enter its statement dates and amounts under **Credit cards**. For a repayment, record a wallet transfer and apply it to a statement. You can also apply a transfer you already recorded. Both transfer legs can be reconciled without counting the repayment as a new expense. Enable device reminders to get alerts before and on unpaid statement due dates.
+- For investments, add a broker wallet with its current cash balance and add existing holdings separately. Configure future trades and dividends from a holding. To import opening holdings, use a CSV with Symbol, Name, Quantity, Cost Basis, and Current Price in the selected broker currency. Valuations use prices you enter. Sale gains use proportional average cost for tracking.
+- Personal backups include linked methods, statements, holdings, and investment activity. Restore adds missing records and preserves the balances of wallets that already exist.

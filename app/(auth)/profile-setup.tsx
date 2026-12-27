@@ -84,8 +84,8 @@ export default function ProfileSetupScreen() {
           <View style={styles.content}>
             {/* Header */}
             <View style={styles.header}>
-              <Text style={styles.title}>Complete Your Profile</Text>
-              <Text style={styles.subtitle}>Let your friends know who you are</Text>
+              <Text accessibilityRole="header" style={styles.title}>Set up your profile</Text>
+              <Text style={styles.subtitle}>Choose the name friends will see in Budgett.</Text>
             </View>
 
             {/* Avatar Preview */}

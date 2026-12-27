@@ -1,62 +1,22 @@
-import { Colors, Motion, Shape, Spacing, StateLayer } from '@/constants/theme';
+import { Colors, Shape, Spacing, StateLayer } from '@/constants/theme';
 import React from 'react';
 import {
     ActivityIndicator,
     Pressable,
     PressableProps,
     StyleSheet,
+    StyleProp,
+    ViewStyle,
     Text,
     View,
 } from 'react-native';
-import Animated, {
-    useAnimatedStyle,
-    useSharedValue,
-    withSpring,
-} from 'react-native-reanimated';
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-
-/**
- * M3 Expressive press behavior: buttons rest as full pills and morph to a
- * rounded square while pressed, with a springy scale — the signature
- * shape-morph interaction from Google's Material 3 Expressive.
- */
-function useExpressivePress() {
-  const pressed = useSharedValue(0);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      {
-        scale: withSpring(
-          pressed.value ? Motion.pressScale : 1,
-          Motion.springFast
-        ),
-      },
-    ],
-    borderRadius: withSpring(
-      pressed.value ? Shape.morph.button.pressed : Shape.morph.button.rest,
-      Motion.springBouncy
-    ),
-  }));
-
-  return {
-    animatedStyle,
-    onPressIn: () => {
-      pressed.value = 1;
-    },
-    onPressOut: () => {
-      pressed.value = 0;
-    },
-  };
-}
-
 interface GradientButtonProps extends Omit<PressableProps, 'children' | 'style'> {
   title: string;
   variant?: 'primary' | 'secondary' | 'error' | 'success';
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
   icon?: React.ReactNode;
-  style?: any;
+  style?: StyleProp<ViewStyle>;
 }
 
 export function GradientButton({
@@ -67,14 +27,13 @@ export function GradientButton({
   icon,
   disabled,
   style,
+  accessibilityState,
   ...props
 }: GradientButtonProps) {
-  const { animatedStyle, onPressIn, onPressOut } = useExpressivePress();
-
   const variantStyles = {
     primary: { bg: Colors.primary.main, text: Colors.primary.onMain },
-    secondary: { bg: Colors.secondary.main, text: Colors.secondary.onMain },
-    error: { bg: Colors.error, text: Colors.primary.onMain },
+    secondary: { bg: Colors.surface.containerHigh, text: Colors.text.primary },
+    error: { bg: Colors.error, text: Colors.surface.background },
     success: { bg: Colors.success, text: Colors.surface.background },
   };
 
@@ -89,15 +48,16 @@ export function GradientButton({
   const { bg, text } = variantStyles[variant];
 
   return (
-    <AnimatedPressable
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ ...accessibilityState, disabled: !!disabled || loading, busy: loading }}
       disabled={disabled || loading}
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      style={[
+      style={({ pressed }) => [
         styles.button,
         sizeStyles[size],
         { backgroundColor: bg },
-        animatedStyle,
+        pressed && styles.pressed,
         disabled && styles.disabled,
         style,
       ]}
@@ -113,7 +73,7 @@ export function GradientButton({
           </Text>
         </View>
       )}
-    </AnimatedPressable>
+    </Pressable>
   );
 }
 
@@ -122,7 +82,7 @@ interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> {
   variant?: 'filled' | 'tonal' | 'outlined' | 'ghost' | 'text';
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
-  style?: any;
+  style?: StyleProp<ViewStyle>;
 }
 
 export function Button({
@@ -132,10 +92,9 @@ export function Button({
   loading = false,
   disabled,
   style,
+  accessibilityState,
   ...props
 }: ButtonProps) {
-  const { animatedStyle, onPressIn, onPressOut } = useExpressivePress();
-
   const variantStyles = {
     filled: {
       backgroundColor: Colors.primary.main,
@@ -152,7 +111,7 @@ export function Button({
     outlined: {
       backgroundColor: 'transparent',
       borderWidth: 1,
-      borderColor: Colors.outline as string | undefined,
+      borderColor: Colors.outlineInteractive as string | undefined,
       textColor: Colors.primary.main,
     },
     ghost: {
@@ -180,11 +139,12 @@ export function Button({
   const variantConfig = variantStyles[variant];
 
   return (
-    <AnimatedPressable
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ ...accessibilityState, disabled: !!disabled || loading, busy: loading }}
       disabled={disabled || loading}
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      style={[
+      style={({ pressed }) => [
         styles.button,
         sizeStyles[size],
         {
@@ -192,7 +152,7 @@ export function Button({
           borderWidth: variantConfig.borderWidth,
           ...(variantConfig.borderColor && { borderColor: variantConfig.borderColor }),
         },
-        animatedStyle,
+        pressed && styles.pressed,
         disabled && styles.disabled,
         style,
       ]}
@@ -205,13 +165,15 @@ export function Button({
           {title}
         </Text>
       )}
-    </AnimatedPressable>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   button: {
-    borderRadius: Shape.full,
+    borderRadius: Shape.sm,
+    minHeight: 48,
+    minWidth: 48,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -224,10 +186,12 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   text: {
+    flexShrink: 1,
     fontWeight: '700',
     textAlign: 'center',
     letterSpacing: 0.1,
   },
+  pressed: { opacity: 0.76 },
   disabled: {
     opacity: StateLayer.disabled,
   },

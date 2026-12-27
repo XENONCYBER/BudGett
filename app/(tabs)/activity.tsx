@@ -1,5 +1,9 @@
 import { MonthPicker } from "@/components/activity/MonthPicker";
 import { TransactionCard } from "@/components/transaction/TransactionCard";
+import { GradientButton } from "@/components/ui/Button";
+import { SearchInput } from "@/components/ui/Input";
+import { OptionSheet } from "@/components/ui/OptionSheet";
+import { WalletPicker } from "@/components/ui/WalletPicker";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { Card } from "@/components/ui/GlassCard";
 import {
@@ -12,9 +16,13 @@ import {
   Typography,
   groupPositionFor,
   groupedCorners,
-  groupedCornersH,
 } from "@/constants/theme";
+import { defaultActivityFilters, filterActivity, getDateRange, type ActivityFilters, type TimePeriod } from "@/store/activity-report";
+import { useAccountStore } from "@/store/account-store";
+import { entryCurrency, formatCurrencyTotals, formatMoney, walletCurrency, type CurrencyCode } from "@/store/currency";
 import { useAuthStore } from "@/store/auth-store";
+import { useCategoryStore } from "@/store/category-store";
+import { dayKey, formatDay } from "@/store/planner-dates";
 import { useSettingsStore } from "@/store/settings-store";
 import {
   loadCompleteSettlementHistory,
@@ -24,11 +32,11 @@ import {
   type Cursor,
   type HistoryCursor,
 } from "@/store/transaction-history";
-import { useTransactionStore, type Settlement, type Transaction } from "@/store/transaction-store";
+import { useTransactionStore, type Settlement } from "@/store/transaction-store";
 import { useMonthTransactions } from "@/store/use-month-transactions";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -43,145 +51,12 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
+
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-type FilterType = "all" | "expenses" | "income" | "settlements";
-type TimePeriod = "all" | "today" | "week" | "month" | "year" | "custom";
-
-interface DateRange {
-  start: Date | null;
-  end: Date | null;
-}
-
-interface Filters {
-  type: FilterType;
-  timePeriod: TimePeriod;
-  dateRange: DateRange;
-  categories: CategoryKey[];
-  minAmount: number | null;
-  maxAmount: number | null;
-}
-
-const DEFAULT_FILTERS: Filters = {
-  type: "all",
-  timePeriod: "all",
-  dateRange: { start: null, end: null },
-  categories: [],
-  minAmount: null,
-  maxAmount: null,
-};
-
-function getDateRange(period: TimePeriod, customRange: DateRange): DateRange {
-  const now = new Date();
-  const start = new Date();
-
-  switch (period) {
-    case "today":
-      start.setHours(0, 0, 0, 0);
-      return { start, end: now };
-    case "week":
-      start.setDate(now.getDate() - 7);
-      return { start, end: now };
-    case "month":
-      start.setMonth(now.getMonth() - 1);
-      return { start, end: now };
-    case "year":
-      start.setFullYear(now.getFullYear() - 1);
-      return { start, end: now };
-    case "custom":
-      return customRange;
-    default:
-      return { start: null, end: null };
-  }
-}
-
-function filterActivity(transactions: Transaction[], settlements: Settlement[], filters: Filters, searchQuery: string) {
-  // Combine transactions and settlements
-  let allActivity = [
-    ...transactions.map((t) => ({
-      ...t,
-      activityType: "transaction" as const,
-      isExpense: t.amount < 0 || t.type === "expense",
-    })),
-    ...settlements.map((s) => ({
-      ...s,
-      activityType: "settlement" as const,
-      date: s.timestamp,
-      title: `Settlement with ${s.receiverName || "friend"}`,
-      category: "other" as CategoryKey,
-      isExpense: false,
-    })),
-  ];
-
-  // Filter by type
-  if (filters.type !== "all") {
-    allActivity = allActivity.filter((item) => {
-      if (filters.type === "expenses")
-        return item.activityType === "transaction" && item.isExpense;
-      if (filters.type === "income")
-        return item.activityType === "transaction" && !item.isExpense;
-      if (filters.type === "settlements")
-        return item.activityType === "settlement";
-      return true;
-    });
-  }
-
-  // Filter by date range
-  const dateRange = getDateRange(filters.timePeriod, filters.dateRange);
-  if (dateRange.start || dateRange.end) {
-    allActivity = allActivity.filter((item) => {
-      const itemDate = new Date(item.date);
-      if (dateRange.start && itemDate < dateRange.start) return false;
-      if (dateRange.end && itemDate > dateRange.end) return false;
-      return true;
-    });
-  }
-
-  // Filter by categories
-  if (filters.categories.length > 0) {
-    allActivity = allActivity.filter((item) => {
-      if (item.activityType === "settlement") return true;
-      return filters.categories.includes(item.category as CategoryKey);
-    });
-  }
-
-  // Filter by amount range
-  if (filters.minAmount !== null || filters.maxAmount !== null) {
-    allActivity = allActivity.filter((item) => {
-      const amount = Math.abs(item.amount);
-      if (filters.minAmount !== null && amount < filters.minAmount)
-        return false;
-      if (filters.maxAmount !== null && amount > filters.maxAmount)
-        return false;
-      return true;
-    });
-  }
-
-  // Filter by search query
-  if (searchQuery.trim()) {
-    const query = searchQuery.trim().toLowerCase();
-    allActivity = allActivity.filter((item) => {
-      const title = item.title?.toLowerCase() || "";
-      const category =
-        item.activityType === "transaction"
-          ? (
-              Categories[item.category as CategoryKey]?.label || ""
-            ).toLowerCase()
-          : "";
-      return title.includes(query) || category.includes(query);
-    });
-  }
-
-  // Sort by date
-  return allActivity.sort(
-    (a, b) => b.date.getTime() - a.date.getTime()
-  );
-}
 
 export default function ActivityScreen() {
   const insets = useSafeAreaInsets();
-  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<ActivityFilters>(defaultActivityFilters);
   const [searchQuery, setSearchQuery] = useState("");
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(() => new Date());
@@ -190,7 +65,8 @@ export default function ActivityScreen() {
   const recent = useTransactionStore((s) => s.transactions);
   const recentSettlements = useTransactionStore((s) => s.settlements);
   const currency = useSettingsStore((s) => s.currency);
-  const formatCurrency = useSettingsStore((s) => s.formatCurrency);
+  const wallets = useAccountStore(state => state.accounts);
+  const walletMap = useMemo(() => new Map(wallets.map(wallet => [wallet.id, wallet])), [wallets]);
   const { transactions, settlements, complete: monthComplete, error: monthError } = useMonthTransactions(selectedMonth, true);
   const [history, setHistory] = useState<{
     uid: string;
@@ -200,6 +76,9 @@ export default function ActivityScreen() {
   }>();
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [showExport, setShowExport] = useState(false);
+  const exportPending = useRef(false);
+  const monthLabel = selectedMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
   const currentHistory = history?.uid === uid ? history : undefined;
   const historyComplete = currentHistory?.transactions.every((cursor) => cursor === null) &&
     currentHistory.settlements === null;
@@ -228,20 +107,27 @@ export default function ActivityScreen() {
     }
   };
 
+  const customCategories = useCategoryStore(state => state.customCategories);
+  const categoryNames = useMemo(() => new Map([
+    ...Object.entries(Categories).map(([key, item]) => [key, item.label] as const),
+    ...customCategories.map(item => [item.id, item.name] as const),
+  ]), [customCategories]);
   const monthFilteredActivity = useMemo(() => filterActivity(
-    transactions ?? [], settlements ?? [], filters, searchQuery,
-  ), [transactions, settlements, filters, searchQuery]);
+    transactions ?? [], settlements ?? [], filters, searchQuery, categoryNames, selectedMonth,
+  ), [transactions, settlements, filters, searchQuery, categoryNames, selectedMonth]);
 
   const monthlyStats = useMemo(() => {
-    let income = 0;
-    let expense = 0;
+    const result = new Map<CurrencyCode, { income: number; expense: number; currency: CurrencyCode }>();
     for (const item of monthFilteredActivity) {
       if (item.activityType !== "transaction") continue;
-      if (item.isExpense) expense += Math.abs(item.amount);
-      else income += item.amount;
+      const code = entryCurrency(item, walletMap, currency);
+      const group = result.get(code) ?? { income: 0, expense: 0, currency: code };
+      if (item.isExpense) group.expense += Math.abs(item.amount);
+      else group.income += Math.abs(item.amount);
+      result.set(code, group);
     }
-    return { income, expense };
-  }, [monthFilteredActivity]);
+    return result.size ? [...result.values()] : [{ income: 0, expense: 0, currency }];
+  }, [monthFilteredActivity, walletMap, currency]);
 
   const sections = useMemo(() => {
     const today = new Date();
@@ -250,7 +136,7 @@ export default function ActivityScreen() {
     const todayKey = today.toDateString();
     const yesterdayKey = yesterday.toDateString();
     const groups = new Map<string, {
-      key: string; title: string; data: typeof monthFilteredActivity; expenseTotal: number;
+      key: string; title: string; data: typeof monthFilteredActivity; expenses: Map<CurrencyCode, number>;
     }>();
 
     for (const item of monthFilteredActivity) {
@@ -262,21 +148,25 @@ export default function ActivityScreen() {
             weekday: "long", month: "long", day: "numeric",
             year: item.date.getFullYear() === today.getFullYear() ? undefined : "numeric",
           });
-        group = { key, title, data: [], expenseTotal: 0 };
+        group = { key, title, data: [], expenses: new Map() };
         groups.set(key, group);
       }
       group.data.push(item);
-      if (item.activityType === "transaction" && item.isExpense) group.expenseTotal += Math.abs(item.amount);
+      if (item.activityType === "transaction" && item.isExpense) {
+        const code = entryCurrency(item, walletMap, currency);
+        group.expenses.set(code, (group.expenses.get(code) ?? 0) + Math.abs(item.amount));
+      }
     }
 
     return [...groups.values()];
-  }, [monthFilteredActivity]);
+  }, [monthFilteredActivity, walletMap, currency]);
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
     if (filters.type !== "all") count++;
     if (filters.timePeriod !== "all") count++;
     if (filters.categories.length > 0) count++;
+    if (filters.accountId) count++;
     if (filters.minAmount !== null || filters.maxAmount !== null) count++;
     return count;
   }, [filters]);
@@ -289,22 +179,27 @@ export default function ActivityScreen() {
   ], [selectedMonth, recent, recentSettlements, currentHistory]);
 
   const clearFilters = () => {
-    setFilters(DEFAULT_FILTERS);
+    setFilters(defaultActivityFilters);
     setSearchQuery("");
   };
 
-  const exportToCSV = async () => {
-    if (!uid || exporting) return;
+  const exportToCSV = async (scope: "month" | "history") => {
+    if (!uid || exportPending.current || (scope === "month" && (!monthComplete || monthError))) return;
+    exportPending.current = true;
+    setShowExport(false);
     setExporting(true);
     try {
       const isActive = () => useAuthStore.getState().user?.uid === uid;
-      const [transactions, settlements, Sharing] = await Promise.all([
-        loadCompleteTransactionHistory(uid, isActive),
-        loadCompleteSettlementHistory(uid, isActive),
-        import("expo-sharing"),
-      ]);
+      const Sharing = await import("expo-sharing");
+      let filteredActivity = monthFilteredActivity;
+      if (scope === "history") {
+        const [entries, payments] = await Promise.all([
+          loadCompleteTransactionHistory(uid, isActive),
+          loadCompleteSettlementHistory(uid, isActive),
+        ]);
+        filteredActivity = filterActivity(entries, payments, filters, searchQuery, categoryNames);
+      }
       if (!isActive()) return;
-      const filteredActivity = filterActivity(transactions, settlements, filters, searchQuery);
       if (filteredActivity.length === 0) {
         Alert.alert(
           "No Data",
@@ -313,16 +208,18 @@ export default function ActivityScreen() {
         return;
       }
 
-      const headers = ["Date", "Title", "Category", "Type", "Amount"];
+      const headers = ["Date", "Title", "Category", "Type", "Amount", "Currency"];
       const quote = (value: string) => '"' + value.replace(/"/g, '""') + '"';
       const rows = filteredActivity.map((item) => {
-        const date = item.date.toLocaleDateString();
-        const title = (item.title || "").replace(/^([\s]*[=+@-])/, "'$1");
+        const date = dayKey(item.date);
+        const title = item.title || "";
         const category = item.activityType === "transaction"
-          ? Categories[item.category as CategoryKey]?.label || "Other"
+          ? Categories[item.category as CategoryKey]?.label || categoryNames.get(item.category) || "Other"
           : "Settlement";
         const type = item.activityType === "settlement" ? "Settlement" : item.isExpense ? "Expense" : "Income";
-        return [date, title, category, type, Math.abs(item.amount).toFixed(2)].map(quote).join(",");
+        const code = item.activityType === "transaction" ? entryCurrency(item, walletMap, currency) : walletCurrency(item, currency);
+        const safeText = (value: string) => value.replace(/^([\s]*[=+@-])/, "'$1");
+        return [date, safeText(title), safeText(category), type, Math.abs(item.amount).toFixed(2), code].map(quote).join(",");
       });
       const csvContent = [headers.join(","), ...rows].join("\r\n");
       if (!await Sharing.isAvailableAsync()) {
@@ -332,14 +229,14 @@ export default function ActivityScreen() {
 
       const { File, Paths } = await import("expo-file-system");
       if (!isActive()) return;
-      const dateStr = new Date().toISOString().split("T")[0];
-      const file = new File(Paths.cache, `budgett_transactions_${dateStr}.csv`);
+      const dateStr = scope === "month" ? dayKey(selectedMonth).slice(0, 7) : dayKey(new Date());
+      const file = new File(Paths.cache, `budgett_activity_${dateStr}.csv`);
       file.write(csvContent);
 
       // Share file
       await Sharing.shareAsync(file.uri, {
         mimeType: "text/csv",
-        dialogTitle: "Export Transactions",
+        dialogTitle: "Share Activity CSV",
         UTI: "public.comma-separated-values-text",
       });
     } catch (error) {
@@ -349,184 +246,53 @@ export default function ActivityScreen() {
         "Unable to export transactions. Please try again."
       );
     } finally {
+      exportPending.current = false;
       setExporting(false);
     }
   };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.header}>
-        <Text style={styles.title}>Transactions</Text>
-        <TouchableOpacity style={styles.exportBtn} onPress={exportToCSV} disabled={exporting}>
-          <MaterialCommunityIcons
-            name={exporting ? "progress-download" : "download-outline"}
-            size={22}
-            color={Colors.text.primary}
-          />
-        </TouchableOpacity>
-      </Animated.View>
-
-      {/* Search Bar */}
-      <Animated.View
-        entering={FadeInDown.delay(150).springify()}
-        style={styles.searchContainer}
-      >
-        <View style={styles.searchBar}>
-          <MaterialCommunityIcons name="magnify" size={20} color={Colors.text.muted} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search transactions..."
-            placeholderTextColor={Colors.text.muted}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery("")}>
-              <MaterialCommunityIcons
-                name="close-circle"
-                size={20}
-                color={Colors.text.muted}
-              />
-            </TouchableOpacity>
-          )}
+      <View style={styles.header}>
+        <Text accessibilityRole="header" style={styles.title}>Activity</Text>
+        <GradientButton title={exporting ? "Preparing CSV…" : "Export CSV"} size="sm" variant="secondary"
+          disabled={exporting} onPress={() => setShowExport(true)} />
+      </View>
+      <View style={styles.searchContainer}>
+        <View style={styles.searchWrap}>
+          <SearchInput accessibilityLabel="Search activity" placeholder="Search activity" value={searchQuery}
+            onChangeText={setSearchQuery} onClear={() => setSearchQuery("")} />
         </View>
-        <TouchableOpacity
-          style={[
-            styles.filterBtn,
-            activeFiltersCount > 0 && styles.filterBtnActive,
-          ]}
-          onPress={() => setShowFilterModal(true)}
-        >
-          <MaterialCommunityIcons
-            name="tune-variant"
-            size={20}
-            color={activeFiltersCount > 0 ? Colors.primary.onMain : Colors.text.primary}
-          />
-          {activeFiltersCount > 0 && (
-            <View style={styles.filterBadge}>
-              <Text style={styles.filterBadgeText}>{activeFiltersCount}</Text>
-            </View>
-          )}
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Filters, ${activeFiltersCount} active`}
+          style={[styles.filterBtn, activeFiltersCount > 0 && styles.filterBtnActive]}
+          onPress={() => setShowFilterModal(true)}>
+          <MaterialCommunityIcons name="tune-variant" size={20}
+            color={activeFiltersCount ? Colors.primary.onMain : Colors.text.primary} />
         </TouchableOpacity>
-      </Animated.View>
-
-      {/* Quick Filters — M3E connected button groups (like home Quick/Settle/Stats) */}
-      <Animated.View entering={FadeInDown.delay(200).springify()}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.quickFilters}
-        >
-          <View style={styles.filterGroup}>
-            {(["all", "expenses", "income", "settlements"] as FilterType[]).map(
-              (type, i, arr) => {
-                const active = filters.type === type;
-                return (
-                  <TouchableOpacity
-                    key={type}
-                    onPress={() => setFilters((f) => ({ ...f, type }))}
-                    style={[
-                      styles.quickFilterBtn,
-                      groupedCornersH(groupPositionFor(i, arr.length)),
-                      active && styles.quickFilterBtnActive,
-                    ]}
-                  >
-                    {active && (
-                      <MaterialCommunityIcons
-                        name="check"
-                        size={16}
-                        color={Colors.secondary.onContainer}
-                      />
-                    )}
-                    <Text
-                      style={[
-                        styles.quickFilterText,
-                        active && styles.quickFilterTextActive,
-                      ]}
-                    >
-                      {type.charAt(0).toUpperCase() + type.slice(1)}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              }
-            )}
-          </View>
-
-          <View style={styles.filterGroup}>
-            {(["today", "week", "month", "year"] as TimePeriod[]).map(
-              (period, i, arr) => {
-                const active = filters.timePeriod === period;
-                return (
-                  <TouchableOpacity
-                    key={period}
-                    onPress={() =>
-                      setFilters((f) => ({
-                        ...f,
-                        timePeriod: period === f.timePeriod ? "all" : period,
-                      }))
-                    }
-                    style={[
-                      styles.quickFilterBtn,
-                      groupedCornersH(groupPositionFor(i, arr.length)),
-                      active && styles.quickFilterBtnActiveTime,
-                    ]}
-                  >
-                    {active && (
-                      <MaterialCommunityIcons
-                        name="check"
-                        size={16}
-                        color={Colors.tertiary.onContainer}
-                      />
-                    )}
-                    <Text
-                      style={[
-                        styles.quickFilterText,
-                        active && styles.quickFilterTextActiveTime,
-                      ]}
-                    >
-                      {period.charAt(0).toUpperCase() + period.slice(1)}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              }
-            )}
-          </View>
-        </ScrollView>
-      </Animated.View>
-
-      {/* Stats Summary */}
-      {activeFiltersCount > 0 && monthComplete && !monthError && (
-        <Animated.View entering={FadeInUp.springify()} style={styles.statsBar}>
-          <View style={styles.statItem}>
-            <Text style={styles.statLabel}>{monthFilteredActivity.length} items</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statItem}>
-            <MaterialCommunityIcons name="arrow-bottom-left" size={14} color={Colors.income} />
-            <Text style={[styles.statValue, { color: Colors.income }]}>
-              {formatCurrency(monthlyStats.income)}
-            </Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statItem}>
-            <MaterialCommunityIcons name="arrow-top-right" size={14} color={Colors.expense} />
-            <Text style={[styles.statValue, { color: Colors.expense }]}>
-              {formatCurrency(monthlyStats.expense)}
-            </Text>
-          </View>
-          <TouchableOpacity style={styles.clearBtn} onPress={clearFilters}>
-            <MaterialCommunityIcons name="close" size={16} color={Colors.text.muted} />
-          </TouchableOpacity>
-        </Animated.View>
-      )}
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.quickFilters}>
+        {(["all", "expenses", "income", "settlements"] as const).map(type => (
+          <GradientButton key={type} size="sm" variant={filters.type === type ? "primary" : "secondary"}
+            title={type === "all" ? "All activity" : type[0].toUpperCase() + type.slice(1)}
+            accessibilityState={{ selected: filters.type === type }}
+            onPress={() => setFilters(current => ({ ...current, type }))} />
+        ))}
+      </ScrollView>
+      {(activeFiltersCount > 0 || searchQuery.trim()) && <View style={styles.activeFilters}>
+        <Text style={styles.emptySubtext}>
+          {activeFiltersCount ? `${activeFiltersCount} active filter${activeFiltersCount === 1 ? "" : "s"}` : "Search active"}
+          {filters.accountId ? ` · ${walletMap.get(filters.accountId)?.name ?? "Unavailable account"}` : ""}
+        </Text>
+        <TouchableOpacity accessibilityRole="button" style={styles.clearFiltersBtn} onPress={clearFilters}>
+          <Text style={styles.clearFiltersText}>Clear</Text>
+        </TouchableOpacity>
+      </View>}
 
       {/* Month Picker with Summary */}
       <MonthPicker
         selectedMonth={selectedMonth}
         onMonthChange={setSelectedMonth}
         monthlyStats={!monthError && monthComplete ? monthlyStats : undefined}
-        formatCurrency={formatCurrency}
         transactionDates={transactionDates}
       />
 
@@ -534,6 +300,7 @@ export default function ActivityScreen() {
         <Text style={styles.emptySubtext}>Showing cached activity while the month syncs.</Text>
       )}
       <SectionList
+        keyboardShouldPersistTaps="handled"
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         sections={sections}
@@ -543,7 +310,7 @@ export default function ActivityScreen() {
         renderSectionHeader={({ section }) => (
           <View style={styles.dateHeader}>
             <Text style={styles.dateLabel}>{section.title}</Text>
-            {section.expenseTotal > 0 && (
+            {section.expenses.size > 0 && (
               <View style={styles.dateSummaryChip}>
                 <MaterialCommunityIcons
                   name="arrow-top-right"
@@ -551,7 +318,7 @@ export default function ActivityScreen() {
                   color={Colors.expense}
                 />
                 <Text style={styles.dateSummary}>
-                  {formatCurrency(section.expenseTotal)}
+                  {formatCurrencyTotals(section.expenses, currency)}
                 </Text>
               </View>
             )}
@@ -561,7 +328,7 @@ export default function ActivityScreen() {
         renderItem={({ item, index, section }) => {
           const pos = groupPositionFor(index, section.data.length);
           return item.activityType === "transaction" ? (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={() =>
                 router.push({
                   pathname: "/transaction/[id]",
@@ -576,15 +343,21 @@ export default function ActivityScreen() {
                 date={item.date}
                 isExpense={item.isExpense}
                 note={item.note}
+                context={[item.accountId ? walletMap.get(item.accountId)?.name : undefined,
+                  entryCurrency(item, walletMap, currency)].filter(Boolean).join(" · ")}
                 participants={item.participants || []}
-                formatCurrency={formatCurrency}
+                formatCurrency={amount => formatMoney(amount, entryCurrency(item, walletMap, currency))}
                 groupPosition={pos}
               />
             </TouchableOpacity>
           ) : (
             <SettlementCard
               item={item}
-              formatCurrency={formatCurrency}
+              incoming={item.receiverId === uid}
+              formatCurrency={amount => {
+                const code = walletCurrency(item, currency);
+                return `${formatMoney(Math.abs(amount), code)} ${code}`;
+              }}
               groupPosition={pos}
             />
           );
@@ -600,7 +373,7 @@ export default function ActivityScreen() {
               size={48}
               color={Colors.text.muted}
             />
-            <Text style={styles.emptyText}>No activity this month</Text>
+            <Text style={styles.emptyText}>{activeFiltersCount || searchQuery ? "No matching activity" : "No activity this month"}</Text>
             <Text style={styles.emptySubtext}>
               {activeFiltersCount > 0 || searchQuery
                 ? "Try adjusting your filters"
@@ -623,7 +396,27 @@ export default function ActivityScreen() {
         )}
       />
 
-      {/* Advanced Filter Modal */}
+      <OptionSheet visible={showExport} title="Export Activity CSV" onClose={() => setShowExport(false)}>
+        <View style={styles.exportOptions}>
+          <Text style={styles.emptySubtext}>The file contains matching transaction and settlement rows, with their currencies.</Text>
+          <Text style={styles.emptySubtext}>
+            {activeFiltersCount ? `${activeFiltersCount} active filter${activeFiltersCount === 1 ? "" : "s"}` : "No filters"}
+            {searchQuery.trim() ? ` · Search “${searchQuery.trim()}”` : ""}
+          </Text>
+          {filters.timePeriod !== "all" && <Text style={styles.emptySubtext}>
+            Date filter · {(() => {
+              const range = getDateRange(filters.timePeriod, filters.dateRange);
+              return [range.start, range.end].filter((date): date is Date => !!date)
+                .map(date => formatDay(dayKey(date))).join(" to ");
+            })()}
+          </Text>}
+          <GradientButton title={`Export ${monthLabel} · ${monthFilteredActivity.length} rows`}
+            disabled={!monthComplete || monthError} onPress={() => void exportToCSV("month")} />
+          {(!monthComplete || monthError) && <Text style={styles.emptySubtext}>Wait for the month to finish loading before exporting it.</Text>}
+          <GradientButton title="Export matching rows across all months" variant="secondary"
+            onPress={() => void exportToCSV("history")} />
+        </View>
+      </OptionSheet>
       <FilterModal
         visible={showFilterModal}
         filters={filters}
@@ -633,7 +426,7 @@ export default function ActivityScreen() {
           setShowFilterModal(false);
         }}
         onReset={() => {
-          setFilters(DEFAULT_FILTERS);
+          setFilters(defaultActivityFilters);
           setShowFilterModal(false);
         }}
       />
@@ -649,12 +442,15 @@ function FilterModal({
   onReset,
 }: {
   visible: boolean;
-  filters: Filters;
+  filters: ActivityFilters;
   onClose: () => void;
-  onApply: (filters: Filters) => void;
+  onApply: (filters: ActivityFilters) => void;
   onReset: () => void;
 }) {
   const [localFilters, setLocalFilters] = useState(filters);
+  const wallets = useAccountStore(state => state.accounts);
+  const currency = useSettingsStore(state => state.currency);
+  const customCategories = useCategoryStore(state => state.customCategories);
 
   React.useEffect(() => {
     if (visible) {
@@ -662,7 +458,7 @@ function FilterModal({
     }
   }, [visible, filters]);
 
-  const toggleCategory = (cat: CategoryKey) => {
+  const toggleCategory = (cat: string) => {
     setLocalFilters((f) => ({
       ...f,
       categories: f.categories.includes(cat)
@@ -674,7 +470,7 @@ function FilterModal({
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType="none"
       transparent
       onRequestClose={onClose}
     >
@@ -683,12 +479,12 @@ function FilterModal({
         style={{ flex: 1 }}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={styles.modalContent} accessibilityViewIsModal>
             <View style={styles.modalHandle} />
 
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Advanced Filters</Text>
-              <TouchableOpacity onPress={onClose}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close filters" style={styles.filterBtn} onPress={onClose}>
                 <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
               </TouchableOpacity>
             </View>
@@ -729,10 +525,13 @@ function FilterModal({
                 ))}
               </View>
 
+              <WalletPicker label="Account" value={localFilters.accountId} wallets={wallets}
+                currency={currency} allOption="All accounts" onChange={accountId => setLocalFilters(state => ({ ...state, accountId }))} />
+
               {/* Categories */}
               <Text style={styles.filterSectionTitle}>Categories</Text>
               <View style={styles.categoryGrid}>
-                {Object.entries(Categories).map(([key, cat]) => (
+                {[...Object.entries(Categories), ...customCategories.map(item => [item.id, { label: item.name, ionIcon: item.icon }] as const)].map(([key, cat]) => (
                   <TouchableOpacity
                     key={key}
                     style={[
@@ -830,10 +629,12 @@ function FilterModal({
 
 function SettlementCard({
   item,
+  incoming,
   formatCurrency,
   groupPosition = "single",
 }: {
   item: Settlement & { title: string };
+  incoming: boolean;
   formatCurrency: (n: number) => string;
   groupPosition?: GroupPosition;
 }) {
@@ -853,11 +654,11 @@ function SettlementCard({
           />
         </View>
         <View style={styles.cardInfo}>
-          <Text style={styles.cardTitle}>Settlement</Text>
-          <Text style={styles.cardSub}>{item.status}</Text>
+          <Text style={styles.cardTitle}>{incoming ? item.payerName || "Received payment" : item.receiverName || "Recorded payment"}</Text>
+          <Text style={styles.cardSub}>{incoming ? "Incoming" : "Outgoing"} settlement · {item.status}</Text>
         </View>
-        <Text style={[styles.cardAmount, { color: Colors.income }]}>
-          {formatCurrency(item.amount)}
+        <Text style={styles.cardAmount}>
+          {incoming ? "+" : "−"}{formatCurrency(item.amount)}
         </Text>
       </View>
     </View>
@@ -865,6 +666,10 @@ function SettlementCard({
 }
 
 const styles = StyleSheet.create({
+  searchWrap: { flex: 1 },
+  filterScroll: { flexGrow: 0, flexShrink: 0 },
+  activeFilters: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: Spacing.sm, paddingHorizontal: Spacing.lg },
+  exportOptions: { gap: Spacing.md, paddingBottom: Spacing.md },
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
@@ -877,16 +682,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   title: {
-    ...Typography.headlineLarge,
+    ...Typography.pageTitle,
     color: Colors.text.primary,
-  },
-  exportBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: Shape.md,
-    backgroundColor: Colors.surface.containerHigh,
-    alignItems: "center",
-    justifyContent: "center",
   },
   searchContainer: {
     flexDirection: "row",
@@ -894,24 +691,9 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     marginBottom: Spacing.md,
   },
-  searchBar: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.full,
-    paddingHorizontal: Spacing.md,
-    height: 44,
-    gap: Spacing.sm,
-  },
-  searchInput: {
-    flex: 1,
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
-  },
   filterBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Shape.md,
     backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
@@ -920,22 +702,6 @@ const styles = StyleSheet.create({
   filterBtnActive: {
     backgroundColor: Colors.primary.main,
   },
-  filterBadge: {
-    position: "absolute",
-    top: -4,
-    right: -4,
-    backgroundColor: Colors.error,
-    borderRadius: 10,
-    minWidth: 18,
-    height: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  filterBadgeText: {
-    ...Typography.labelSmall,
-    color: Colors.primary.onMain,
-    fontSize: 10,
-  },
   quickFilters: {
     paddingHorizontal: Spacing.lg,
     gap: Spacing.md,
@@ -943,70 +709,6 @@ const styles = StyleSheet.create({
   },
   // M3E connected filter groups — solid tonal segments with 3px seams and
   // big outer corners (same pattern as home Quick/Settle/Stats)
-  filterGroup: {
-    flexDirection: "row",
-    gap: 3,
-  },
-  quickFilterBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.xs,
-    height: 44,
-    paddingHorizontal: Spacing.md,
-    backgroundColor: Colors.surface.container,
-  },
-  quickFilterBtnActive: {
-    backgroundColor: Colors.secondary.container,
-  },
-  quickFilterBtnActiveTime: {
-    backgroundColor: Colors.tertiary.container,
-  },
-  quickFilterText: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
-  },
-  quickFilterTextActive: {
-    color: Colors.secondary.onContainer,
-    fontWeight: "700",
-  },
-  quickFilterTextActiveTime: {
-    color: Colors.tertiary.onContainer,
-    fontWeight: "700",
-  },
-  statsBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginHorizontal: Spacing.lg,
-    marginBottom: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.lg,
-  },
-  statItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-  },
-  statLabel: {
-    ...Typography.labelSmall,
-    color: Colors.text.secondary,
-  },
-  statValue: {
-    ...Typography.labelMedium,
-    fontWeight: "600",
-  },
-  statDivider: {
-    width: 1,
-    height: 16,
-    backgroundColor: Colors.outline,
-    marginHorizontal: Spacing.md,
-  },
-  clearBtn: {
-    marginLeft: "auto",
-    padding: Spacing.xs,
-  },
   scrollView: {
     flex: 1,
   },
@@ -1057,14 +759,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   iconContainer: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",
-  },
-  iconEmoji: {
-    fontSize: 22,
   },
   cardInfo: {
     flex: 1,
@@ -1079,17 +778,9 @@ const styles = StyleSheet.create({
     ...Typography.bodySmall,
     color: Colors.text.muted,
   },
-  cardAmountContainer: {
-    alignItems: "flex-end",
-  },
   cardAmount: {
     ...Typography.titleMedium,
     fontWeight: "600",
-  },
-  cardTime: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-    marginTop: 2,
   },
   emptyCard: {
     alignItems: "center",
@@ -1197,9 +888,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     borderRadius: Shape.sm,
     backgroundColor: Colors.surface.containerHigh,
-  },
-  categoryIcon: {
-    fontSize: 16,
   },
   categoryLabel: {
     ...Typography.labelSmall,

@@ -15,27 +15,46 @@ import {
 } from 'firebase/firestore';
 import { create } from 'zustand';
 import { useAuthStore } from './auth-store';
+import { isCurrency, type CurrencyCode } from './currency';
+import { useSettingsStore } from './settings-store';
+import { requireMoney } from './ledger-math';
 
 export interface Account {
     id: string;
     userId: string;
     name: string;
-    type: 'upi' | 'cash' | 'bank' | 'custom';
+    type: 'upi' | 'cash' | 'bank' | 'custom' | 'credit' | 'broker';
     balance: number;
     icon: string;
     color: string;
     isDefault: boolean;
     createdAt: Date;
+    currency?: CurrencyCode;
+    purpose?: string;
+    creditLimit?: number;
+}
+
+export function groupAccounts(accounts: Account[]) {
+    const groups = new Map<string, Account[]>();
+    for (const account of accounts) {
+        const name = account.type === "credit" ? "Credit cards" : account.type === "broker" ? "Broker accounts" :
+            account.purpose?.trim() || "Other wallets";
+        const group = groups.get(name) ?? [];
+        group.push(account);
+        groups.set(name, group);
+    }
+    return groups;
 }
 
 interface AccountState {
     accounts: Account[];
     loading: boolean;
     error: string | null;
+    accountSnapshot?: { uid: string; fromCache: boolean; failed?: boolean };
 
     // Actions
     addAccount: (account: Omit<Account, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
-    updateAccount: (id: string, updates: Partial<Account>) => Promise<void>;
+    updateAccount: (id: string, updates: Partial<Account>, expectedBalance?: number) => Promise<void>;
     deleteAccount: (id: string) => Promise<void>;
     setDefaultAccount: (id: string) => Promise<void>;
     updateBalance: (id: string, amount: number, operation: 'add' | 'subtract') => Promise<void>;
@@ -49,6 +68,8 @@ export const ACCOUNT_ICONS: Record<Account['type'], string> = {
     cash: 'cash',
     bank: 'bank',
     custom: 'wallet',
+    credit: 'credit-card',
+    broker: 'chart-line',
 };
 
 // Default accounts to create for new users
@@ -78,7 +99,7 @@ export const getValidAccountIcon = (icon: string | undefined): string => {
         return ICON_MIGRATION_MAP[icon];
     }
     // If it's already a valid icon name, return it
-    const validIcons = ['cash', 'qrcode-scan', 'bank', 'wallet', 'credit-card', 'cash-multiple'];
+    const validIcons = ['cash', 'qrcode-scan', 'bank', 'wallet', 'credit-card', 'cash-multiple', 'chart-line', 'cellphone-wireless'];
     if (validIcons.includes(icon)) {
         return icon;
     }
@@ -96,9 +117,12 @@ export const useAccountStore = create<AccountState>((set, get) => ({
         try {
             const user = useAuthStore.getState().user;
             if (!user) throw new Error('Not authenticated');
+            if (accountData.type === 'credit') requireMoney(accountData.creditLimit ?? 0, true);
 
             const newAccount = {
                 ...accountData,
+                balance: requireMoney(accountData.balance),
+                currency: isCurrency(accountData.currency) ? accountData.currency : useSettingsStore.getState().currency,
                 userId: user.uid,
                 isDefault: get().accounts.length === 0, // First account is default
                 createdAt: new Date().toISOString(),
@@ -113,10 +137,42 @@ export const useAccountStore = create<AccountState>((set, get) => ({
         }
     },
 
-    updateAccount: async (id, updates) => {
+    updateAccount: async (id, updates, expectedBalance) => {
         set({ loading: true });
         try {
-            await updateDoc(doc(db, 'accounts', id), updates);
+            const uid = useAuthStore.getState().user?.uid;
+            const ref = doc(db, 'accounts', id);
+            if (!uid) throw new Error('Sign in to edit this wallet.');
+            await runTransaction(db, async transaction => {
+                const wallet = await transaction.get(ref);
+                const before = wallet.data();
+                if (!before || before.userId !== uid) throw new Error('Wallet unavailable.');
+                const patch: Record<string, unknown> = {};
+                for (const key of ['name', 'type', 'icon', 'color', 'purpose'] as const) {
+                    if (updates[key] !== undefined) patch[key] = updates[key];
+                }
+                const specializedType = (type: unknown) => type === 'credit' || type === 'broker';
+                if (updates.type !== undefined && updates.type !== before.type &&
+                    (specializedType(before.type) || specializedType(updates.type))) {
+                    throw new Error('Keep this wallet’s existing type. Create a separate wallet for a card or investment account.');
+                }
+                if (updates.creditLimit !== undefined && before.type === 'credit') {
+                    patch.creditLimit = requireMoney(updates.creditLimit, true);
+                }
+                if (updates.currency !== undefined) {
+                    if (!isCurrency(updates.currency) || (isCurrency(before.currency) && before.currency !== updates.currency)) {
+                        throw new Error('A wallet keeps its assigned currency. Use a transfer to move funds to another currency.');
+                    }
+                    patch.currency = updates.currency;
+                }
+                if (updates.balance !== undefined) {
+                    if (expectedBalance !== undefined && before.balance !== expectedBalance) {
+                        throw new Error('The balance changed. Reopen this wallet before adjusting it.');
+                    }
+                    patch.balance = requireMoney(updates.balance);
+                }
+                if (Object.keys(patch).length) transaction.update(ref, patch);
+            });
             set({ loading: false });
         } catch (error: any) {
             set({ error: error.message, loading: false });
@@ -144,6 +200,8 @@ export const useAccountStore = create<AccountState>((set, get) => ({
                 const account = await tx.get(ref);
                 if (!account.exists()) return;
                 if (account.data().userId !== user.uid) throw new Error('Account unavailable');
+                if (account.data().hasTransfers) throw new Error('A wallet with transfer history cannot be deleted.');
+                if (account.data().hasFinanceRecords) throw new Error('A wallet with linked financial records cannot be deleted.');
                 if (account.data().balance !== 0) throw new Error('Move the account balance before deleting it');
                 const next = account.data().isDefault && replacement ? await tx.get(replacement.ref) : null;
                 if (next?.exists()) tx.update(next.ref, { isDefault: true });
@@ -197,7 +255,8 @@ export const useAccountStore = create<AccountState>((set, get) => ({
             where('userId', '==', userId)
         );
 
-        return onSnapshot(q, (snapshot) => {
+        if (get().accountSnapshot?.uid !== userId) set({ accounts: [], accountSnapshot: undefined });
+        return onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
             const accounts: Account[] = snapshot.docs.map((doc) => {
                 const data = doc.data();
                 return {
@@ -209,10 +268,10 @@ export const useAccountStore = create<AccountState>((set, get) => ({
                 } as Account;
             });
 
-            set({ accounts });
+            set({ accounts, accountSnapshot: { uid: userId, fromCache: snapshot.metadata.fromCache } });
         }, (error) => {
             console.error('Accounts subscription error:', error);
-            set({ error: error.message });
+            set({ accountSnapshot: { uid: userId, fromCache: true, failed: true }, error: error.message });
         });
     },
 }));

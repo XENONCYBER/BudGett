@@ -61,12 +61,13 @@ export const Colors = {
   text: {
     primary: '#E6E0E9',
     secondary: '#CAC4D0',
-    muted: '#938F99',
+    muted: '#A09BA7',
     inverse: '#322F35',
   },
 
   // Border/outline
   outline: '#49454F',
+  outlineInteractive: '#827B8A',
   outlineVariant: '#332F3C',
 
   // Gradient presets
@@ -128,6 +129,9 @@ export const Colors = {
 
 // Typography Scale — M3 Expressive emphasized type (bigger, bolder display)
 export const Typography = {
+  pageTitle: { fontSize: 28, lineHeight: 36, fontWeight: '700' as const },
+  financialTotal: { fontSize: 38, lineHeight: 46, fontWeight: '700' as const, fontVariant: ['tabular-nums'] as 'tabular-nums'[] },
+  financialValue: { fontSize: 16, lineHeight: 22, fontWeight: '600' as const, fontVariant: ['tabular-nums'] as 'tabular-nums'[] },
   displayLarge: { fontSize: 52, lineHeight: 60, fontWeight: '800' as const, letterSpacing: -1 },
   displayMedium: { fontSize: 40, lineHeight: 48, fontWeight: '700' as const, letterSpacing: -0.5 },
   displaySmall: { fontSize: 32, lineHeight: 40, fontWeight: '700' as const, letterSpacing: -0.25 },

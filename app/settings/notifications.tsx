@@ -1,231 +1,74 @@
-import {
-    Colors,
-    Group,
-    GroupPosition,
-    Shape,
-    Spacing,
-    Typography,
-    groupedCorners,
-} from "@/constants/theme";
-import { useSettingsStore } from "@/store/settings-store";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import { GradientButton } from "@/components/ui/Button";
+import { FinanceRow } from "@/components/ui/FinanceRow";
+import { SettingsPage, settingsPageStyles as styles } from "@/components/ui/SettingsPage";
+import { getDevicePermission, requestDevicePermission, remoteNotificationsAvailable, deviceNotificationsAvailable } from "@/store/device-notifications";
+import { useSettingsStore, type NotificationKind } from "@/store/settings-store";
 import { router } from "expo-router";
-import React from "react";
-import {
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    TouchableOpacity,
-    View,
-} from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useEffect, useState } from "react";
+import { Alert, AppState, Linking, Switch, Text, View } from "react-native";
+
+const options: [NotificationKind, string][] = [
+    ["transaction", "Shared expenses"],
+    ["settlement", "Payment requests and settlements"],
+    ["friend_request", "Friend requests"],
+    ["reminder", "Recurring bills and credit card due dates"],
+];
 
 export default function NotificationsScreen() {
-  const insets = useSafeAreaInsets();
-  const {
-    notificationsEnabled,
-    setNotificationsEnabled,
-  } = useSettingsStore();
+    const enabled = useSettingsStore(state => state.notificationsEnabled);
+    const setEnabled = useSettingsStore(state => state.setNotificationsEnabled);
+    const preferences = useSettingsStore(state => state.notificationPreferences);
+    const setPreference = useSettingsStore(state => state.setNotificationPreference);
+    const [granted, setGranted] = useState<boolean>();
+    const [busy, setBusy] = useState(false);
 
-  return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
-        </TouchableOpacity>
-        <Text style={styles.title}>Notifications</Text>
-        <View style={styles.backBtn} />
-      </View>
+    useEffect(() => {
+        const check = () => { void getDevicePermission().then(setGranted).catch(() => setGranted(false)); };
+        check();
+        const listener = AppState.addEventListener("change", state => { if (state === "active") check(); });
+        return () => listener.remove();
+    }, []);
 
-      <ScrollView contentContainerStyle={styles.content}>
-        {/* Push Notifications */}
-        <Animated.View entering={FadeInDown.delay(100).springify()}>
-          <Text style={styles.sectionTitle}>Push Notifications</Text>
-          <View style={styles.group}>
-            <NotificationToggle
-              icon="bell"
-              container={Colors.primary.container}
-              onContainer={Colors.primary.onContainer}
-              title="Enable Notifications"
-              subtitle="Receive updates about splits and settlements"
-              value={notificationsEnabled}
-              onValueChange={setNotificationsEnabled}
-              position="single"
-            />
-          </View>
-        </Animated.View>
+    const enable = async (next: boolean) => {
+        if (!next) { setEnabled(false); return; }
+        setBusy(true);
+        try {
+            const allowed = await requestDevicePermission();
+            setGranted(allowed);
+            setEnabled(allowed);
+            if (!allowed) Alert.alert("Notifications are blocked", "Allow Budgett notifications in your phone settings.");
+        } catch (error) {
+            Alert.alert("Could not enable notifications", error instanceof Error ? error.message : "Please try again.");
+        } finally {
+            setBusy(false);
+        }
+    };
 
-        {/* Notification Types — M3E connected group */}
-        <Animated.View entering={FadeInDown.delay(200).springify()}>
-          <Text style={styles.sectionTitle}>Notification Types</Text>
-          <View style={styles.group}>
-            <NotificationToggle
-              icon="cash-plus"
-              container={Colors.secondary.container}
-              onContainer={Colors.secondary.onContainer}
-              title="Expense Added"
-              subtitle="When someone adds you to an expense"
-              value={notificationsEnabled}
-              onValueChange={() => {}}
-              disabled={!notificationsEnabled}
-              position="first"
-            />
-            <NotificationToggle
-              icon="handshake"
-              container={Colors.tertiary.container}
-              onContainer={Colors.tertiary.onContainer}
-              title="Settlement Received"
-              subtitle="When someone settles up with you"
-              value={notificationsEnabled}
-              onValueChange={() => {}}
-              disabled={!notificationsEnabled}
-              position="middle"
-            />
-            <NotificationToggle
-              icon="account-plus"
-              container={Colors.primary.container}
-              onContainer={Colors.primary.onContainer}
-              title="Friend Requests"
-              subtitle="When someone sends you a friend request"
-              value={notificationsEnabled}
-              onValueChange={() => {}}
-              disabled={!notificationsEnabled}
-              position="last"
-            />
-          </View>
-        </Animated.View>
-      </ScrollView>
-    </View>
-  );
+    return (
+        <SettingsPage title="Device notifications">
+            <FinanceRow title="In-app inbox" detail="Read shared activity and requests inside Budgett"
+                icon="inbox-outline" onPress={() => router.push("/notifications")} />
+            <View style={styles.card}>
+                <View style={styles.row}>
+                    <Text style={[styles.label, { flex: 1 }]}>Device notifications</Text>
+                    <Switch accessibilityLabel="Device notifications" value={enabled && !!granted} disabled={busy || granted === undefined || !deviceNotificationsAvailable}
+                        onValueChange={next => void enable(next)} />
+                </View>
+                <Text style={styles.detail}>{deviceNotificationsAvailable
+                    ? (remoteNotificationsAvailable ? "Android can deliver shared activity when Budgett is closed."
+                        : "Scheduled bills and card reminders can appear when Budgett is closed. Shared activity alerts appear while Budgett is open.")
+                    : "Device notifications are available in the mobile app."}</Text>
+                {deviceNotificationsAvailable && granted === undefined && <Text style={styles.detail}>Checking device permission…</Text>}
+                {deviceNotificationsAvailable && granted === false && <GradientButton title="Open device settings" variant="secondary"
+                    onPress={() => void Linking.openSettings()} />}
+            </View>
+            <View style={styles.card}>
+                {options.map(([kind, label]) => <View key={kind} style={styles.row}>
+                    <Text style={[styles.detail, { flex: 1 }]}>{label}</Text>
+                    <Switch accessibilityLabel={label} value={preferences[kind]} disabled={!enabled || !granted}
+                        onValueChange={value => setPreference(kind, value)} />
+                </View>)}
+            </View>
+        </SettingsPage>
+    );
 }
-
-function NotificationToggle({
-  icon,
-  container,
-  onContainer,
-  title,
-  subtitle,
-  value,
-  onValueChange,
-  disabled = false,
-  position = "single",
-}: {
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  container: string;
-  onContainer: string;
-  title: string;
-  subtitle: string;
-  value: boolean;
-  onValueChange: (value: boolean) => void;
-  disabled?: boolean;
-  position?: GroupPosition;
-}) {
-  return (
-    <View
-      style={[
-        styles.toggleItem,
-        groupedCorners(position),
-        disabled && styles.toggleItemDisabled,
-      ]}
-    >
-      <View style={[styles.toggleIcon, { backgroundColor: container }]}>
-        <MaterialCommunityIcons name={icon} size={20} color={onContainer} />
-      </View>
-      <View style={styles.toggleContent}>
-        <Text
-          style={[styles.toggleTitle, disabled && styles.toggleTitleDisabled]}
-        >
-          {title}
-        </Text>
-        <Text style={styles.toggleSubtitle}>{subtitle}</Text>
-      </View>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
-        disabled={disabled}
-        trackColor={{
-          false: Colors.surface.containerHighest,
-          true: Colors.primary.main,
-        }}
-        thumbColor={value ? Colors.primary.onMain : Colors.text.muted}
-      />
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.surface.background,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-  },
-  backBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: Shape.md,
-    backgroundColor: Colors.surface.containerHigh,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: {
-    ...Typography.titleLarge,
-    fontWeight: "700",
-    color: Colors.text.primary,
-  },
-  content: {
-    padding: Spacing.lg,
-    paddingBottom: 40,
-  },
-  sectionTitle: {
-    ...Typography.titleLarge,
-    fontWeight: "700",
-    color: Colors.text.primary,
-    marginTop: Spacing.lg,
-    marginBottom: Spacing.sm,
-  },
-  // M3E connected list group
-  group: {
-    gap: Group.gap,
-  },
-  toggleItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: Spacing.lg,
-    gap: Spacing.md,
-    backgroundColor: Colors.surface.container,
-  },
-  toggleItemDisabled: {
-    opacity: 0.5,
-  },
-  toggleIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: Shape.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  toggleContent: {
-    flex: 1,
-  },
-  toggleTitle: {
-    ...Typography.bodyLarge,
-    color: Colors.text.primary,
-    fontWeight: "600",
-  },
-  toggleTitleDisabled: {
-    color: Colors.text.muted,
-  },
-  toggleSubtitle: {
-    ...Typography.bodySmall,
-    color: Colors.text.muted,
-    marginTop: 2,
-  },
-});

@@ -14,6 +14,7 @@ import { create } from 'zustand';
 import { createPersonal, deletePersonal, editPersonal, type SplitTargets } from './personal-ledger';
 import { useAuthStore } from './auth-store';
 import { recordSettlement, resolveSettlement } from './settlement-ledger';
+import { isCurrency, type CurrencyCode } from './currency';
 
 export interface Participant {
     uid: string;
@@ -39,6 +40,7 @@ export interface Transaction {
     accountId: string;
     createdAt: Date;
     updatedAt: Date;
+    currency?: CurrencyCode;
 }
 
 export interface Settlement {
@@ -57,6 +59,7 @@ export interface Settlement {
     expiresAt?: Date; // 15 days for auto-approval
     autoApproved?: boolean;
     requestId?: string;
+    currency?: CurrencyCode;
 }
 
 export const mapTransaction = (docSnap: QueryDocumentSnapshot): Transaction => {
@@ -76,6 +79,7 @@ export const mapTransaction = (docSnap: QueryDocumentSnapshot): Transaction => {
         accountId: data.accountId || 'default', // Fallback
         createdAt: new Date(data.createdAt),
         updatedAt: new Date(data.updatedAt),
+        currency: isCurrency(data.currency) ? data.currency : undefined,
     };
 };
 
@@ -94,6 +98,7 @@ export const mapSettlement = (doc: QueryDocumentSnapshot): Settlement => {
         users: data.users,
         requestId: data.requestId,
         accountId: data.accountId,
+        currency: isCurrency(data.currency) ? data.currency : undefined,
         expiresAt: data.expiresAt ? new Date(data.expiresAt) : undefined,
         autoApproved: data.autoApproved,
     };
@@ -139,14 +144,15 @@ export function watchTransactions(
 interface TransactionState {
     transactions: Transaction[];
     settlements: Settlement[];
+    settlementSnapshot?: { uid: string; complete: boolean; failed?: boolean };
     loading: boolean;
     error: string | null;
 
     // Actions
-    addTransaction: (transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'version'>, splits?: SplitTargets) => Promise<string>;
+    addTransaction: (transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'version'>, splits?: SplitTargets, methodId?: string) => Promise<string>;
     updateTransaction: (id: string, updates: Partial<Transaction>) => Promise<void>;
     removeTransaction: (id: string) => Promise<void>;
-    addSettlement: (settlement: Omit<Settlement, 'id'>) => Promise<string>;
+    addSettlement: (settlement: Omit<Settlement, 'id'>, operationId: string) => Promise<string>;
     updateSettlement: (id: string, updates: Partial<Settlement>) => Promise<void>;
     setLoading: (loading: boolean) => void;
 
@@ -161,10 +167,10 @@ export const useTransactionStore = create<TransactionState>((set) => ({
     loading: false,
     error: null,
 
-    addTransaction: async (transaction, splits) => {
+    addTransaction: async (transaction, splits, methodId) => {
         set({ loading: true, error: null });
         try {
-            return await createPersonal(transaction, splits);
+            return await createPersonal(transaction, splits, methodId);
         } catch (error: any) {
             set({ error: error.message });
             throw error;
@@ -199,12 +205,12 @@ export const useTransactionStore = create<TransactionState>((set) => ({
         }
     },
 
-    addSettlement: async (settlement) => {
+    addSettlement: async (settlement, operationId) => {
         const uid = useAuthStore.getState().user?.uid;
         if (!uid) throw new Error("Not authenticated");
         set({ loading: true, error: null });
         try {
-            return await recordSettlement(uid, settlement);
+            return await recordSettlement(uid, settlement, operationId);
         } catch (error: any) {
             set({ error: error.message });
             throw error;
@@ -242,21 +248,31 @@ export const useTransactionStore = create<TransactionState>((set) => ({
         const mine = query(collection(db, 'settlements'), where('users', 'array-contains', uid));
         let recent: Settlement[] = [];
         let pending: Settlement[] = [];
+        let recentReady = false;
+        let pendingReady = !includePending;
+        let failed = false;
+        set({ settlementSnapshot: { uid, complete: false } });
         const publish = () => {
             const merged = new Map([...pending, ...recent].map(entry => [entry.id, entry]));
-            set({ settlements: [...merged.values()].sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime()) });
+            set({
+                settlements: [...merged.values()].sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime()),
+                settlementSnapshot: { uid, complete: recentReady && pendingReady, failed },
+            });
         };
         const onError = (error: Error) => {
             console.error('Settlements subscription error:', error);
-            set({ error: error.message });
+            failed = true;
+            set({ error: error.message, settlementSnapshot: { uid, complete: false, failed } });
         };
         const stopRecent = onSnapshot(query(mine, orderBy('timestamp', 'desc'), limit(includePending ? 200 : 20)),
-            snapshot => {
+            { includeMetadataChanges: true }, snapshot => {
+                recentReady ||= !snapshot.metadata.fromCache;
                 recent = snapshot.docs.map(mapSettlement);
                 publish();
             }, onError);
         const stopPending = includePending ? onSnapshot(query(mine, where('status', 'in', ['pending', 'requested'])),
-            snapshot => {
+            { includeMetadataChanges: true }, snapshot => {
+                pendingReady ||= !snapshot.metadata.fromCache;
                 pending = snapshot.docs.map(mapSettlement);
                 publish();
             }, onError) : undefined;

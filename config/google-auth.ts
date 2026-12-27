@@ -1,5 +1,12 @@
 import { auth } from '@/config/firebase';
-import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
+import {
+    GoogleAuthProvider,
+    linkWithCredential,
+    signInWithCredential,
+    type AuthCredential,
+    type User,
+    type UserCredential,
+} from 'firebase/auth';
 import Constants from 'expo-constants';
 import { Platform, TurboModuleRegistry } from 'react-native';
 
@@ -10,7 +17,10 @@ const sdkAvailable = () => !!TurboModuleRegistry.get('RNGoogleSignin');
 export const googleSignInAvailable = !!webClientId &&
     (Platform.OS === 'android' || (Platform.OS === 'ios' && !!iosClientId)) && sdkAvailable();
 
-export async function signInToFirebaseWithGoogle() {
+async function withGoogleCredential(
+    operation: (credential: AuthCredential) => Promise<UserCredential>,
+    expectedEmail?: string,
+) {
     if (!googleSignInAvailable) throw new Error('Google sign-in is unavailable in this build.');
 
     const { GoogleSignin, isErrorWithCode, statusCodes } = await import('@react-native-google-signin/google-signin');
@@ -24,8 +34,11 @@ export async function signInToFirebaseWithGoogle() {
         const result = await GoogleSignin.signIn();
         if (result.type === 'cancelled') return null;
         accountSelected = true;
+        if (expectedEmail && result.data.user.email.toLowerCase() !== expectedEmail.toLowerCase()) {
+            throw new Error('Choose the Google account with your Budgett email address.');
+        }
         if (!result.data.idToken) throw new Error('Google sign-in did not receive an ID token.');
-        return await signInWithCredential(auth, GoogleAuthProvider.credential(result.data.idToken));
+        return await operation(GoogleAuthProvider.credential(result.data.idToken));
     } catch (error) {
         if (accountSelected) await GoogleSignin.signOut().catch(() => {});
         if (isErrorWithCode(error)) {
@@ -39,6 +52,14 @@ export async function signInToFirebaseWithGoogle() {
         }
         throw error;
     }
+}
+
+export function signInToFirebaseWithGoogle() {
+    return withGoogleCredential(credential => signInWithCredential(auth, credential));
+}
+
+export function linkFirebaseUserWithGoogle(user: User) {
+    return withGoogleCredential(credential => linkWithCredential(user, credential), user.email ?? undefined);
 }
 
 export async function clearGoogleSession() {

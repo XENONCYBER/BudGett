@@ -1,1518 +1,296 @@
-import { equalShares } from "@/store/ledger-math";
-import {
-  SplitMode,
-  SplitOptionModal,
-} from "@/components/transaction/SplitOptionModal";
-import { Avatar } from "@/components/ui/Avatar";
+import { SplitOptionModal, type SplitMode } from "@/components/transaction/SplitOptionModal";
 import { GradientButton } from "@/components/ui/Button";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
-import {
-  Categories,
-  CategoryKey,
-  Colors,
-  Shape,
-  Spacing,
-  Typography
-} from "@/constants/theme";
-import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
+import { FinanceRow } from "@/components/ui/FinanceRow";
+import { Input, SearchInput } from "@/components/ui/Input";
+import { OptionSheet } from "@/components/ui/OptionSheet";
+import { WalletCard } from "@/components/ui/WalletCard";
+import { Categories, Colors, Shape, Spacing, Typography, type CategoryKey } from "@/constants/theme";
+import { useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
+import { useCategoryStore } from "@/store/category-store";
 import { useContactsStore } from "@/store/contacts-store";
+import { formatMoney, walletCurrency } from "@/store/currency";
+import { useFinanceRecords, type PaymentMethod } from "@/store/finance-accounts";
 import { useFriendsStore } from "@/store/friends-store";
+import { equalShares } from "@/store/ledger-math";
+import { dateForDay, dayKey, formatDay } from "@/store/planner-dates";
 import { useSettingsStore } from "@/store/settings-store";
-import { Participant, useTransactionStore } from "@/store/transaction-store";
+import { playTransactionFeedback } from "@/store/transaction-feedback";
+import { useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { router } from "expo-router";
-import React, { useMemo, useState } from "react";
-import {
-  Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import Animated, {
-  FadeIn,
-  FadeInDown
-} from "react-native-reanimated";
+import { router, useLocalSearchParams } from "expo-router";
+import { useRef, useState } from "react";
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-// Local Type Definition if not exported
-type TransactionType = "expense" | "income";
-
-// Helper for M3E connected grid corners (e.g. 3 per row)
-function getGridCorners(index: number, total: number, columns: number = 3) {
-  const isFirstRow = index < columns;
-  const isLastRow = Math.floor(index / columns) === Math.floor((total - 1) / columns);
-  const isFirstCol = index % columns === 0;
-  const isLastCol = index % columns === columns - 1 || index === total - 1;
-
-  return {
-    borderTopLeftRadius: isFirstRow && isFirstCol ? Shape.xl : Shape.xs,
-    borderTopRightRadius: isFirstRow && isLastCol ? Shape.xl : Shape.xs,
-    borderBottomLeftRadius: isLastRow && isFirstCol ? Shape.xl : Shape.xs,
-    borderBottomRightRadius: isLastRow && isLastCol ? Shape.xl : Shape.xs,
-  };
-}
+type EntryType = "expense" | "income";
+type Sheet = "account" | "category" | "people";
 
 export default function CreateTransactionScreen() {
-  const insets = useSafeAreaInsets();
-  // Read defaults once at mount so the form starts on the user's configured
-  // default category/account (Settings → Manage Defaults)
-  const { getCurrencySymbol, defaultAccountId, defaultCategoryId } =
-    useSettingsStore();
-  const [title, setTitle] = useState("");
+  const { top, bottom } = useSafeAreaInsets();
+  const { account: initialAccount } = useLocalSearchParams<{ account?: string }>();
+  const { currency: appCurrency, defaultAccountId, defaultCategoryId } = useSettingsStore();
+  const accounts = useAccountStore(state => state.accounts);
+  const uid = useAuthStore(state => state.user?.uid);
+  const displayName = useUserStore(state => state.profile?.displayName);
+  const customCategories = useCategoryStore(state => state.customCategories);
+  const friends = useFriendsStore(state => state.friends);
+  const contacts = useContactsStore(state => state.contacts);
+  const methods = useFinanceRecords<PaymentMethod>(uid, "paymentMethods");
+
+  const [type, setType] = useState<EntryType>("expense");
+  const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
-  const [transactionType, setTransactionType] =
-    useState<TransactionType>("expense");
-  const [category, setCategory] = useState<CategoryKey>(() =>
-    defaultCategoryId && defaultCategoryId in Categories
-      ? (defaultCategoryId as CategoryKey)
-      : "other"
-  );
-  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(
-    null
-  );
-  const [showAccountPicker, setShowAccountPicker] = useState(false);
-  const [selectedFriends, setSelectedFriends] = useState<string[]>([]);
-  const [selectedContacts, setSelectedContacts] = useState<string[]>([]);
-
-  // Split Logic - default to "exact" (custom) for more intuitive control
-  const [splitType, setSplitType] = useState<SplitMode>("exact");
-  const [splitAmounts, setSplitAmounts] = useState<Record<string, number>>({});
-  const [showSplitModal, setShowSplitModal] = useState(false);
-
-  // Search state for people
-  const [peopleSearch, setPeopleSearch] = useState("");
-  const [showPeopleSearch, setShowPeopleSearch] = useState(false);
-
+  const [accountChoice, setAccountChoice] = useState(initialAccount);
+  const [category, setCategory] = useState(() => defaultCategoryId && (
+    Object.hasOwn(Categories, defaultCategoryId) || customCategories.some(item => item.id === defaultCategoryId)
+  ) ? defaultCategoryId : "other");
   const [note, setNote] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [showNote, setShowNote] = useState(false);
+  const [showDate, setShowDate] = useState(false);
+  const [today] = useState(() => dayKey(new Date()));
+  const [date, setDate] = useState(today);
+  const [methodId, setMethodId] = useState<string>();
+  const [sheet, setSheet] = useState<Sheet>();
+  const [peopleSearch, setPeopleSearch] = useState("");
+  const [friendIds, setFriendIds] = useState<string[]>([]);
+  const [contactIds, setContactIds] = useState<string[]>([]);
+  const [splitMode, setSplitMode] = useState<SplitMode>("exact");
+  const [splitAmounts, setSplitAmounts] = useState<Record<string, number>>({});
+  const [showSplitAmounts, setShowSplitAmounts] = useState(false);
+  const [issue, setIssue] = useState<{ field?: "title" | "amount" | "date"; message: string }>();
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
 
-  const { friends } = useFriendsStore();
-  const { contacts } = useContactsStore();
-  const { addTransaction } = useTransactionStore();
-  const { accounts } = useAccountStore();
-  const { user } = useAuthStore();
-  const { profile } = useUserStore();
-  const activeAccountId =
-    selectedAccountId || defaultAccountId || accounts[0]?.id;
-  const activeAccount = accounts.find((a) => a.id === activeAccountId);
+  const wallets = accounts.filter(account => account.type !== "broker");
+  const wallet = accountChoice
+    ? wallets.find(account => account.id === accountChoice)
+    : wallets.find(account => account.id === defaultAccountId) ?? wallets.find(account => account.isDefault) ?? wallets[0];
+  const code = walletCurrency(wallet, appCurrency);
+  const availableMethods = methods?.items.filter(item => item.walletId === wallet?.id && !item.archived) ?? [];
+  const selectedMethod = availableMethods.find(item => item.id === methodId);
+  const number = /^\d*(?:[.,]\d{0,2})?$/.test(amount.trim()) ? Number(amount.trim().replace(",", ".")) : NaN;
+  const total = Number.isFinite(number) && number > 0 ? number : 0;
+  const isExpense = type === "expense";
+  const people = isExpense ? [...friendIds, ...contactIds] : [];
+  const equal = equalShares(total, people.length + 1);
+  const shareFor = (id: string) => splitMode === "equal" ? equal[people.indexOf(id) + 1] ?? 0 : splitAmounts[id] ?? 0;
+  const othersMinor = people.reduce((sum, id) => sum + Math.round(shareFor(id) * 100), 0);
+  const ours = (Math.round(total * 100) - othersMinor) / 100;
+  const builtIn = Categories[category as CategoryKey];
+  const custom = customCategories.find(item => item.id === category);
 
-  const parsedAmount = parseFloat(amount);
-  const totalAmount = Number.isFinite(parsedAmount) ? parsedAmount : 0;
-  const symbol = getCurrencySymbol();
-
-  // Calculate equal split (total / number of people including self)
-  const totalPeople = selectedFriends.length + selectedContacts.length + 1;
-  const equalAmounts = equalShares(Math.max(0, totalAmount), totalPeople);
-  const equalShareFor = (id: string) => {
-    const index = [...selectedFriends, ...selectedContacts].indexOf(id);
-    return index < 0 ? 0 : equalAmounts[index + 1];
+  const open = (next: Sheet) => {
+    Keyboard.dismiss();
+    setSheet(next);
   };
 
-  // Calculate custom split totals
-  const othersTotal = useMemo(() => {
-    if (splitType === "equal") {
-      return equalAmounts.slice(1).reduce((sum, amount) => sum + amount, 0);
-    }
-    return Object.values(splitAmounts).reduce(
-      (sum, amt) => sum + (amt || 0),
-      0
-    );
-  }, [
-    splitType,
-    splitAmounts,
-    selectedFriends.length,
-    selectedContacts.length,
-    totalAmount,
-  ]);
-
-  const yourShare = Math.max(0, totalAmount - othersTotal);
-
-  // Filter people based on search
-  const filteredFriends = useMemo(() => {
-    if (!peopleSearch.trim()) return friends;
-    const search = peopleSearch.toLowerCase();
-    return friends.filter((f) => f.displayName.toLowerCase().includes(search));
-  }, [friends, peopleSearch]);
-
-  const filteredContacts = useMemo(() => {
-    if (!peopleSearch.trim()) return contacts;
-    const search = peopleSearch.toLowerCase();
-    return contacts.filter((c) => c.name.toLowerCase().includes(search));
-  }, [contacts, peopleSearch]);
-
-  const toggleFriend = (uid: string) => {
-    setSelectedFriends((prev) =>
-      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
-    );
+  const back = () => {
+    if (pending.current) return;
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/activity");
   };
 
-  const toggleContact = (contactId: string) => {
-    setSelectedContacts((prev) =>
-      prev.includes(contactId)
-        ? prev.filter((id) => id !== contactId)
-        : [...prev, contactId]
-    );
-  };
-
-  const handleCreate = async () => {
-    if (!title.trim()) {
-      Alert.alert("Error", "Please enter a title");
+  const save = async () => {
+    if (pending.current) return;
+    if (!name.trim()) { setIssue({ field: "title", message: "Enter what this transaction was for." }); return; }
+    if (!total || !Number.isSafeInteger(Math.round(total * 100))) {
+      setIssue({ field: "amount", message: "Enter an amount greater than zero with up to two decimal places." });
       return;
     }
-    if (!amount || parseFloat(amount) <= 0) {
-      Alert.alert("Error", "Please enter a valid amount");
+    if (!wallet || !uid) { setIssue({ message: "Choose an available account before saving." }); return; }
+    if (methodId && !selectedMethod) { setIssue({ message: "Choose an available payment method or select None." }); return; }
+    if (people.length && code !== appCurrency) {
+      setIssue({ message: `Shared expenses use ${appCurrency}. Choose an account in that currency.` });
       return;
     }
-    if (!activeAccountId) {
-      Alert.alert("Error", "Please select an account");
-      return;
-    }
+    if (people.length && ours < 0) { setIssue({ message: "The selected shares exceed the total expense." }); return; }
 
-    setLoading(true);
-
+    let entryDate: Date;
     try {
-      let participants: Participant[] = [];
+      const now = new Date();
+      entryDate = date === dayKey(now) ? now : dateForDay(date);
+    } catch {
+      setShowDate(true);
+      setIssue({ field: "date", message: "Enter a valid date in YYYY-MM-DD format." });
+      return;
+    }
 
-      // Calculate participants logic for friends AND contacts
-      if (transactionType === "expense") {
-        // Add friends to participants
-        if (selectedFriends.length > 0) {
-          const friendParticipants = selectedFriends.map((uid) => {
-            const friend = friends.find((f) => f.uid === uid);
-            let myAmount = 0;
-
-            if (splitType === "equal") {
-              myAmount = equalShareFor(uid);
-            } else {
-              myAmount = splitAmounts[uid] || 0;
-            }
-
-            return {
-              uid,
-              displayName: friend?.displayName || "Unknown",
-              username: friend?.username || "unknown",
-              amount: myAmount,
-              status: "active" as const,
-            };
-          });
-          participants = [...participants, ...friendParticipants];
-        }
-
-        // Also add contacts to participants for display purposes
-        if (selectedContacts.length > 0) {
-          const contactParticipants = selectedContacts.map((contactId) => {
-            const contact = contacts.find((c) => c.id === contactId);
-            let myAmount = 0;
-
-            if (splitType === "equal") {
-              myAmount = equalShareFor(contactId);
-            } else {
-              myAmount = splitAmounts[contactId] || 0;
-            }
-
-            return {
-              uid: contactId, // Use contact id as uid
-              displayName: contact?.name || "Unknown",
-              username: "", // Contacts don't have usernames
-              amount: myAmount,
-              status: "active" as const,
-            };
-          });
-          participants = [...participants, ...contactParticipants];
-        }
-      }
-
-      if (!user) throw new Error("Not authenticated");
-      const shareFor = (id: string) => splitType === "equal" ? equalShareFor(id) : (splitAmounts[id] || 0);
-      const splitFriends = transactionType === "expense" ? selectedFriends.map(uid => {
-        const friend = friends.find(f => f.uid === uid);
-        if (!friend) throw new Error("A selected friend is no longer available");
-        return { uid, name: friend.displayName, amount: shareFor(uid) };
+    pending.current = true;
+    setSaving(true);
+    setIssue(undefined);
+    try {
+      const splitFriends = isExpense ? friendIds.map(id => {
+        const friend = friends.find(item => item.uid === id);
+        if (!friend) throw new Error("A selected friend is unavailable. Review the split and try again.");
+        return { uid: id, name: friend.displayName, username: friend.username, amount: shareFor(id) };
       }) : [];
-      const splitContacts = transactionType === "expense" ? selectedContacts.map(id => ({
-        id, amount: shareFor(id),
-      })) : [];
+      const splitContacts = isExpense ? contactIds.map(id => {
+        const contact = contacts.find(item => item.id === id);
+        if (!contact) throw new Error("A selected contact is unavailable. Review the split and try again.");
+        return { id, name: contact.name, amount: shareFor(id) };
+      }) : [];
+      const participants = [
+        ...splitFriends.map(person => ({ uid: person.uid, displayName: person.name, username: person.username, amount: person.amount, status: "active" as const })),
+        ...splitContacts.map(person => ({ uid: person.id, displayName: person.name, username: "", amount: person.amount, status: "active" as const })),
+      ];
+      const id = await useTransactionStore.getState().addTransaction({
+        title: name.trim(), amount: isExpense ? -total : total, category: category as CategoryKey,
+        date: entryDate, createdBy: uid, createdByName: displayName || "You", participants,
+        accountId: wallet.id, type, note: note.trim() || null,
+      }, { friends: splitFriends, contacts: splitContacts }, selectedMethod?.id);
 
-      await addTransaction({
-        title: title.trim(),
-        amount: transactionType === "expense" ? -totalAmount : totalAmount,
-        category,
-        date: new Date(),
-        createdBy: user.uid,
-        createdByName: profile?.displayName || "You",
-        participants,
-        accountId: activeAccountId,
-        type: transactionType,
-        note: note.trim() || null,
-      }, { friends: splitFriends, contacts: splitContacts });
-
-      setLoading(false);
-      router.back();
-    } catch (error: any) {
-      setLoading(false);
-      console.error(error);
-      Alert.alert("Error", `Failed to create transaction: ${error.message}`);
+      if (useAuthStore.getState().user?.uid === uid) {
+        void playTransactionFeedback();
+        Keyboard.dismiss();
+        router.replace({ pathname: "/transaction/[id]", params: { id, saved: type } });
+      }
+    } catch (error) {
+      setIssue({ message: error instanceof Error ? error.message : "Could not save. Check your connection and try again." });
+    } finally {
+      pending.current = false;
+      setSaving(false);
     }
   };
+
+  const query = peopleSearch.trim().toLowerCase();
+  const visibleFriends = friends.filter(item => item.displayName.toLowerCase().includes(query));
+  const visibleContacts = contacts.filter(item => item.name.toLowerCase().includes(query));
+  const toggleId = (ids: string[], id: string) => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id];
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
-      <SplitOptionModal
-        visible={showSplitModal}
-        onClose={() => setShowSplitModal(false)}
-        onConfirm={(mode, amounts) => {
-          setSplitType(mode);
-          setSplitAmounts(amounts);
-        }}
-        totalAmount={totalAmount}
-        selectedFriendIds={selectedFriends}
-        selectedContactIds={selectedContacts}
-        currentMode={splitType}
-        currentAmounts={splitAmounts}
-      />
-      {/* Header */}
+    <View style={[styles.screen, { paddingTop: top }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.closeBtn}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close add transaction" disabled={saving} onPress={back} style={styles.close}>
           <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>New Transaction</Text>
-        <View style={{ width: 40 }} />
+        </Pressable>
+        <Text accessibilityRole="header" style={styles.title}>Add transaction</Text>
       </View>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.flex}>
+        <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+          <View style={styles.segment}>
+            {(["expense", "income"] as const).map(item => (
+              <GradientButton key={item} title={item === "expense" ? "Expense" : "Income"} size="sm"
+                variant={type === item ? "primary" : "secondary"} style={styles.flex}
+                accessibilityState={{ selected: type === item }} disabled={saving}
+                onPress={() => { if (type !== item) { setType(item); setMethodId(undefined); } }} />
+            ))}
+          </View>
+          <View style={styles.amountBox}>
+            <Input label={`Amount (${code})`} value={amount} keyboardType="decimal-pad"
+              editable={!saving} onChangeText={setAmount} placeholder="0.00" style={styles.amount}
+              error={issue?.field === "amount" ? issue.message : undefined} containerStyle={styles.field} />
+          </View>
+          <Input label="Description" value={name} editable={!saving} onChangeText={setName}
+            placeholder={isExpense ? "e.g. Groceries" : "e.g. Salary"}
+            error={issue?.field === "title" ? issue.message : undefined} containerStyle={styles.field} />
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={styles.flex}
-      >
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Type + Amount — M3E connected group: segmented toggle on top,
-              tonal amount hero below, seams tight, outer corners big */}
-          <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.heroGroup}>
-            <View style={styles.typeToggle}>
-              <TouchableOpacity
-                onPress={() => setTransactionType("expense")}
-                style={[
-                  styles.typeBtn,
-                  styles.typeBtnLeft,
-                  transactionType === "expense" && styles.typeBtnExpense,
-                ]}
-              >
-                {transactionType === "expense" && (
-                  <MaterialCommunityIcons
-                    name="check"
-                    size={16}
-                    color={Colors.expense}
-                  />
-                )}
-                <Text
-                  style={[
-                    styles.typeText,
-                    transactionType === "expense" && {
-                      color: Colors.expense,
-                      fontWeight: "700",
-                    },
-                  ]}
-                >
-                  Expense
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setTransactionType("income")}
-                style={[
-                  styles.typeBtn,
-                  styles.typeBtnRight,
-                  transactionType === "income" && styles.typeBtnIncome,
-                ]}
-              >
-                {transactionType === "income" && (
-                  <MaterialCommunityIcons
-                    name="check"
-                    size={16}
-                    color={Colors.income}
-                  />
-                )}
-                <Text
-                  style={[
-                    styles.typeText,
-                    transactionType === "income" && {
-                      color: Colors.income,
-                      fontWeight: "700",
-                    },
-                  ]}
-                >
-                  Income
-                </Text>
-              </TouchableOpacity>
+          <FinanceRow title={isExpense ? "Paid from" : "Deposit into"}
+            detail={wallet ? [wallet.name, wallet.purpose, code].filter(Boolean).join(" · ") : "Choose an account"}
+            icon={isExpense ? "wallet-outline" : "bank-transfer-in"} onPress={() => open("account")} disabled={saving} />
+          {availableMethods.length > 0 && isExpense && <View style={styles.formGroup}>
+            <Text style={styles.label}>Payment method (optional)</Text>
+            <View style={styles.options}>
+              <GradientButton title="None" size="sm" disabled={saving} accessibilityState={{ selected: !methodId }}
+                variant={methodId ? "secondary" : "primary"} onPress={() => setMethodId(undefined)} />
+              {availableMethods.map(item => <GradientButton key={item.id}
+                title={item.lastFour ? `${item.label} · •••• ${item.lastFour}` : item.label}
+                size="sm" disabled={saving} accessibilityState={{ selected: methodId === item.id }}
+                variant={methodId === item.id ? "primary" : "secondary"} onPress={() => setMethodId(item.id)} />)}
             </View>
+          </View>}
+          {isExpense && methods?.error && <Text style={styles.detail}>Payment methods could not be loaded.</Text>}
+          <FinanceRow title="Category" detail={custom?.name ?? builtIn?.label ?? "Other"} icon="tag-outline"
+            disabled={saving} onPress={() => open("category")} />
+          <FinanceRow title="Date" detail={date === today ? `Today · ${formatDay(date)}` : formatDay(date)} icon="calendar-blank-outline"
+            disabled={saving} onPress={() => setShowDate(value => !value)} />
+          {showDate && <Input label="Date (YYYY-MM-DD)" value={date} editable={!saving} onChangeText={setDate}
+            maxLength={10} error={issue?.field === "date" ? issue.message : undefined} containerStyle={styles.field} />}
 
-            {/* Amount hero */}
-            <View
-              style={[
-                styles.amountHero,
-                {
-                  backgroundColor:
-                    transactionType === "expense"
-                      ? Colors.errorContainer
-                      : Colors.successContainer,
-                },
-              ]}
-            >
-              <View style={styles.amountRow}>
-                <Text
-                  style={[
-                    styles.currencySymbol,
-                    {
-                      color:
-                        transactionType === "expense"
-                          ? Colors.expense
-                          : Colors.income,
-                    },
-                  ]}
-                >
-                  {transactionType === "expense" ? "−" : "+"}
-                  {symbol}
-                </Text>
-                <TextInput
-                  style={[
-                    styles.amountInput,
-                    {
-                      color:
-                        transactionType === "expense"
-                          ? Colors.expense
-                          : Colors.income,
-                    },
-                  ]}
-                  placeholder="0"
-                  placeholderTextColor={
-                    transactionType === "expense"
-                      ? Colors.expense + "66"
-                      : Colors.income + "66"
-                  }
-                  value={amount}
-                  onChangeText={setAmount}
-                  keyboardType="decimal-pad"
-                />
-              </View>
-            </View>
-          </Animated.View>
-
-          {/* Title Input */}
-          <Animated.View
-            entering={FadeInDown.delay(200).springify()}
-            style={styles.titleField}
-          >
-            <View style={styles.inputContainer}>
-              <MaterialCommunityIcons
-                name="pencil-outline"
-                size={20}
-                color={Colors.text.muted}
-              />
-              <TextInput
-                style={styles.textInput}
-                placeholder="What's this for?"
-                placeholderTextColor={Colors.text.muted}
-                value={title}
-                onChangeText={setTitle}
-              />
-              {title.length > 0 && (
-                <TouchableOpacity onPress={() => setTitle("")}>
-                  <MaterialCommunityIcons
-                    name="close-circle"
-                    size={18}
-                    color={Colors.text.muted}
-                  />
-                </TouchableOpacity>
-              )}
-            </View>
-          </Animated.View>
-
-          {/* Account Selector */}
-          <Animated.View
-            entering={FadeInDown.delay(250).springify()}
-            style={styles.field}
-          >
-            <TouchableOpacity
-              style={styles.selector}
-              onPress={() => setShowAccountPicker(true)}
-            >
-              <View style={styles.selectorContent}>
-                <View
-                  style={[
-                    styles.accountIconWrap,
-                    {
-                      backgroundColor:
-                        activeAccount?.color || Colors.primary.main,
-                    },
-                  ]}
-                >
-                  <MaterialCommunityIcons
-                    name={getValidAccountIcon(activeAccount?.icon) as any}
-                    size={18}
-                    color={Colors.surface.background}
-                  />
-                </View>
-                <Text style={styles.selectorText}>
-                  {activeAccount?.name || "Select Account"}
-                </Text>
-              </View>
-              <MaterialCommunityIcons
-                name="chevron-down"
-                size={20}
-                color={Colors.text.muted}
-              />
-            </TouchableOpacity>
-          </Animated.View>
-
-          {/* Category — M3E wrapped grid */}
-          <Animated.View
-            entering={FadeInDown.delay(300).springify()}
-            style={styles.field}
-          >
-            <View style={styles.categoryGrid}>
-              {(Object.keys(Categories) as CategoryKey[]).map((key, i, arr) => {
-                const cat = Categories[key];
-                const isSelected = category === key;
-                return (
-                  <TouchableOpacity
-                    key={key}
-                    style={[
-                      styles.categoryChip,
-                      getGridCorners(i, arr.length, 3),
-                      isSelected && {
-                        backgroundColor: Colors.surface.containerHighest,
-                      },
-                    ]}
-                    onPress={() => setCategory(key)}
-                    activeOpacity={0.7}
-                  >
-                    {isSelected && (
-                      <MaterialCommunityIcons
-                        name="check"
-                        size={14}
-                        color={cat.color}
-                      />
-                    )}
-                    <CategoryIcon
-                      name={cat.ionIcon}
-                      size={16}
-                      color={isSelected ? cat.color : Colors.text.secondary}
-                    />
-                    <Text
-                      style={[
-                        styles.categoryChipText,
-                        isSelected && {
-                          color: cat.color,
-                          fontWeight: "700",
-                        },
-                      ]}
-                    >
-                      {cat.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </Animated.View>
-
-          {/* Note Input */}
-          <Animated.View
-            entering={FadeInDown.delay(350).springify()}
-            style={styles.field}
-          >
-            <View style={[styles.inputContainer, styles.noteContainer]}>
-              <TextInput
-                style={[styles.textInput, styles.noteInput]}
-                placeholder="Add details..."
-                placeholderTextColor={Colors.text.muted}
-                value={note}
-                onChangeText={setNote}
-                multiline
-                numberOfLines={3}
-              />
-            </View>
-          </Animated.View>
-
-          {/* Split With (for expenses only) */}
-          {transactionType === "expense" && (
-            <Animated.View
-              entering={FadeInDown.delay(400).springify()}
-              style={styles.field}
-            >
-              <View style={styles.splitHeader}>
-                <MaterialCommunityIcons
-                  name="account-group"
-                  size={20}
-                  color={Colors.text.primary}
-                />
-                <Text style={[styles.fieldLabel, { marginBottom: 0, marginLeft: Spacing.sm }]}>
-                  Split with
-                </Text>
-                <View style={{ flex: 1 }} />
-                <TouchableOpacity
-                  onPress={() => {
-                    if (showPeopleSearch) {
-                      setPeopleSearch("");
-                    }
-                    setShowPeopleSearch(!showPeopleSearch);
-                  }}
-                  style={[
-                    styles.splitSearchBtn,
-                    showPeopleSearch && styles.splitSearchBtnActive,
-                  ]}
-                >
-                  <MaterialCommunityIcons
-                    name={showPeopleSearch ? "close" : "magnify"}
-                    size={18}
-                    color={
-                      showPeopleSearch
-                        ? Colors.secondary.onContainer
-                        : Colors.text.secondary
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.splitSearchText,
-                      showPeopleSearch && {
-                        color: Colors.secondary.onContainer,
-                        fontWeight: "700",
-                      },
-                    ]}
-                  >
-                    {showPeopleSearch ? "Close" : "Search"}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.splitContainer}>
-
-                {/* Search Input */}
-                {showPeopleSearch && (
-                  <Animated.View
-                    entering={FadeIn}
-                    style={styles.peopleSearchContainer}
-                  >
-                    <MaterialCommunityIcons name="magnify" size={18} color={Colors.text.muted} />
-                    <TextInput
-                      style={styles.peopleSearchInput}
-                      placeholder="Search friends & contacts..."
-                      placeholderTextColor={Colors.text.muted}
-                      value={peopleSearch}
-                      onChangeText={setPeopleSearch}
-                      autoFocus
-                    />
-                    {peopleSearch.length > 0 && (
-                      <TouchableOpacity onPress={() => setPeopleSearch("")}>
-                        <MaterialCommunityIcons
-                          name="close-circle"
-                          size={18}
-                          color={Colors.text.muted}
-                        />
-                      </TouchableOpacity>
-                    )}
-                  </Animated.View>
-                )}
-
-                {/* Selected People Info */}
-                {(selectedFriends.length > 0 || selectedContacts.length > 0) && (
-                  <View style={styles.selectedPeopleRow}>
-                    <View style={styles.selectedCountBadge}>
-                      <MaterialCommunityIcons
-                        name="account-group"
-                        size={14}
-                        color={Colors.primary.main}
-                      />
-                      <Text style={styles.selectedPeopleCount}>
-                        {selectedFriends.length + selectedContacts.length}{" "}
-                        selected
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      onPress={() => {
-                        setSelectedFriends([]);
-                        setSelectedContacts([]);
-                      }}
-                      style={styles.clearAllBtn}
-                    >
-                      <MaterialCommunityIcons
-                        name="delete-outline"
-                        size={14}
-                        color={Colors.error}
-                      />
-                      <Text style={styles.clearAllText}>Clear</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                {/* Friends Section */}
-                {filteredFriends.length > 0 && (
-                  <View style={styles.splitSection}>
-                    <Text style={styles.splitSectionLabel}>Friends</Text>
-                    <View style={styles.friendsGrid}>
-                      {filteredFriends.map((friend, i) => {
-                        const isSelected = selectedFriends.includes(friend.uid);
-                        return (
-                          <TouchableOpacity
-                            key={friend.uid}
-                            onPress={() => toggleFriend(friend.uid)}
-                            activeOpacity={0.7}
-                            style={[
-                              styles.friendChip,
-                              getGridCorners(i, filteredFriends.length, 3),
-                              isSelected && styles.friendChipSelected,
-                            ]}
-                          >
-                            <Avatar name={friend.displayName} size="md" />
-                            <Text
-                              style={[
-                                styles.friendName,
-                                isSelected && styles.friendNameSelected,
-                              ]}
-                              numberOfLines={1}
-                              adjustsFontSizeToFit
-                            >
-                              {friend.displayName}
-                            </Text>
-                            {isSelected && (
-                              <MaterialCommunityIcons
-                                name="check-circle"
-                                size={16}
-                                color={Colors.primary.onContainer}
-                                style={{ position: "absolute", top: Spacing.sm, right: Spacing.sm }}
-                              />
-                            )}
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </View>
-                )}
-
-                {/* Contacts Section */}
-                {filteredContacts.length > 0 && (
-                  <View style={styles.splitSection}>
-                    <Text style={styles.splitSectionLabel}>Contacts</Text>
-                    <View style={styles.friendsGrid}>
-                      {filteredContacts.map((contact, i) => {
-                        const isSelected = selectedContacts.includes(contact.id);
-                        return (
-                          <TouchableOpacity
-                            key={contact.id}
-                            onPress={() => toggleContact(contact.id)}
-                            activeOpacity={0.7}
-                            style={[
-                              styles.friendChip,
-                              getGridCorners(i, filteredContacts.length, 3),
-                              isSelected && styles.contactChipSelected,
-                            ]}
-                          >
-                            <Avatar name={contact.name} size="md" />
-                            <Text
-                              style={[
-                                styles.friendName,
-                                isSelected && styles.contactNameSelected,
-                              ]}
-                              numberOfLines={1}
-                              adjustsFontSizeToFit
-                            >
-                              {contact.name}
-                            </Text>
-                            {isSelected && (
-                              <MaterialCommunityIcons
-                                name="check-circle"
-                                size={16}
-                                color={Colors.secondary.onContainer}
-                                style={{ position: "absolute", top: Spacing.sm, right: Spacing.sm }}
-                              />
-                            )}
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </View>
-                )}
-
-                {/* No results */}
-                {peopleSearch &&
-                  filteredFriends.length === 0 &&
-                  filteredContacts.length === 0 && (
-                    <View style={styles.noResults}>
-                      <MaterialCommunityIcons
-                        name="magnify"
-                        size={24}
-                        color={Colors.text.muted}
-                      />
-                      <Text style={styles.noResultsText}>
-                        No matches for &quot;{peopleSearch}&quot;
-                      </Text>
-                    </View>
-                  )}
-
-                {friends.length === 0 && contacts.length === 0 && (
-                  <View style={styles.emptyFriends}>
-                    <MaterialCommunityIcons
-                      name="account-group-outline"
-                      size={24}
-                      color={Colors.text.muted}
-                    />
-                    <Text style={styles.emptyText}>
-                      No friends or contacts yet
-                    </Text>
-                  </View>
-                )}
-              </View>
-            </Animated.View>
-          )}
-
-          {/* Split Summary - Only show for expenses */}
-          {transactionType === "expense" &&
-            (selectedFriends.length > 0 || selectedContacts.length > 0) && (
-              <Animated.View entering={FadeIn} style={styles.splitSummary}>
-                <View style={styles.splitSummaryTop}>
-                  <View style={styles.splitSummaryInfo}>
-                    <MaterialCommunityIcons
-                      name="wallet"
-                      size={20}
-                      color={Colors.primary.main}
-                    />
-                    <View>
-                      <Text style={styles.splitTitle}>You pay</Text>
-                      <Text style={styles.splitYourAmount}>
-                        {symbol}
-                        {yourShare.toFixed(2)}
-                      </Text>
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => setShowSplitModal(true)}
-                    style={styles.adjustBtn}
-                  >
-                    <MaterialCommunityIcons
-                      name="tune-variant"
-                      size={16}
-                      color={Colors.primary.onMain}
-                    />
-                    <Text style={styles.adjustBtnText}>Adjust</Text>
-                  </TouchableOpacity>
-                </View>
-                <View style={styles.splitDivider} />
-
-                {/* Detailed Split Breakdown */}
-                <View style={styles.splitBreakdown}>
-                  <Text style={styles.splitBreakdownTitle}>Split Details:</Text>
-
-                  {/* Selected Friends */}
-                  {selectedFriends.map((friendId) => {
-                    const friend = friends.find((f) => f.uid === friendId);
-                    const friendAmount =
-                      splitType === "equal"
-                        ? equalShareFor(friendId)
-                        : splitAmounts[friendId] || 0;
-                    return (
-                      <View key={friendId} style={styles.splitPersonRow}>
-                        <View style={styles.splitPersonInfo}>
-                          <View style={styles.splitPersonAvatar}>
-                            <Text style={styles.splitPersonAvatarText}>
-                              {friend?.displayName?.charAt(0).toUpperCase() ||
-                                "?"}
-                            </Text>
-                          </View>
-                          <Text style={styles.splitPersonName}>
-                            {friend?.displayName || "Unknown"}
-                          </Text>
-                        </View>
-                        <Text style={styles.splitPersonAmount}>
-                          {symbol}
-                          {friendAmount.toFixed(2)}
-                        </Text>
-                      </View>
-                    );
-                  })}
-
-                  {/* Selected Contacts */}
-                  {selectedContacts.map((contactId) => {
-                    const contact = contacts.find((c) => c.id === contactId);
-                    const contactAmount =
-                      splitType === "equal"
-                        ? equalShareFor(contactId)
-                        : splitAmounts[contactId] || 0;
-                    return (
-                      <View key={contactId} style={styles.splitPersonRow}>
-                        <View style={styles.splitPersonInfo}>
-                          <View
-                            style={[
-                              styles.splitPersonAvatar,
-                              styles.splitContactAvatar,
-                            ]}
-                          >
-                            <Text style={styles.splitPersonAvatarText}>
-                              {contact?.name?.charAt(0).toUpperCase() || "?"}
-                            </Text>
-                          </View>
-                          <View>
-                            <Text style={styles.splitPersonName}>
-                              {contact?.name || "Unknown"}
-                            </Text>
-                            <Text style={styles.splitContactLabel}>
-                              Contact
-                            </Text>
-                          </View>
-                        </View>
-                        <Text style={styles.splitPersonAmount}>
-                          {symbol}
-                          {contactAmount.toFixed(2)}
-                        </Text>
-                      </View>
-                    );
-                  })}
-                </View>
-              </Animated.View>
-            )}
+          {isExpense && <FinanceRow title="Split with people" detail={people.length ? `${people.length} selected` : "Optional"}
+            icon="account-group-outline" onPress={() => open("people")} disabled={saving} />}
+          {people.length > 0 && <View style={styles.amountBox}>
+            <Text style={styles.detail}>Paid by you · {formatMoney(total, code)} {code}</Text>
+            <Text style={styles.detail}>{ours < 0 ? "Over-allocated by" : "Your share"} · {formatMoney(Math.abs(ours), code)} {code}</Text>
+            {code !== appCurrency && <Text style={styles.error}>Choose a wallet in {appCurrency} for a shared expense.</Text>}
+            <GradientButton title={splitMode === "equal" ? "Edit equal split" : "Set split amounts"} size="sm"
+              disabled={saving || !total} variant="secondary"
+              onPress={() => { Keyboard.dismiss(); setShowSplitAmounts(true); }} />
+          </View>}
+          {showNote ? <Input label="Note (optional)" value={note} onChangeText={setNote} editable={!saving} multiline
+            containerStyle={styles.field} /> :
+            <FinanceRow title="Add a note" icon="note-text-outline" disabled={saving} onPress={() => setShowNote(true)} />}
         </ScrollView>
-
-        {/* Bottom Button */}
-        <View
-          style={[
-            styles.bottomBar,
-            { paddingBottom: Math.max(insets.bottom, 16) },
-          ]}
-        >
-          <GradientButton
-            title={transactionType === "expense" ? "Add Expense" : "Add Income"}
-            size="lg"
-            loading={loading}
-            onPress={handleCreate}
-          />
+        <View style={[styles.footer, { paddingBottom: Math.max(bottom, Spacing.sm) }]}>
+          {issue && <Text accessibilityLiveRegion="polite" style={styles.error}>{issue.message}</Text>}
+          <GradientButton title={isExpense ? "Save expense" : "Save income"} loading={saving} onPress={() => void save()} />
         </View>
       </KeyboardAvoidingView>
 
-      {/* Account Picker Modal */}
-      <Modal visible={showAccountPicker} transparent animationType="fade">
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setShowAccountPicker(false)}
-        >
-          <Animated.View entering={FadeIn} style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Select Account</Text>
-            {accounts.map((account) => {
-              const isSelected = activeAccountId === account.id;
-              return (
-                <TouchableOpacity
-                  key={account.id}
-                  style={[
-                    styles.modalItem,
-                    isSelected && { backgroundColor: Colors.surface.containerHigh },
-                  ]}
-                  onPress={() => {
-                    setSelectedAccountId(account.id);
-                    setShowAccountPicker(false);
-                  }}
-                >
-                  <View style={styles.modalItemLeft}>
-                    <View
-                      style={[
-                        styles.modalItemIconWrap,
-                        { backgroundColor: account.color },
-                      ]}
-                    >
-                      <MaterialCommunityIcons
-                        name={getValidAccountIcon(account.icon) as any}
-                        size={20}
-                        color={Colors.surface.background}
-                      />
-                    </View>
-                    <View>
-                      <Text
-                        style={[
-                          styles.modalItemText,
-                          isSelected && { color: account.color },
-                        ]}
-                      >
-                        {account.name}
-                      </Text>
-                      <Text style={styles.modalItemSub}>
-                        {getCurrencySymbol()}
-                        {account.balance.toLocaleString()}
-                      </Text>
-                    </View>
-                  </View>
-                  {isSelected && (
-                    <MaterialCommunityIcons
-                      name="check"
-                      size={20}
-                      color={account.color}
-                    />
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </Animated.View>
-        </TouchableOpacity>
-      </Modal>
+      <OptionSheet visible={sheet === "account"} title="Choose account" onClose={() => setSheet(undefined)}>
+        {wallets.map(item => <WalletCard key={item.id} account={item} currency={appCurrency}
+          selected={wallet?.id === item.id} onPress={() => {
+            setAccountChoice(item.id);
+            if (wallet?.id !== item.id) setMethodId(undefined);
+            setSheet(undefined);
+          }} />)}
+        {!wallets.length && <FinanceRow title="Add an account" icon="wallet-plus-outline" onPress={() => {
+          setSheet(undefined);
+          router.push({ pathname: "/settings/accounts/[id]", params: { id: "new" } });
+        }} />}
+      </OptionSheet>
+      <OptionSheet visible={sheet === "category"} title="Choose category" onClose={() => setSheet(undefined)}>
+        {[...Object.entries(Categories).map(([key, item]) => ({ key, label: item.label, icon: item.ionIcon, color: item.color })),
+          ...customCategories.map(item => ({ key: item.id, label: item.name, icon: item.icon, color: item.color }))].map(item => (
+          <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected: category === item.key }}
+            style={styles.categoryRow} onPress={() => { setCategory(item.key); setSheet(undefined); }}>
+            <CategoryIcon name={item.icon} color={item.color} size={20} contained />
+            <Text style={styles.categoryName}>{item.label}</Text>
+            {category === item.key && <MaterialCommunityIcons name="check" size={20} color={Colors.primary.main} />}
+          </Pressable>
+        ))}
+      </OptionSheet>
+      <OptionSheet visible={sheet === "people"} title="Split with people" onClose={() => setSheet(undefined)}>
+        <SearchInput accessibilityLabel="Search people" placeholder="Search people" value={peopleSearch}
+          onChangeText={setPeopleSearch} onClear={() => setPeopleSearch("")} />
+        {visibleFriends.map(item => <FinanceRow key={item.uid} title={item.displayName} detail="Friend" icon="account-outline"
+          selected={friendIds.includes(item.uid)} onPress={() => setFriendIds(ids => toggleId(ids, item.uid))} />)}
+        {visibleContacts.map(item => <FinanceRow key={item.id} title={item.name} detail="Private contact" icon="contacts-outline"
+          selected={contactIds.includes(item.id)} onPress={() => setContactIds(ids => toggleId(ids, item.id))} />)}
+        {!visibleFriends.length && !visibleContacts.length && <Text style={styles.detail}>
+          {query ? "No people match your search." : "Add friends or contacts in People to split this expense."}
+        </Text>}
+        <GradientButton title={people.length ? `Done · ${people.length} selected` : "Done"} onPress={() => setSheet(undefined)} />
+      </OptionSheet>
+      {showSplitAmounts && <SplitOptionModal visible onClose={() => setShowSplitAmounts(false)}
+        onConfirm={(mode, amounts) => { setSplitMode(mode); setSplitAmounts(amounts); }}
+        totalAmount={total} selectedFriendIds={friendIds} selectedContactIds={contactIds}
+        currentMode={splitMode} currentAmounts={splitAmounts} currency={code} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.surface.background,
-  },
-  flex: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-  },
-  closeBtn: {
-    width: 40,
-    height: 40,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    ...Typography.titleLarge,
-    color: Colors.text.primary,
-  },
-  scrollContent: {
-    paddingHorizontal: Spacing.xl,
-    paddingBottom: 120,
-  },
-  // Hero group — connected type toggle + amount block
-  heroGroup: {
-    gap: 3,
-    marginBottom: Spacing.xl,
-  },
-  typeToggle: {
-    flexDirection: "row",
-    gap: 3,
-  },
-  typeBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: Spacing.md,
-    borderRadius: Shape.xs,
-    gap: Spacing.xs,
-    backgroundColor: Colors.surface.container,
-  },
-  typeBtnLeft: {
-    borderTopLeftRadius: Shape.xxl,
-  },
-  typeBtnRight: {
-    borderTopRightRadius: Shape.xxl,
-  },
-  typeBtnExpense: {
-    backgroundColor: Colors.errorContainer,
-  },
-  typeBtnIncome: {
-    backgroundColor: Colors.successContainer,
-  },
-  typeText: {
-    ...Typography.labelLarge,
-    color: Colors.text.muted,
-  },
-  // Amount hero
-  amountHero: {
-    alignItems: "center",
-    paddingVertical: Spacing.xl,
-    borderTopLeftRadius: Shape.xs,
-    borderTopRightRadius: Shape.xs,
-    borderBottomLeftRadius: Shape.xxl,
-    borderBottomRightRadius: Shape.xxl,
-  },
-  amountRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  currencySymbol: {
-    ...Typography.amountLarge,
-    marginRight: Spacing.xs,
-  },
-  amountInput: {
-    ...Typography.amountLarge,
-    minWidth: 100,
-  },
-  // Fields
-  field: {
-    marginBottom: Spacing.lg,
-    zIndex: 1,
-  },
-  titleField: {
-    marginBottom: Spacing.lg,
-    zIndex: 100,
-  },
-  fieldLabel: {
-    ...Typography.titleSmall,
-    color: Colors.text.primary,
-    fontWeight: '600' as const,
-    marginBottom: Spacing.md,
-  },
-  inputContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.xl,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    gap: Spacing.md,
-  },
-  textInput: {
-    flex: 1,
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
-  },
-  noteContainer: {
-    alignItems: "flex-start",
-    minHeight: 100,
-  },
-  noteInput: {
-    textAlignVertical: "top",
-    paddingTop: 0,
-  },
-  // Selector
-  selector: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.xl,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-  },
-  selectorContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.md,
-  },
-  selectorIcon: {
-    fontSize: 20,
-  },
-  accountIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: Shape.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  selectorIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: Shape.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  selectorText: {
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
-  },
-  // Category grid (M3 connected buttons)
-  categoryGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 3,
-  },
-  categoryChip: {
-    width: "32%", // 3 per row approximately
-    flexGrow: 1,
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.xs,
-    paddingHorizontal: Spacing.xs,
-    paddingVertical: Spacing.md,
-    backgroundColor: Colors.surface.containerHigh,
-  },
-  categoryChipText: {
-    ...Typography.labelSmall,
-    color: Colors.text.secondary,
-    textAlign: "center",
-  },
-  // Modal item styles
-  modalItemIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: Shape.lg,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: Spacing.md,
-  },
-  // Friends
-  splitHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.sm,
-  },
-  splitHeaderActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-  },
-  splitActionBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: Shape.md,
-    backgroundColor: Colors.surface.container,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  splitActionBtnActive: {
-    backgroundColor: Colors.primary.main,
-  },
-  splitContainer: {
-    // Rows render as an M3E connected group directly on the background
-  },
-  splitSection: {
-    marginBottom: Spacing.md,
-  },
-  splitSectionLabel: {
-    ...Typography.labelLarge,
-    color: Colors.text.secondary,
-    fontWeight: '600' as const,
-    marginBottom: Spacing.sm,
-  },
-  splitOptionsBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: Colors.primary.container,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: Shape.md,
-  },
-  splitOptionsText: {
-    ...Typography.labelSmall,
-    color: Colors.primary.main,
-    fontWeight: "600",
-  },
-  // Split Search Button — M3E tonal pill with label, aligned to header baseline
-  splitSearchBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    height: 36,
-    paddingHorizontal: Spacing.md,
-    borderRadius: Shape.lg,
-    backgroundColor: Colors.surface.container,
-  },
-  splitSearchBtnActive: {
-    backgroundColor: Colors.secondary.container,
-  },
-  splitSearchText: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
-  },
-  // Selected People Row
-  selectedPeopleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: Spacing.md,
-    paddingVertical: Spacing.xs,
-  },
-  selectedCountBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    backgroundColor: Colors.primary.container,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: Shape.full,
-  },
-  clearAllBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-  },
-  // People Search
-  peopleSearchContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.lg,
-    paddingHorizontal: Spacing.md,
-    marginBottom: Spacing.md,
-    gap: Spacing.sm,
-  },
-  peopleSearchInput: {
-    flex: 1,
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
-    paddingVertical: Spacing.md,
-  },
-  // Selected People Summary
-  selectedPeopleSummary: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    backgroundColor: Colors.primary.container,
-    borderRadius: Shape.md,
-    marginBottom: Spacing.md,
-  },
-  selectedPeopleCount: {
-    ...Typography.labelMedium,
-    color: Colors.primary.onContainer,
-    fontWeight: "600",
-  },
-  clearAllText: {
-    ...Typography.labelSmall,
-    color: Colors.error,
-  },
-  // No Results
-  noResults: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: Spacing.xl,
-    gap: Spacing.sm,
-  },
-  noResultsText: {
-    ...Typography.bodyMedium,
-    color: Colors.text.muted,
-  },
-  emptyFriends: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: Spacing.xl,
-    gap: Spacing.sm,
-  },
-  emptyText: {
-    ...Typography.bodyMedium,
-    color: Colors.text.muted,
-  },
-  friendsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 3,
-  },
-  friendChip: {
-    width: "32%",
-    flexGrow: 1,
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.xs,
-    padding: Spacing.sm,
-    backgroundColor: Colors.surface.container,
-    position: "relative",
-  },
-  friendChipSelected: {
-    backgroundColor: Colors.primary.container,
-  },
-  contactChipSelected: {
-    backgroundColor: Colors.secondary.container,
-  },
-  friendName: {
-    ...Typography.labelSmall,
-    color: Colors.text.primary,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-  friendNameSelected: {
-    color: Colors.primary.onContainer,
-    fontWeight: '700',
-  },
-  contactNameSelected: {
-    color: Colors.secondary.onContainer,
-    fontWeight: '700',
-  },
-  // Split Summary
-  splitSummary: {
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.xl,
-    padding: Spacing.lg,
-    marginTop: Spacing.sm,
-  },
-  splitSummaryTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.sm,
-  },
-  splitSummaryInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-  },
-  splitSummaryBottom: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  adjustBtn: {
-    backgroundColor: Colors.primary.main,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
-    borderRadius: Shape.full,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-  },
-  adjustBtnText: {
-    ...Typography.labelMedium,
-    color: Colors.primary.onMain,
-    fontWeight: "700",
-  },
-  splitTitle: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-  },
-  splitYourAmount: {
-    ...Typography.titleLarge,
-    color: Colors.primary.main,
-    fontWeight: "700",
-  },
-  splitDivider: {
-    height: 1,
-    backgroundColor: Colors.outlineVariant,
-    marginVertical: Spacing.sm,
-  },
-  // Split Breakdown
-  splitBreakdown: {
-    marginTop: Spacing.xs,
-  },
-  splitBreakdownTitle: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-    marginBottom: Spacing.sm,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  splitPersonRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.outlineVariant,
-  },
-  splitPersonInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    flex: 1,
-  },
-  splitPersonAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Colors.primary.container,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  splitContactAvatar: {
-    backgroundColor: Colors.successContainer,
-  },
-  splitPersonAvatarText: {
-    ...Typography.labelMedium,
-    color: Colors.primary.onContainer,
-    fontWeight: "600",
-  },
-  splitPersonName: {
-    ...Typography.bodyMedium,
-    color: Colors.text.primary,
-    fontWeight: "500",
-  },
-  splitContactLabel: {
-    ...Typography.labelSmall,
-    color: Colors.income,
-    fontSize: 10,
-  },
-  splitPersonAmount: {
-    ...Typography.bodyMedium,
-    color: Colors.text.secondary,
-    fontWeight: "600",
-  },
-  splitAmountLabel: {
-    ...Typography.bodySmall,
-    color: Colors.text.secondary,
-  },
-  splitAmount: {
-    ...Typography.titleMedium,
-    color: Colors.primary.main,
-    fontWeight: "700",
-  },
-  // Bottom
-  bottomBar: {
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.lg,
-    backgroundColor: Colors.surface.background,
-  },
-  // Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.7)",
-    justifyContent: "flex-end",
-  },
-  modalContent: {
-    backgroundColor: Colors.surface.container,
-    borderTopLeftRadius: Shape.xxl,
-    borderTopRightRadius: Shape.xxl,
-    paddingTop: Spacing.xl,
-    paddingBottom: Spacing.xxl,
-    maxHeight: "70%",
-  },
-  modalTitle: {
-    ...Typography.titleLarge,
-    color: Colors.text.primary,
-    fontWeight: "700",
-    textAlign: "center",
-    marginBottom: Spacing.lg,
-  },
-  modalScroll: {
-    maxHeight: 400,
-  },
-  modalItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.lg,
-  },
-  modalItemLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.lg,
-  },
-  modalItemIcon: {
-    fontSize: 24,
-  },
-  categoryIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: Shape.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalItemText: {
-    ...Typography.bodyLarge,
-    color: Colors.text.primary,
-  },
-  modalItemSub: {
-    ...Typography.bodySmall,
-    color: Colors.text.muted,
-    marginTop: 2,
-  },
+  screen: { flex: 1, backgroundColor: Colors.surface.background },
+  flex: { flex: 1 },
+  header: { flexDirection: "row", alignItems: "center", gap: Spacing.sm, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
+  close: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
+  title: { ...Typography.pageTitle, flex: 1, color: Colors.text.primary },
+  form: { padding: Spacing.lg, gap: Spacing.md },
+  segment: { flexDirection: "row", gap: Spacing.sm },
+  field: { marginBottom: 0 },
+  amountBox: { padding: Spacing.md, backgroundColor: Colors.surface.container, borderRadius: Shape.lg, gap: Spacing.sm },
+  amount: Typography.financialTotal,
+  formGroup: { gap: Spacing.sm, paddingVertical: Spacing.sm },
+  label: { ...Typography.titleSmall, color: Colors.text.primary },
+  options: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
+  detail: { ...Typography.bodyMedium, color: Colors.text.secondary },
+  error: { ...Typography.bodyMedium, color: Colors.error },
+  footer: { paddingTop: Spacing.sm, paddingHorizontal: Spacing.lg, gap: Spacing.sm,
+    backgroundColor: Colors.surface.container, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.outline },
+  categoryRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: Spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.outline, paddingVertical: Spacing.sm },
+  categoryName: { ...Typography.titleMedium, color: Colors.text.primary, flex: 1 },
 });

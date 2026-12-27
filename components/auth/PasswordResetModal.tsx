@@ -39,11 +39,11 @@ export function PasswordResetModal({ initialEmail, onClose }: {
   };
 
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose}>
+    <Modal transparent animationType="none" onRequestClose={onClose}>
       <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           <View style={styles.card} accessibilityViewIsModal>
-            <Text style={styles.title}>{requestedEmail ? "Check your email" : "Reset your password"}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{requestedEmail ? "Check your email" : "Reset your password"}</Text>
             {requestedEmail ? (
               <>
                 <Text style={styles.body} accessibilityLiveRegion="polite">

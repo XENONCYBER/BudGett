@@ -13,7 +13,7 @@ import {
 import { useCategoryStore } from "@/store/category-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 // Pastel avatar palette (matches the theme's tone-80 set)
 const avatarColorPalette = [
@@ -44,6 +44,7 @@ interface TransactionCardProps {
   date: Date;
   isExpense: boolean;
   note?: string | null;
+  context?: string;
   participants?: Participant[];
   formatCurrency: (n: number) => string;
   /** M3E connected-group position — cards on the same date share seams */
@@ -58,10 +59,13 @@ export const TransactionCard = React.memo(function TransactionCard({
   date,
   isExpense,
   note,
+  context,
   participants = [],
   formatCurrency,
   groupPosition = "single",
 }: TransactionCardProps) {
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 360 || fontScale > 1.3;
   const getCategoryById = useCategoryStore((s) => s.getCategoryById);
 
   // Get category info (built-in or custom)
@@ -91,7 +95,7 @@ export const TransactionCard = React.memo(function TransactionCard({
 
   return (
     <View style={[styles.card, groupedCorners(groupPosition)]}>
-      <View style={styles.cardContent}>
+      <View style={[styles.cardContent, stacked && styles.stacked]}>
         {/* Left: Icon */}
         <CategoryIcon
           name={ionIconName || "dots-hexagon"}
@@ -103,7 +107,7 @@ export const TransactionCard = React.memo(function TransactionCard({
 
         {/* Middle: Info */}
         <View style={styles.infoSection}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={styles.title}>
             {title}
           </Text>
           <View style={styles.subtitleRow}>
@@ -148,6 +152,7 @@ export const TransactionCard = React.memo(function TransactionCard({
               </View>
             )}
           </View>
+          {context ? <Text style={styles.context}>{context}</Text> : null}
         </View>
 
         {/* Right: [note icon] | amount — note badge is unmissable */}
@@ -190,6 +195,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.md,
   },
+  stacked: { flexWrap: "wrap" },
   iconContainer: {
     width: 44,
     height: 44,
@@ -209,9 +215,11 @@ const styles = StyleSheet.create({
   },
   subtitleRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: Spacing.xs,
   },
+  context: { ...Typography.bodySmall, color: Colors.text.secondary, marginTop: 2 },
   category: {
     ...Typography.labelSmall,
     color: Colors.text.muted,
@@ -255,6 +263,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
+    maxWidth: "100%",
+    flexShrink: 1,
     gap: Spacing.sm,
   },
   noteBadge: {
@@ -271,7 +281,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.outline,
   },
   amount: {
-    ...Typography.titleMedium,
-    fontWeight: "700",
+    ...Typography.financialValue,
+    flexShrink: 1,
+    textAlign: "right",
   },
 });

@@ -5,6 +5,7 @@ import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { approveExpiredShares } from "@/store/shared-transaction-store";
 import { useTransactionStore } from "@/store/transaction-store";
+import { useDeviceNotifications } from "@/store/use-device-notifications";
 import { useUserStore } from "@/store/user-store";
 import { DarkTheme, ThemeProvider } from "@react-navigation/native";
 import { Stack, useRootNavigationState, useRouter, useSegments } from "expo-router";
@@ -13,7 +14,7 @@ import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, AppState, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import "react-native-reanimated";
+import { useReducedMotion } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 // Custom dark theme for the app
@@ -37,7 +38,7 @@ export const unstable_settings = {
 function useFirebaseSubscriptions(uid: string | undefined) {
   const segments: readonly string[] = useSegments();
   const [area, screen] = segments;
-  const peopleTab = area === "(tabs)" && (screen === "friends" || screen === "profile");
+  const peopleTab = area === "(tabs)" && screen === "friends";
   const needsFriends = peopleTab || area === "person" || area === "settle" ||
     (area === "transaction" && screen === "create");
   const needsContacts = peopleTab || area === "person" ||
@@ -104,6 +105,7 @@ export default function RootLayout() {
   const navigationKey = useRootNavigationState()?.key;
   const segments: readonly string[] = useSegments();
   const [area, screen] = segments;
+  const reduceMotion = useReducedMotion();
   const initialized = useAuthStore((s) => s.initialized);
   const uid = useAuthStore((s) => s.user?.uid);
   const profileUid = useUserStore((s) => s.profile?.uid);
@@ -152,6 +154,7 @@ export default function RootLayout() {
   }, [ready, profileError]);
 
   useFirebaseSubscriptions(hasProfile ? uid : undefined);
+  useDeviceNotifications(ready && hasProfile ? uid : undefined);
 
   return (
     <SafeAreaProvider>
@@ -162,7 +165,7 @@ export default function RootLayout() {
               headerStyle: { backgroundColor: Colors.surface.background },
               headerTintColor: Colors.text.primary,
               contentStyle: { backgroundColor: Colors.surface.background },
-              animation: "default",
+              animation: reduceMotion ? "none" : "default",
               fullScreenGestureEnabled: true,
               gestureDirection: "horizontal",
             }}
@@ -175,7 +178,7 @@ export default function RootLayout() {
                 options={{
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "slide_from_right",
+                  animation: reduceMotion ? "none" : "slide_from_right",
                   animationDuration: 150,
                 }}
               />
@@ -184,7 +187,7 @@ export default function RootLayout() {
                 options={{
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "fade_from_bottom",
+                  animation: reduceMotion ? "none" : "fade_from_bottom",
                   animationDuration: 250,
                   gestureEnabled: true,
                   gestureDirection: "vertical",
@@ -195,7 +198,7 @@ export default function RootLayout() {
                 options={{
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "slide_from_right",
+                  animation: reduceMotion ? "none" : "slide_from_right",
                   animationDuration: 150,
                 }}
               />
@@ -205,7 +208,7 @@ export default function RootLayout() {
                   title: "Settlements",
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "slide_from_right",
+                  animation: reduceMotion ? "none" : "slide_from_right",
                   animationDuration: 150,
                 }}
               />
@@ -216,7 +219,7 @@ export default function RootLayout() {
                   title: "Settle Up",
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "slide_from_right",
+                  animation: reduceMotion ? "none" : "slide_from_right",
                   animationDuration: 150,
                 }}
               />
@@ -227,7 +230,7 @@ export default function RootLayout() {
                   title: "Settings",
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "slide_from_right",
+                  animation: reduceMotion ? "none" : "slide_from_right",
                   animationDuration: 150,
                 }}
               />
@@ -236,7 +239,7 @@ export default function RootLayout() {
                 options={{
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "slide_from_right",
+                  animation: reduceMotion ? "none" : "slide_from_right",
                   animationDuration: 150,
                 }}
               />
@@ -245,7 +248,7 @@ export default function RootLayout() {
                 options={{
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "slide_from_right",
+                  animation: reduceMotion ? "none" : "slide_from_right",
                   animationDuration: 150,
                 }}
               />
@@ -254,7 +257,7 @@ export default function RootLayout() {
                 options={{
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "slide_from_right",
+                  animation: reduceMotion ? "none" : "slide_from_right",
                   animationDuration: 150,
                 }}
               />
@@ -263,7 +266,7 @@ export default function RootLayout() {
                 options={{
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "slide_from_right",
+                  animation: reduceMotion ? "none" : "slide_from_right",
                   animationDuration: 150,
                 }}
               />
@@ -272,16 +275,18 @@ export default function RootLayout() {
                 options={{
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "slide_from_right",
+                  animation: reduceMotion ? "none" : "slide_from_right",
                   animationDuration: 150,
                 }}
               />
+              <Stack.Screen name="settings/backup" options={{ headerShown: false }} />
+              <Stack.Screen name="settings/planner" options={{ headerShown: false }} />
               <Stack.Screen
                 name="settings/categories"
                 options={{
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "slide_from_right",
+                  animation: reduceMotion ? "none" : "slide_from_right",
                   animationDuration: 150,
                 }}
               />
@@ -290,7 +295,7 @@ export default function RootLayout() {
                 options={{
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "slide_from_right",
+                  animation: reduceMotion ? "none" : "slide_from_right",
                   animationDuration: 150,
                 }}
               />
@@ -299,7 +304,7 @@ export default function RootLayout() {
                 options={{
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: "slide_from_right",
+                  animation: reduceMotion ? "none" : "slide_from_right",
                   animationDuration: 150,
                 }}
               />

@@ -5,6 +5,7 @@ import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
 import { ContactTransaction, useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
+import { formatMoney } from "@/store/currency";
 import { useSettingsStore } from "@/store/settings-store";
 import {
     SharedTransaction,
@@ -59,6 +60,7 @@ interface EntryVM {
 
 export default function PersonDetailScreen() {
   const insets = useSafeAreaInsets();
+  const currencyCode = useSettingsStore(state => state.currency);
   const { id, type } = useLocalSearchParams<{ id: string; type?: string }>();
 
   const { friends } = useFriendsStore();
@@ -245,7 +247,8 @@ export default function PersonDetailScreen() {
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <View style={styles.header}>
           <TouchableOpacity
-            onPress={() => router.back()}
+            accessibilityRole="button" accessibilityLabel="Back"
+            onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/friends")}
             style={styles.backBtn}
           >
             <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
@@ -282,7 +285,7 @@ export default function PersonDetailScreen() {
         return result;
       }
       return null;
-    } catch (_) {
+    } catch {
       return null;
     }
   };
@@ -650,13 +653,13 @@ export default function PersonDetailScreen() {
       {/* Settle-all confirm */}
       <ConfirmDialog
         visible={showSettleConfirm}
-        title="Settle Up"
+        title="Mark entries as settled"
         message={`Mark all ${activeEntries.length} active entr${
           activeEntries.length === 1 ? "y" : "ies"
-        } with ${personData.name} as settled? They'll move to history.`}
+        } with ${personData.name} as settled? Budgett will move the entries to history. Any actual payment happens separately.`}
         icon="checkmark-done"
         iconColor={Colors.success}
-        confirmText="Settle All"
+        confirmText="Mark as settled"
         confirmColor={Colors.success}
         onConfirm={confirmSettleUp}
         onCancel={() => setShowSettleConfirm(false)}
@@ -694,10 +697,11 @@ export default function PersonDetailScreen() {
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn}
+          onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/friends")}>
           <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle} numberOfLines={1}>
+        <Text accessibilityRole="header" style={styles.headerTitle}>
           {personData.name}
         </Text>
         <View style={{ width: 44 }} />
@@ -844,7 +848,7 @@ export default function PersonDetailScreen() {
 
           <View style={styles.heroBalanceBlock}>
             <Text style={styles.heroBalanceLabel}>
-              {isSettled ? "All settled up" : youOwe ? "You owe" : "Owes you"}
+              {isSettled ? "Settled up" : youOwe ? `You owe ${personData.name}` : `${personData.name} owes you`}
             </Text>
             {isSettled ? (
               <MaterialCommunityIcons
@@ -859,11 +863,8 @@ export default function PersonDetailScreen() {
                   styles.heroBalance,
                   { color: youOwe ? Colors.tertiary.main : Colors.income },
                 ]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
               >
-                {symbol}
-                {Math.abs(balance).toFixed(2)}
+                {formatMoney(Math.abs(balance), currencyCode)} {currencyCode}
               </Text>
             )}
           </View>
@@ -912,7 +913,7 @@ export default function PersonDetailScreen() {
                 { color: Colors.secondary.onContainer },
               ]}
             >
-              Settle Up
+              Mark settled
             </Text>
           </TouchableOpacity>
 
@@ -941,7 +942,7 @@ export default function PersonDetailScreen() {
         {/* Active entries */}
         <Animated.View entering={FadeInDown.delay(250).springify()}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Active</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Open entries</Text>
             {activeEntries.length > 0 && !selectionMode && (
               <Text style={styles.sectionHint}>Long-press to select</Text>
             )}
@@ -1473,7 +1474,7 @@ export default function PersonDetailScreen() {
                           await deleteContactTransactions([selectedEntry.id]);
                         }
                         showToast("Entry deleted", "success");
-                      } catch (_) {
+                      } catch {
                         showToast("Failed to delete", "error");
                       }
                     }}

@@ -8,7 +8,6 @@ import { useAuthStore } from "@/store/auth-store";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -17,12 +16,12 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
+  const [formError, setFormError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ email?: string; password?: string }>(
@@ -47,12 +46,13 @@ export default function LoginScreen() {
   };
 
   const handleLogin = async () => {
-    if (!validateForm()) return;
+    if (loading || googleLoading || !validateForm()) return;
+    setFormError("");
 
     try {
       await signIn(email, password);
-    } catch (error: any) {
-      Alert.alert("Login Failed", error.message || "Please try again");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not sign in. Try again.");
     }
   };
 
@@ -67,13 +67,12 @@ export default function LoginScreen() {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <Animated.View
-            entering={FadeInDown.delay(100).springify()}
-            style={styles.formContainer}
-          >
+          <View style={styles.formContainer}>
             {/* Back Button */}
             <TouchableOpacity
-              onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={() => router.canGoBack() ? router.back() : router.replace("/(auth)/welcome")}
               style={styles.backBtn}
             >
               <MaterialCommunityIcons
@@ -85,9 +84,9 @@ export default function LoginScreen() {
 
             {/* Header */}
             <View style={styles.header}>
-              <Text style={styles.title}>Welcome back</Text>
+              <Text accessibilityRole="header" style={styles.title}>Sign in</Text>
               <Text style={styles.subtitle}>
-                Sign in to continue tracking expenses
+                Use your Budgett account to open your records.
               </Text>
             </View>
 
@@ -97,7 +96,8 @@ export default function LoginScreen() {
                 label="Email"
                 placeholder="your@email.com"
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={value => { setEmail(value); setFormError(""); }}
+                editable={!loading && !googleLoading}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoComplete="email"
@@ -116,7 +116,8 @@ export default function LoginScreen() {
                 label="Password"
                 placeholder="Enter your password"
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={value => { setPassword(value); setFormError(""); }}
+                editable={!loading && !googleLoading}
                 secureTextEntry
                 autoComplete="password"
                 error={errors.password}
@@ -132,17 +133,19 @@ export default function LoginScreen() {
 
             {/* Forgot Password */}
             <TouchableOpacity
+              accessibilityRole="button"
               onPress={() => setShowReset(true)}
               disabled={loading || googleLoading}
               style={styles.forgotBtn}
             >
-              <Text style={styles.forgotText}>Forgot Password?</Text>
+              <Text style={styles.forgotText}>Forgot password?</Text>
             </TouchableOpacity>
 
             {/* Login Button */}
+            {!!formError && <Text accessibilityLiveRegion="polite" style={styles.formError}>{formError}</Text>}
             <View style={styles.actions}>
               <GradientButton
-                title="Sign In"
+                title="Sign in"
                 size="lg"
                 loading={loading}
                 disabled={googleLoading}
@@ -160,7 +163,7 @@ export default function LoginScreen() {
                 <Text style={styles.footerLink}>Sign Up</Text>
               </TouchableOpacity>
             </View>
-          </Animated.View>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
       {showReset && <PasswordResetModal initialEmail={email} onClose={() => setShowReset(false)} />}
@@ -169,6 +172,7 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
+  formError: { ...Typography.bodyMedium, color: Colors.error, marginBottom: Spacing.sm },
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
@@ -188,8 +192,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xl,
   },
   backBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Shape.md,
     backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",

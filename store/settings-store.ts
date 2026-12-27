@@ -2,20 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-export type CurrencyCode = 'INR' | 'USD' | 'EUR' | 'GBP';
+import { CURRENCIES, formatMoney, type CurrencyCode } from './currency';
 
-export interface CurrencyConfig {
-    code: CurrencyCode;
-    symbol: string;
-    name: string;
-    locale: string;
-}
-
-export const CURRENCIES: Record<CurrencyCode, CurrencyConfig> = {
-    INR: { code: 'INR', symbol: '₹', name: 'Indian Rupee', locale: 'en-IN' },
-    USD: { code: 'USD', symbol: '$', name: 'US Dollar', locale: 'en-US' },
-    EUR: { code: 'EUR', symbol: '€', name: 'Euro', locale: 'de-DE' },
-    GBP: { code: 'GBP', symbol: '£', name: 'British Pound', locale: 'en-GB' },
+export { CURRENCIES, type CurrencyCode } from './currency';
+export type NotificationKind = 'transaction' | 'settlement' | 'friend_request' | 'reminder';
+const defaultNotificationPreferences: Record<NotificationKind, boolean> = {
+    transaction: true, settlement: true, friend_request: true, reminder: true,
 };
 
 interface SettingsState {
@@ -24,6 +16,7 @@ interface SettingsState {
     defaultCategoryId: string | null;
     hapticEnabled: boolean;
     notificationsEnabled: boolean;
+    notificationPreferences: Record<NotificationKind, boolean>;
 
     // Computed
     getCurrencySymbol: () => string;
@@ -35,24 +28,8 @@ interface SettingsState {
     setDefaultCategoryId: (categoryId: string | null) => void;
     setHapticEnabled: (enabled: boolean) => void;
     setNotificationsEnabled: (enabled: boolean) => void;
+    setNotificationPreference: (kind: NotificationKind, enabled: boolean) => void;
 }
-
-// Cache formatters — Intl.NumberFormat construction is expensive on Hermes
-// and formatCurrency is called inside list rows
-const formatterCache: Partial<Record<CurrencyCode, Intl.NumberFormat>> = {};
-
-const getFormatter = (code: CurrencyCode): Intl.NumberFormat => {
-    if (!formatterCache[code]) {
-        const config = CURRENCIES[code];
-        formatterCache[code] = new Intl.NumberFormat(config.locale, {
-            style: 'currency',
-            currency: config.code,
-            minimumFractionDigits: 0,
-            maximumFractionDigits: 2,
-        });
-    }
-    return formatterCache[code]!;
-};
 
 export const useSettingsStore = create<SettingsState>()(
     persist(
@@ -62,14 +39,15 @@ export const useSettingsStore = create<SettingsState>()(
             defaultCategoryId: 'food', // Default to food
 
             hapticEnabled: true,
-            notificationsEnabled: true,
+            notificationsEnabled: false,
+            notificationPreferences: defaultNotificationPreferences,
 
             getCurrencySymbol: () => {
                 return CURRENCIES[get().currency].symbol;
             },
 
             formatCurrency: (amount: number) => {
-                return getFormatter(get().currency).format(amount);
+                return formatMoney(amount, get().currency);
             },
 
             setCurrency: (currency) => set({ currency }),
@@ -77,6 +55,9 @@ export const useSettingsStore = create<SettingsState>()(
             setDefaultCategoryId: (categoryId) => set({ defaultCategoryId: categoryId }),
             setHapticEnabled: (enabled) => set({ hapticEnabled: enabled }),
             setNotificationsEnabled: (enabled) => set({ notificationsEnabled: enabled }),
+            setNotificationPreference: (kind, enabled) => set(state => ({
+                notificationPreferences: { ...state.notificationPreferences, [kind]: enabled },
+            })),
         }),
         {
             name: 'budgett-settings',

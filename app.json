@@ -2,7 +2,7 @@
     "expo": {
         "name": "Budgett",
         "slug": "budgett",
-        "version": "2.0.0",
+        "version": "2.1.0",
         "orientation": "portrait",
         "icon": "./assets/icon.png",
         "scheme": "budgett",
@@ -22,7 +22,10 @@
             "edgeToEdgeEnabled": true,
             "predictiveBackGestureEnabled": false,
             "package": "com.budgett.app",
-            "jsEngine": "hermes"
+            "permissions": ["android.permission.VIBRATE"],
+            "jsEngine": "hermes",
+            "icon": "./assets/icon.png",
+            "googleServicesFile": "./google-services.json"
         },
         "web": {
             "favicon": "./assets/icon.png"
@@ -58,7 +61,14 @@
                     "microphonePermission": false
                 }
             ],
-            "expo-font"
+            "expo-font",
+            [
+                "expo-notifications",
+                {
+                    "color": "#ffde59",
+                    "defaultChannel": "budgett-reminder"
+                }
+            ]
         ],
         "experiments": {
             "typedRoutes": true,

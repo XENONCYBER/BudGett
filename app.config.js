@@ -40,7 +40,13 @@ module.exports = ({ config }) => {
 
   return {
     ...config,
-    extra: { ...config.extra, firebase, googleWebClientId, googleIosClientId },
+    extra: {
+      ...config.extra,
+      firebase,
+      googleWebClientId,
+      googleIosClientId,
+      budgettBackendEnabled: process.env.EXPO_PUBLIC_BUDGETT_SERVER_ENABLED === '1',
+    },
     plugins,
   };
 };

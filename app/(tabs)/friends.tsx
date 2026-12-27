@@ -17,7 +17,7 @@ import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useSettingsStore } from "@/store/settings-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
@@ -33,7 +33,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useShallow } from "zustand/react/shallow";
@@ -58,7 +58,15 @@ function PersonSeparator() {
 
 export default function PeopleScreen() {
   const insets = useSafeAreaInsets();
-  const [activeTab, setActiveTab] = useState<TabType>("all");
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const [activeTab, setActiveTab] = useState<TabType>(section === "requests" ? "requests" : "all");
+
+  useEffect(() => {
+    if (section === "requests") {
+      setActiveTab("requests");
+      router.setParams({ section: undefined });
+    }
+  }, [section]);
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddContactModal, setShowAddContactModal] = useState(false);
   // Selection mode state
@@ -238,7 +246,7 @@ export default function PeopleScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header - Normal or Selection Mode */}
       {selectionMode ? (
-        <Animated.View entering={FadeInDown.springify()} style={styles.selectionHeader}>
+        <View style={styles.selectionHeader}>
           <TouchableOpacity onPress={cancelSelection} style={styles.cancelBtn}>
             <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
           </TouchableOpacity>
@@ -249,12 +257,14 @@ export default function PeopleScreen() {
           >
             <MaterialCommunityIcons name="delete" size={20} color={Colors.expense} />
           </TouchableOpacity>
-        </Animated.View>
+        </View>
       ) : (
-        <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.header}>
-          <Text style={styles.title}>People</Text>
+        <View style={styles.header}>
+          <Text accessibilityRole="header" style={styles.title}>People</Text>
           <TouchableOpacity
             style={styles.addBtnRed}
+            accessibilityRole="button"
+            accessibilityLabel="Add private contact"
             onPress={() => setShowAddContactModal(true)}
           >
             <MaterialCommunityIcons
@@ -263,13 +273,14 @@ export default function PeopleScreen() {
               color={Colors.primary.onContainer}
             />
           </TouchableOpacity>
-        </Animated.View>
+        </View>
       )}
 
       {/* Search */}
       <View style={styles.searchContainer}>
         <SearchInput
-          placeholder="Search people or find users..."
+          accessibilityLabel="Search people"
+          placeholder="Search people or find users"
           value={searchQuery}
           onChangeText={setSearchQuery}
           onClear={() => {
@@ -291,6 +302,8 @@ export default function PeopleScreen() {
               (tab, i, arr) => (
                 <TouchableOpacity
                   key={tab}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: activeTab === tab }}
                   onPress={() => setActiveTab(tab)}
                   style={[
                     styles.tab,
@@ -354,7 +367,7 @@ export default function PeopleScreen() {
         ListHeaderComponent={<>
         {/* Search Results (when searching) */}
         {searchQuery.length >= 2 && activeTab !== "requests" && (
-          <Animated.View entering={FadeInDown.springify()} style={styles.section}>
+          <View style={styles.section}>
             <Text style={styles.sectionTitle}>Search Results</Text>
             {searchLoading ? (
               <ActivityIndicator
@@ -438,7 +451,7 @@ export default function PeopleScreen() {
                 <Text style={styles.emptyText}>No users found</Text>
               </Card>
             )}
-          </Animated.View>
+          </View>
         )}
 
         {/* Requests Tab */}
@@ -522,16 +535,16 @@ export default function PeopleScreen() {
               color={Colors.text.muted}
             />
             <Text style={styles.emptyText}>
-              {activeTab === "all"
+              {searchQuery.trim() ? "No matching people" : activeTab === "all"
                 ? "No people yet"
                 : activeTab === "friends"
                 ? "No friends yet"
                 : "No contacts yet"}
             </Text>
             <Text style={styles.emptySubtext}>
-              {activeTab === "friends"
-                ? "Search for users to add them as friends"
-                : "Add contacts to track offline debts"}
+              {searchQuery.trim() ? "Try another name or username." : activeTab === "friends"
+                ? "Search for a Budgett username to add a friend."
+                : "Add a private contact to track a balance."}
             </Text>
           </Card>
         ) : null}
@@ -593,6 +606,8 @@ function PersonCard({
 
   return (
     <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityState={{ selected: isSelected }}
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={400}
@@ -631,7 +646,7 @@ function PersonCard({
         />
 
         <View style={styles.personInfo}>
-          <Text style={styles.personName} numberOfLines={1}>
+          <Text style={styles.personName} >
             {person.name}
           </Text>
           <View style={styles.personMetaRow}>
@@ -648,7 +663,7 @@ function PersonCard({
                 ]}
               />
               <Text style={styles.typeText}>
-                {person.type === "friend" ? "Friend" : "Contact"}
+                {person.type === "friend" ? "Friend" : "Private contact"}
               </Text>
             </View>
             <Text style={styles.personHandle} numberOfLines={1}>
@@ -660,15 +675,11 @@ function PersonCard({
         </View>
 
         <View style={styles.balanceContainer}>
-          <Text
-            style={[styles.balanceAmount, { color: balanceColor }]}
-            numberOfLines={1}
-          >
-            {isPositive ? "+" : isNegative ? "−" : ""}
+          {person.balance !== 0 && <Text style={[styles.balanceAmount, { color: balanceColor }]}>
             {formatCurrency(Math.abs(person.balance))}
-          </Text>
+          </Text>}
           <Text style={[styles.balanceLabel, { color: balanceColor }]}>
-            {isPositive ? "owes you" : isNegative ? "you owe" : "settled"}
+            {isPositive ? "Owes you" : isNegative ? "You owe" : "Settled up"}
           </Text>
         </View>
       </View>
@@ -825,7 +836,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   title: {
-    ...Typography.headlineLarge,
+    ...Typography.pageTitle,
     color: Colors.text.primary,
   },
   // Selection mode styles
@@ -851,16 +862,16 @@ const styles = StyleSheet.create({
     borderRadius: Shape.md,
   },
   addBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Shape.md,
     backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
     justifyContent: "center",
   },
   addBtnRed: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Shape.md,
     backgroundColor: Colors.primary.container,
     alignItems: "center",

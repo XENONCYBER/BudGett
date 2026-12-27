@@ -29,12 +29,11 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function CustomCategoriesScreen() {
   const insets = useSafeAreaInsets();
-  const { customCategories, addCategory, deleteCategory, updateCategory } =
+  const { customCategories, deleteCategory } =
     useCategoryStore();
 
   const [showAddModal, setShowAddModal] = useState(false);
@@ -55,11 +54,13 @@ export default function CustomCategoriesScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn}
+          onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/profile")}>
           <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
-        <Text style={styles.title}>Custom Categories</Text>
+        <Text accessibilityRole="header" style={styles.title}>Categories</Text>
         <TouchableOpacity
+          accessibilityRole="button" accessibilityLabel="Add category"
           onPress={() => setShowAddModal(true)}
           style={styles.addBtn}
         >
@@ -88,9 +89,7 @@ export default function CustomCategoriesScreen() {
         ) : (
           <View style={styles.categoryGroup}>
             {customCategories.map((cat, index) => (
-              <Animated.View
-                key={cat.id}
-                entering={FadeInDown.delay(index * 50).springify()}
+              <View key={cat.id}
               >
                 <View
                   style={[
@@ -133,7 +132,7 @@ export default function CustomCategoriesScreen() {
                     />
                   </TouchableOpacity>
                 </View>
-              </Animated.View>
+              </View>
             ))}
           </View>
         )}
@@ -196,7 +195,7 @@ function CategoryModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal visible={visible} animationType="none" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={{ flex: 1 }}
@@ -337,8 +336,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Shape.md,
     backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",
@@ -350,8 +349,8 @@ const styles = StyleSheet.create({
     color: Colors.text.primary,
   },
   addBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Shape.md,
     backgroundColor: Colors.primary.container,
     alignItems: "center",
@@ -527,8 +526,8 @@ const modalStyles = StyleSheet.create({
     gap: Spacing.sm,
   },
   colorItem: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",
@@ -543,8 +542,8 @@ const modalStyles = StyleSheet.create({
     gap: Spacing.xs,
   },
   iconItem: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Shape.md,
     alignItems: "center",
     justifyContent: "center",

@@ -10,8 +10,12 @@ import {
     Typography,
     groupPositionFor,
 } from "@/constants/theme";
+import { useAuthStore } from "@/store/auth-store";
 import { useCategoryStore } from "@/store/category-store";
+import { useAccountStore } from "@/store/account-store";
+import { entryCurrency, formatMoney, isCurrency } from "@/store/currency";
 import { useSettingsStore } from "@/store/settings-store";
+import { dayKey, formatDay } from "@/store/planner-dates";
 import { useCompleteHistory } from "@/store/use-complete-history";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
@@ -23,16 +27,25 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type FlowType = "outgoing" | "incoming";
 
 export default function CategoryDetailScreen() {
   const insets = useSafeAreaInsets();
-  const { key, flow } = useLocalSearchParams<{ key: string; flow?: string }>();
-  const { transactions, complete, error: historyError } = useCompleteHistory();
-  const { formatCurrency } = useSettingsStore();
+  const { key, flow, currency: requestedCurrency, from, to, owned } =
+    useLocalSearchParams<{ key: string; flow?: string; currency?: string; from?: string; to?: string; owned?: string }>();
+  const uid = useAuthStore(state => state.user?.uid);
+  const rangeStart = from && Number.isFinite(Date.parse(from)) ? new Date(from) : undefined;
+  const rangeEnd = to && Number.isFinite(Date.parse(to)) ? new Date(to) : undefined;
+  const { transactions, complete, error: historyError } = useCompleteHistory(rangeStart, rangeEnd);
+  const period = rangeStart && rangeEnd ? `${formatDay(dayKey(rangeStart))} to ${formatDay(dayKey(rangeEnd))}` : "All history";
+  const fallback = useSettingsStore(state => state.currency);
+  const accounts = useAccountStore(state => state.accounts);
+  const walletMap = useMemo(() => new Map(accounts.map(wallet => [wallet.id, wallet])), [accounts]);
+  const currency = isCurrency(requestedCurrency) ? requestedCurrency : fallback;
+  const formatCurrency = (value: number) => formatMoney(value, currency);
   const getCategoryById = useCategoryStore((s) => s.getCategoryById);
 
   const [flowType, setFlowType] = useState<FlowType>(
@@ -51,12 +64,16 @@ export default function CategoryDetailScreen() {
   const categoryTransactions = useMemo(() => {
     return transactions
       .filter((t) => {
-        if ((t.category || "other") !== key) return false;
-        const isExpense = t.amount < 0 || t.type === "expense";
+        if ((t.category || "other") !== key || entryCurrency(t, walletMap, fallback) !== currency) return false;
+        if (owned === "1" && t.createdBy !== uid) return false;
+        const timestamp = new Date(t.date).getTime();
+        if ((from && Number.isFinite(Date.parse(from)) && timestamp < Date.parse(from)) ||
+            (to && Number.isFinite(Date.parse(to)) && timestamp > Date.parse(to))) return false;
+        const isExpense = owned === "1" ? t.type === "expense" : t.amount < 0;
         return flowType === "outgoing" ? isExpense : !isExpense;
       })
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [transactions, key, flowType]);
+  }, [transactions, key, flowType, currency, fallback, walletMap, from, to, owned, uid]);
 
   const total = useMemo(
     () => categoryTransactions.reduce((sum, t) => sum + Math.abs(t.amount), 0),
@@ -106,10 +123,11 @@ export default function CategoryDetailScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back"
+          onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/stats")} style={styles.backBtn}>
           <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>{catLabel}</Text>
+        <Text accessibilityRole="header" style={styles.headerTitle}>{catLabel}</Text>
         <View style={styles.backBtn} />
       </View>
 
@@ -121,9 +139,7 @@ export default function CategoryDetailScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Hero — M3E connected group: identity strip + total block */}
-        <Animated.View
-          entering={FadeInDown.delay(100).springify()}
-          style={styles.heroGroup}
+        <View style={styles.heroGroup}
         >
           <View style={styles.heroIdentity}>
             <CategoryIcon
@@ -136,8 +152,7 @@ export default function CategoryDetailScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.heroLabel}>{catLabel}</Text>
               <Text style={styles.heroMeta}>
-                {categoryTransactions.length} transaction
-                {categoryTransactions.length !== 1 ? "s" : ""}
+                {period} · {currency}
               </Text>
             </View>
           </View>
@@ -162,18 +177,14 @@ export default function CategoryDetailScreen() {
                 styles.heroAmount,
                 { color: isOutgoing ? Colors.expense : Colors.income },
               ]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
             >
-              {formatCurrency(total)}
+              {complete || categoryTransactions.length ? formatCurrency(total) : "—"}
             </Text>
           </View>
-        </Animated.View>
+        </View>
 
         {/* Outgoing / Incoming toggle */}
-        <Animated.View
-          entering={FadeInDown.delay(150).springify()}
-          style={styles.flowToggleContainer}
+        <View style={styles.flowToggleContainer}
         >
           <TouchableOpacity
             style={[styles.flowTab, isOutgoing && styles.flowTabActiveExpense]}
@@ -211,7 +222,7 @@ export default function CategoryDetailScreen() {
               Incoming
             </Text>
           </TouchableOpacity>
-        </Animated.View>
+        </View>
 
         {/* Transactions grouped by date */}
         {groupedByDate.length === 0 ? (
@@ -222,18 +233,12 @@ export default function CategoryDetailScreen() {
               color={Colors.text.muted}
             />
             <Text style={styles.emptyText}>
-              No {flowType} transactions in this category
+              {complete ? `No ${flowType === "outgoing" ? "expenses" : "income"} in this category for the selected period` : "Category history is still incomplete."}
             </Text>
           </View>
         ) : (
-          groupedByDate.map((group, groupIndex) => (
-            <Animated.View
-              key={group.label}
-              entering={FadeInDown.delay(
-                200 + Math.min(groupIndex, 5) * 40
-              ).springify()}
-              style={styles.dateGroup}
-            >
+          groupedByDate.map(group => (
+            <View key={group.label} style={styles.dateGroup}>
               <Text style={styles.dateLabel}>{group.label}</Text>
               {group.items.map((t, i) => (
                 <TouchableOpacity
@@ -258,7 +263,7 @@ export default function CategoryDetailScreen() {
                   />
                 </TouchableOpacity>
               ))}
-            </Animated.View>
+            </View>
           ))
         )}
       </ScrollView>
@@ -279,8 +284,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Shape.md,
     backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",

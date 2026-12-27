@@ -1,8 +1,13 @@
 import { auth } from '@/config/firebase';
-import { clearGoogleSession, signInToFirebaseWithGoogle } from '@/config/google-auth';
+import {
+    clearGoogleSession,
+    linkFirebaseUserWithGoogle,
+    signInToFirebaseWithGoogle,
+} from '@/config/google-auth';
 import {
     createUserWithEmailAndPassword,
     EmailAuthProvider,
+    GoogleAuthProvider,
     signOut as firebaseSignOut,
     type User as FirebaseUser,
     onAuthStateChanged,
@@ -19,6 +24,7 @@ interface User {
     email: string | null;
     displayName: string | null;
     hasPassword: boolean;
+    hasGoogle: boolean;
 }
 
 interface AuthState {
@@ -37,6 +43,7 @@ interface AuthState {
     // Auth operations
     signIn: (email: string, password: string) => Promise<void>;
     signInWithGoogle: () => Promise<void>;
+    connectGoogle: () => Promise<boolean>;
     signUp: (email: string, password: string) => Promise<void>;
     signOut: () => Promise<void>;
     resetPassword: (email: string) => Promise<void>;
@@ -52,6 +59,7 @@ const mapFirebaseUser = (firebaseUser: FirebaseUser | null): User | null => {
         email: firebaseUser.email,
         displayName: firebaseUser.displayName,
         hasPassword: firebaseUser.providerData.some(provider => provider.providerId === EmailAuthProvider.PROVIDER_ID),
+        hasGoogle: firebaseUser.providerData.some(provider => provider.providerId === GoogleAuthProvider.PROVIDER_ID),
     };
 };
 
@@ -109,7 +117,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             let message: string;
             switch (code) {
                 case 'auth/account-exists-with-different-credential':
-                    message = 'This email uses another sign-in method. Sign in with your original method to access your Budgett account.';
+                    message = 'Sign in with your existing method, then go to Profile → Security → Connect Google.';
                     break;
                 case 'auth/operation-not-allowed':
                 case 'auth/unauthorized-domain':
@@ -133,6 +141,32 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
     },
 
+    connectGoogle: async () => {
+        if (get().googleLoading || get().loading) return false;
+        const user = auth.currentUser;
+        if (!user?.email) throw new Error('Sign in to your Budgett account first.');
+        set({ googleLoading: true });
+        try {
+            const result = await linkFirebaseUserWithGoogle(user);
+            if (!result) return false;
+            if (auth.currentUser?.uid !== user.uid) return false;
+            set({ user: mapFirebaseUser(result.user) });
+            return true;
+        } catch (error) {
+            const code = (error as { code?: string }).code;
+            if (code === 'auth/credential-already-in-use' || code === 'auth/email-already-in-use') {
+                throw new Error('This Google account is already connected to a different Budgett account.');
+            }
+            if (code === 'auth/provider-already-linked' && auth.currentUser?.uid === user.uid) {
+                set({ user: mapFirebaseUser(user) });
+                return true;
+            }
+            throw error;
+        } finally {
+            set({ googleLoading: false });
+        }
+    },
+
     signUp: async (email: string, password: string) => {
         if (get().loading || get().googleLoading) return;
         set({ loading: true, error: null });
@@ -145,7 +179,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         } catch (error: any) {
             let errorMessage = 'Sign up failed';
             if (error.code === 'auth/email-already-in-use') {
-                errorMessage = 'An account already exists with this email';
+                errorMessage = 'An account already exists with this email. If you used Google, sign in with Google and add a password in Profile → Security.';
             } else if (error.code === 'auth/weak-password') {
                 errorMessage = 'Password should be at least 6 characters';
             } else if (error.code === 'auth/invalid-email') {
@@ -228,10 +262,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             if (auth.currentUser?.providerData.some(provider => provider.providerId === 'google.com')) {
                 await clearGoogleSession().catch(() => {});
             }
+            const uid = auth.currentUser?.uid;
+            if (uid) {
+                const { detachDeviceNotifications } = await import('./device-notifications');
+                await detachDeviceNotifications(uid).catch(() => {});
+            }
             await firebaseSignOut(auth);
             useUserStore.getState().setProfile(null);
             useTransactionStore.setState({ transactions: [], settlements: [] });
-            useAccountStore.setState({ accounts: [] });
+            useAccountStore.setState({ accounts: [], accountSnapshot: undefined });
             useFriendsStore.getState().clearSearch();
             useFriendsStore.setState({ friends: [], incomingRequests: [], outgoingRequests: [] });
             useContactsStore.setState({ contacts: [], transactions: [] });

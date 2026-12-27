@@ -1,7 +1,7 @@
 import { Colors, Shape, Spacing } from '@/constants/theme';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React from 'react';
-import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface ToastProps {
   message: string;
@@ -11,30 +11,14 @@ interface ToastProps {
 }
 
 export function Toast({ message, type = 'info', visible, onDismiss }: ToastProps) {
-  const translateY = React.useRef(new Animated.Value(-100)).current;
-  
+  const dismiss = React.useRef(onDismiss);
+  dismiss.current = onDismiss;
   React.useEffect(() => {
-    if (visible) {
-      Animated.spring(translateY, {
-        toValue: 0,
-        useNativeDriver: true,
-        friction: 8,
-      }).start();
-      
-      const timer = setTimeout(() => {
-        onDismiss?.();
-      }, 3000);
-      
-      return () => clearTimeout(timer);
-    } else {
-      Animated.timing(translateY, {
-        toValue: -100,
-        duration: 300,
-        useNativeDriver: true,
-      }).start();
-    }
-  }, [visible]);
-  
+    if (!visible) return;
+    const timer = setTimeout(() => dismiss.current?.(), 3500);
+    return () => clearTimeout(timer);
+  }, [visible, message]);
+
   const config = {
     success: { icon: 'check-circle' as const, bg: Colors.successContainer },
     error: { icon: 'close-circle' as const, bg: Colors.errorContainer },
@@ -47,15 +31,15 @@ export function Toast({ message, type = 'info', visible, onDismiss }: ToastProps
   if (!visible) return null;
   
   return (
-    <Animated.View style={[styles.container, { transform: [{ translateY }] }]}>
-      <TouchableOpacity onPress={onDismiss} activeOpacity={0.9}>
+    <View style={styles.container}>
+      <TouchableOpacity accessibilityRole="button" accessibilityHint="Dismisses this message" onPress={onDismiss} activeOpacity={0.9}>
         <View style={[styles.toast, { backgroundColor: bg }]}>
           <MaterialCommunityIcons name={icon} size={24} color={Colors.text.primary} />
-          <Text style={styles.message}>{message}</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>
           <MaterialCommunityIcons name="close" size={20} color={Colors.text.secondary} />
         </View>
       </TouchableOpacity>
-    </Animated.View>
+    </View>
   );
 }
 

@@ -7,7 +7,6 @@ import { useAuthStore } from "@/store/auth-store";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -16,12 +15,12 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 export default function SignUpScreen() {
   const insets = useSafeAreaInsets();
+  const [formError, setFormError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -56,12 +55,13 @@ export default function SignUpScreen() {
   };
 
   const handleSignUp = async () => {
-    if (!validateForm()) return;
+    if (loading || googleLoading || !validateForm()) return;
+    setFormError("");
 
     try {
       await signUp(email, password);
-    } catch (error: any) {
-      Alert.alert("Sign Up Failed", error.message || "Please try again");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not create your account. Try again.");
     }
   };
 
@@ -76,13 +76,12 @@ export default function SignUpScreen() {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <Animated.View
-            entering={FadeInDown.delay(100).springify()}
-            style={styles.formContainer}
-          >
+          <View style={styles.formContainer}>
             {/* Back Button */}
             <TouchableOpacity
-              onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={() => router.canGoBack() ? router.back() : router.replace("/(auth)/welcome")}
               style={styles.backBtn}
             >
               <MaterialCommunityIcons
@@ -94,9 +93,9 @@ export default function SignUpScreen() {
 
             {/* Header */}
             <View style={styles.header}>
-              <Text style={styles.title}>Create Account</Text>
+              <Text accessibilityRole="header" style={styles.title}>Create account</Text>
               <Text style={styles.subtitle}>
-                Start tracking expenses with your friends
+                Save your accounts and activity to Budgett.
               </Text>
             </View>
 
@@ -106,7 +105,8 @@ export default function SignUpScreen() {
                 label="Email"
                 placeholder="your@email.com"
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={value => { setEmail(value); setFormError(""); }}
+                editable={!loading && !googleLoading}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoComplete="email"
@@ -125,7 +125,8 @@ export default function SignUpScreen() {
                 label="Password"
                 placeholder="Create a password"
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={value => { setPassword(value); setFormError(""); }}
+                editable={!loading && !googleLoading}
                 secureTextEntry
                 autoComplete="new-password"
                 error={errors.password}
@@ -157,8 +158,9 @@ export default function SignUpScreen() {
             </View>
 
             {/* Sign Up Button */}
+            {!!formError && <Text accessibilityLiveRegion="polite" style={styles.formError}>{formError}</Text>}
             <GradientButton
-              title="Create Account"
+              title="Create account"
               size="lg"
               loading={loading}
               disabled={googleLoading}
@@ -173,7 +175,7 @@ export default function SignUpScreen() {
                 <Text style={styles.footerLink}>Sign In</Text>
               </TouchableOpacity>
             </View>
-          </Animated.View>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -181,6 +183,7 @@ export default function SignUpScreen() {
 }
 
 const styles = StyleSheet.create({
+  formError: { ...Typography.bodyMedium, color: Colors.error, marginBottom: Spacing.sm },
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
@@ -200,8 +203,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xl,
   },
   backBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Shape.md,
     backgroundColor: Colors.surface.containerHigh,
     alignItems: "center",

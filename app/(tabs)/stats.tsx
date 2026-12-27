@@ -1,3 +1,4 @@
+import { GradientButton } from "@/components/ui/Button";
 import { PieChart, PieChartData } from "@/components/charts/PieChart";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import {
@@ -11,6 +12,8 @@ import {
   groupPositionFor,
   groupedCorners,
 } from "@/constants/theme";
+import { useAccountStore } from "@/store/account-store";
+import { entryCurrency, formatMoney, type CurrencyCode } from "@/store/currency";
 import { useSettingsStore } from "@/store/settings-store";
 import { useCompleteHistory } from "@/store/use-complete-history";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
@@ -27,7 +30,7 @@ import {
   View,
 } from "react-native";
 import type { DateData } from "react-native-calendars";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const Calendar = lazy(() => import("react-native-calendars").then(({ Calendar }) => ({ default: Calendar })));
@@ -66,7 +69,12 @@ function getGridCorners(index: number, total: number, columns: number = 3) {
 export default function StatisticsScreen() {
   const insets = useSafeAreaInsets();
 
-  const { formatCurrency } = useSettingsStore();
+  const fallback = useSettingsStore(state => state.currency);
+  const accounts = useAccountStore(state => state.accounts);
+  const walletMap = useMemo(() => new Map(accounts.map(wallet => [wallet.id, wallet])), [accounts]);
+  const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>();
+  const currency = selectedCurrency ?? fallback;
+  const formatCurrency = (value: number) => formatMoney(value, currency);
 
   const [mainTab, setMainTab] = useState<MainTab>("current");
   const [selectedRange, setSelectedRange] = useState<TimeRange>("1M");
@@ -111,6 +119,8 @@ export default function StatisticsScreen() {
 
   const { transactions, complete, error: historyError } = useCompleteHistory(rangeStart, rangeEnd);
 
+  const currencyOptions = [...new Set([fallback, currency,
+    ...transactions.map(entry => entryCurrency(entry, walletMap, fallback))])];
   const rangeLabel =
     selectedRange === "CUSTOM" && customRange
       ? `${customRange.from.toLocaleDateString("en-GB")} – ${customRange.to.toLocaleDateString("en-GB")}`
@@ -129,6 +139,7 @@ export default function StatisticsScreen() {
     let incomeCount = 0;
 
     transactions.forEach((t) => {
+      if (entryCurrency(t, walletMap, fallback) !== currency) return;
       const tDate = new Date(t.date);
       if (tDate >= startDate && tDate <= now) {
         const cat = t.category || "other";
@@ -191,7 +202,7 @@ export default function StatisticsScreen() {
       netTotal: incomeTotal - expenseTotal,
       totalTransactions: expenseCount + incomeCount,
     };
-  }, [transactions, rangeStart, rangeEnd]);
+  }, [transactions, rangeStart, rangeEnd, currency, fallback, walletMap]);
 
   const {
     expenseCatData,
@@ -215,6 +226,7 @@ export default function StatisticsScreen() {
     const monthlyData: Record<string, { income: number; expense: number; count: number }> = {};
 
     transactions.forEach((t) => {
+      if (entryCurrency(t, walletMap, fallback) !== currency) return;
       const date = new Date(t.date);
       if (date < rangeStart || date > rangeEnd) return;
       const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
@@ -234,7 +246,7 @@ export default function StatisticsScreen() {
     return Object.entries(monthlyData)
       .sort(([a], [b]) => b.localeCompare(a)) // Sort newest first
       .slice(0, 24);
-  }, [transactions, rangeStart, rangeEnd]);
+  }, [transactions, rangeStart, rangeEnd, currency, fallback, walletMap]);
 
   const customValid = (() => {
     return !!(customStart && customEnd);
@@ -289,13 +301,18 @@ export default function StatisticsScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
-        </TouchableOpacity>
-        <Text style={styles.title}>All Spending</Text>
-        <View style={styles.filterBtn} />
+        <Text accessibilityRole="header" style={styles.title}>Stats</Text>
+        <GradientButton title="Budgets" variant="secondary" size="sm"
+          onPress={() => router.push({ pathname: "/settings/planner", params: { tab: "budgets" } })} />
+      </View>
+      <View style={styles.reportCurrency}>
+        <Text style={styles.reportScope}>Currency · {currency}</Text>
+        {currencyOptions.length > 1 && <View style={styles.currencyOptions}>
+          {currencyOptions.map(code => <GradientButton key={code} size="sm" title={code}
+            variant={code === currency ? "primary" : "secondary"} accessibilityState={{ selected: code === currency }}
+            onPress={() => setSelectedCurrency(code)} />)}
+        </View>}
       </View>
 
       {!complete && <Text style={{ color: Colors.text.secondary, paddingHorizontal: 16 }}>
@@ -306,8 +323,8 @@ export default function StatisticsScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Main Tabs: Current / History — M3 segmented button */}
-        <Animated.View entering={FadeInDown.delay(50).springify()} style={styles.mainTabsContainer}>
-          <TouchableOpacity
+        <View style={styles.mainTabsContainer}>
+          <TouchableOpacity accessibilityRole="tab" accessibilityState={{ selected: mainTab === "current" }}
             style={[styles.mainTab, mainTab === "current" && styles.mainTabActive]}
             onPress={() => setMainTab("current")}
           >
@@ -322,7 +339,7 @@ export default function StatisticsScreen() {
               Current
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="tab" accessibilityState={{ selected: mainTab === "history" }}
             style={[styles.mainTab, mainTab === "history" && styles.mainTabActive]}
             onPress={() => setMainTab("history")}
           >
@@ -337,12 +354,14 @@ export default function StatisticsScreen() {
               History
             </Text>
           </TouchableOpacity>
-        </Animated.View>
+        </View>
 
         {/* Time Selector — M3E tonal dropdown trigger */}
-        <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.timeSelectorRow}>
+        <View style={styles.timeSelectorRow}>
           <TouchableOpacity
             style={styles.timeSelector}
+            accessibilityRole="button"
+            accessibilityLabel={`Report period, ${rangeLabel}`}
             onPress={() => setShowTimeModal(true)}
             activeOpacity={0.8}
           >
@@ -351,7 +370,7 @@ export default function StatisticsScreen() {
               size={20}
               color={Colors.primary.onContainer}
             />
-            <Text style={styles.timeSelectorText} numberOfLines={1}>
+            <Text style={styles.timeSelectorText}>
               {rangeLabel}
             </Text>
             <View style={styles.timeSelectorChevron}>
@@ -362,12 +381,12 @@ export default function StatisticsScreen() {
               />
             </View>
           </TouchableOpacity>
-        </Animated.View>
+        </View>
 
         {mainTab === "current" ? (
           <>
             {/* Net Total + Expense/Income — M3E vertical connected group */}
-            <Animated.View entering={FadeInDown.delay(150).springify()} style={styles.overviewGroup}>
+            <View style={styles.overviewGroup}>
               <View style={[styles.netTotalCard, groupedCorners("first", Shape.xxl)]}>
                 <Text style={styles.netTotalLabel}>Net Total</Text>
                 <Text
@@ -423,10 +442,10 @@ export default function StatisticsScreen() {
                   </Text>
                 </View>
               </View>
-            </Animated.View>
+            </View>
 
             {/* Outgoing / Incoming — M3 segmented button */}
-            <Animated.View entering={FadeInDown.delay(250).springify()} style={styles.flowToggleContainer}>
+            <View style={styles.flowToggleContainer}>
               <TouchableOpacity
                 style={[styles.flowTab, flowType === "outgoing" && styles.flowTabActiveExpense]}
                 onPress={() => setFlowType("outgoing")}
@@ -453,15 +472,12 @@ export default function StatisticsScreen() {
                   Incoming
                 </Text>
               </TouchableOpacity>
-            </Animated.View>
+            </View>
 
             {/* Pie Chart — shown for the active flow */}
             {pieChartData.length > 0 && (
-              <Animated.View
-                key={flowType}
-                entering={FadeIn.delay(100)}
-                style={styles.pieChartContainer}
-              >
+              <View key={flowType} style={styles.pieChartContainer}
+                accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <PieChart
                   data={pieChartData}
                   size={width * 0.5}
@@ -474,11 +490,11 @@ export default function StatisticsScreen() {
                   )}
                   showIcons={true}
                 />
-              </Animated.View>
+              </View>
             )}
 
             {/* Category List — M3E connected group with rounded progress bars */}
-            <Animated.View entering={FadeInDown.delay(400).springify()} style={styles.categoryGroup}>
+            <View style={styles.categoryGroup}>
               {categoryData.length === 0 && (
                 <View style={styles.emptyChartCard}>
                   <MaterialCommunityIcons
@@ -487,13 +503,14 @@ export default function StatisticsScreen() {
                     color={Colors.text.muted}
                   />
                   <Text style={styles.emptyChartText}>
-                    No {flowType} transactions for this period
+                    {complete ? `No ${flowType === "outgoing" ? "expenses" : "income"} in this period`
+                      : "A complete category breakdown is unavailable."}
                   </Text>
                 </View>
               )}
               {categoryData.map((cat, index) => (
                 <TouchableOpacity
-                  key={cat.key}
+                  key={cat.key} accessibilityRole="button"
                   style={[
                     styles.categoryRow,
                     groupedCorners(groupPositionFor(index, categoryData.length)),
@@ -502,8 +519,8 @@ export default function StatisticsScreen() {
                   onPress={() =>
                     router.push({
                       pathname: "/category/[key]",
-                      params: { key: cat.key, flow: flowType },
-                    } as any)
+                      params: { key: cat.key, flow: flowType, currency, from: rangeStart.toISOString(), to: rangeEnd.toISOString() },
+                    })
                   }
                 >
                   <View style={styles.categoryTopRow}>
@@ -545,11 +562,11 @@ export default function StatisticsScreen() {
                   </View>
                 </TouchableOpacity>
               ))}
-            </Animated.View>
+            </View>
           </>
         ) : (
           // History Tab - Monthly breakdown
-          <Animated.View entering={FadeIn} style={styles.historyContainer}>
+          <View style={styles.historyContainer}>
             <View style={styles.historyHeader}>
               <Text style={styles.historyTitle}>Monthly History</Text>
               <Text style={styles.historyCount}>
@@ -607,12 +624,12 @@ export default function StatisticsScreen() {
                 })}
               </View>
             )}
-          </Animated.View>
+          </View>
         )}
       </ScrollView>
 
       {/* Time Selection — bottom sheet */}
-      <Modal visible={showTimeModal} transparent animationType="slide">
+      <Modal visible={showTimeModal} transparent animationType="none" onRequestClose={() => setShowTimeModal(false)}>
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
@@ -717,6 +734,9 @@ export default function StatisticsScreen() {
 }
 
 const styles = StyleSheet.create({
+  reportCurrency: { gap: Spacing.xs, paddingHorizontal: Spacing.lg, marginBottom: Spacing.sm },
+  reportScope: { ...Typography.labelLarge, color: Colors.text.secondary },
+  currencyOptions: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
@@ -728,28 +748,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
   },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: Shape.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   title: {
     ...Typography.headlineMedium,
     color: Colors.text.primary,
     fontWeight: "700",
   },
-  filterBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: Shape.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   content: {
     paddingHorizontal: Spacing.lg,
-    paddingBottom: 100,
+    paddingBottom: Spacing.lg,
   },
   mainTabsContainer: {
     flexDirection: "row",
@@ -864,7 +870,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   breakdownAmount: {
-    ...Typography.headlineLarge,
+    ...Typography.pageTitle,
     fontWeight: "800",
     letterSpacing: -0.5,
   },
