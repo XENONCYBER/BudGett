@@ -1,7 +1,7 @@
 import { db } from "@/config/firebase";
 import { collection, doc, increment, runTransaction } from "firebase/firestore";
 import { addFriendDelta, friendshipIdFor } from "./friend-ledger";
-import { requireAmount, requireMoney } from "./ledger-math";
+import { remainingSplitAmount, requireAmount, requireMoney } from "./ledger-math";
 import { walletCurrency } from "./currency";
 import { useSettingsStore } from "./settings-store";
 import type { Settlement } from "./transaction-store";
@@ -24,7 +24,7 @@ export async function recordSettlement(uid: string, input: Omit<Settlement, "id"
         const friendRef = doc(db, "friendships", friendshipId);
         const friend = await tx.get(friendRef);
         if (!friend.exists()) throw new Error("Friendship no longer exists");
-        const balance = requireAmount(friend.data().balances?.[uid] ?? 0);
+        const balance = Math.round(requireAmount(friend.data().balances?.[uid] ?? 0) * 100) / 100;
         if (requested ? balance <= 0 : balance >= 0) throw new Error("Balance direction has changed");
         if (amount > Math.abs(balance)) throw new Error("Amount exceeds the outstanding balance");
         if (!requested) {
@@ -44,7 +44,7 @@ export async function recordSettlement(uid: string, input: Omit<Settlement, "id"
                 walletCurrency(request.data(), currency) !== currency) {
                 throw new Error("Payment request is no longer available");
             }
-            requestRemaining = requireAmount(request.data().amount, true) - amount;
+            requestRemaining = remainingSplitAmount(requireMoney(request.data().amount, true), [amount]);
             if (requestRemaining < 0) throw new Error("Amount exceeds the requested balance");
         }
         const now = new Date();
@@ -52,7 +52,7 @@ export async function recordSettlement(uid: string, input: Omit<Settlement, "id"
         tx.set(ref, {
             payerId: input.payerId, payerName: input.payerName,
             receiverId: input.receiverId, receiverName: input.receiverName,
-            amount, currency, status: input.status, timestamp: input.timestamp.toISOString(),
+            amount, currency, kind: requested ? "request" : "payment", status: input.status, timestamp: input.timestamp.toISOString(),
             users: [input.payerId, input.receiverId],
             expiresAt: new Date(now.getTime() + 15 * 86400000).toISOString(),
             autoApproved: false,
@@ -88,6 +88,6 @@ export async function resolveSettlement(uid: string, id: string, status: Settlem
         } else {
             throw new Error("This settlement cannot be resolved.");
         }
-        tx.update(ref, { status });
+        tx.update(ref, { status, resolvedAt: new Date().toISOString() });
     });
 }

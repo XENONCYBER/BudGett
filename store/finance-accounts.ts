@@ -7,6 +7,10 @@ import { useEffect, useState } from "react";
 import { useSettingsStore } from "./settings-store";
 
 export type PaymentMethod = { id: string; walletId: string; label: string; kind: "upi" | "debit"; lastFour?: string; archived?: boolean };
+
+export function paymentMethodLabel(method: { label: string; lastFour?: string }) {
+    return /^\d{4}$/.test(method.lastFour ?? "") ? `${method.label} · •••• ${method.lastFour}` : method.label;
+}
 export type CardStatement = {
     id: string;
     walletId: string;
@@ -20,7 +24,7 @@ export type CardStatement = {
 };
 
 type FinanceSection = "paymentMethods" | "paymentTags" | "cardStatements" | "investmentPositions" | "investmentEvents" | "walletTransfers" | "statementMatches";
-export type FinanceResult<T> = { uid: string; items: T[]; error?: string };
+export type FinanceResult<T> = { uid: string; items: T[]; fromCache: boolean; error?: string };
 
 export function financeCollection(uid: string, section: FinanceSection) {
     return collection(db, "users", uid, section);
@@ -32,9 +36,10 @@ export function useFinanceRecords<T>(uid: string | undefined, section: FinanceSe
         if (!uid) return;
         const collectionRef = financeCollection(uid, section);
         const source = recent ? query(collectionRef, orderBy("postedAt", "desc"), limit(recent)) : collectionRef;
-        return onSnapshot(source, snapshot => {
-            setResult({ uid, items: snapshot.docs.map(row => ({ ...row.data(), id: row.id }) as T) });
-        }, () => setResult({ uid, items: [], error: "Could not load these records. Check your connection." }));
+        return onSnapshot(source, { includeMetadataChanges: true }, snapshot => {
+            setResult({ uid, items: snapshot.docs.map(row => ({ ...row.data(), id: row.id }) as T),
+                fromCache: snapshot.metadata.fromCache });
+        }, () => setResult({ uid, items: [], fromCache: true, error: "Could not load these records. Check your connection." }));
     }, [uid, section, recent]);
     return result && result.uid === uid ? result : undefined;
 }
@@ -43,9 +48,7 @@ export function financeUser(uid: string) {
     if (auth.currentUser?.uid !== uid) throw new Error("Sign in to continue.");
 }
 
-export function remainingStatement(statement: Pick<CardStatement, "amount" | "paidMinor">) {
-    return Math.max(0, Math.round(statement.amount * 100) - (statement.paidMinor || 0)) / 100;
-}
+export { remainingStatement } from "./account-overview";
 
 export function canLinkMethod(wallet: { type?: unknown }) {
     return wallet.type === "bank" || wallet.type === "upi" || wallet.type === "custom";

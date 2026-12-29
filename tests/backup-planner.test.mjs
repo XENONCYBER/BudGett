@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
+import { budgetReport } from "../store/budget-report.ts";
 import { dateForDay, nextOccurrence } from "../store/planner-dates.ts";
 
 const hooks = registerHooks({
@@ -12,7 +13,7 @@ const hooks = registerHooks({
         return next(specifier, context);
     },
 });
-const { parseBudgettCsv, transactionFingerprint } = await import("../store/backup-format.ts");
+const { isSharedBackupTransaction, parseBudgettCsv, transactionFingerprint } = await import("../store/backup-format.ts");
 const { parseStatement, ledgerCandidates } = await import("../store/statement-format.ts");
 hooks.deregister();
 
@@ -22,6 +23,29 @@ test("month-end recurrences retain their original billing day", () => {
     assert.equal(nextOccurrence("2024-02-29", "yearly", 29), "2025-02-28");
     assert.equal(nextOccurrence("2025-12-29", "weekly", 29), "2026-01-05");
     assert.throws(() => dateForDay("2025-02-29"));
+});
+
+test("a monthly budget counts unbudgeted spending and never rounds the daily allowance up", () => {
+    const month = dateForDay("2026-12-01");
+    const limits = [{ category: "food", amount: 100.01 }, { category: "travel", amount: 50 }];
+    const result = budgetReport(limits, [
+        { category: "food", amount: -60.01, date: dateForDay("2026-12-11") },
+        { category: "utilities", amount: -12, date: dateForDay("2026-12-28") },
+        { category: "food", amount: -300, date: dateForDay("2026-11-30") },
+    ], month, dateForDay("2026-12-29"));
+    assert.equal(result.planned, 150.01);
+    assert.equal(result.spent, 72.01);
+    assert.equal(result.remaining, 78);
+    assert.equal(result.unbudgeted, 12);
+    assert.equal(result.daysRemaining, 3);
+    assert.equal(result.daily, 26);
+    assert.equal(result.categories[0].remaining, 40);
+    assert.deepEqual(result.pace.at(-1), { day: 29, amount: 72.01 });
+
+    const fractional = budgetReport([{ category: "food", amount: 1 }], [], month, dateForDay("2026-12-26"));
+    assert.equal(fractional.daily, 0.16);
+    assert.equal(budgetReport(limits, [], month, dateForDay("2027-01-01")).daily, undefined);
+    assert.equal(budgetReport(limits, [{ category: "food", amount: -200, date: month }], month, month).daily, 0);
 });
 
 test("CSV preview preserves quoted records and excludes settlement rows", () => {
@@ -41,6 +65,13 @@ test("CSV preview rejects malformed or ambiguous input before writing", () => {
     assert.throws(() => parseBudgettCsv('Date,Title,Category,Type,Amount\n2026-12-01,"Open,Food,Expense,3', "MDY"), /not closed/);
     assert.throws(() => parseBudgettCsv("Date,Title,Category,Type,Amount\n2026-12-01,Food,Food,Expense,3.001", "MDY"), /row 2/);
     assert.throws(() => parseBudgettCsv("Date,Title,Category,Type,Amount\n2026-02-29,Food,Food,Expense,3", "MDY"), /valid date/);
+});
+
+test("Personal backup recognizes older shared rows as well as current split participants", () => {
+    assert.equal(isSharedBackupTransaction({ createdBy: "owner", users: ["owner"], participants: [] }), false);
+    assert.equal(isSharedBackupTransaction({ createdBy: "owner" }), false);
+    assert.equal(isSharedBackupTransaction({ createdBy: "owner", users: ["owner", "friend"] }), true);
+    assert.equal(isSharedBackupTransaction({ createdBy: "owner", participants: [{ contactId: "private-contact" }] }), true);
 });
 
 test("Bank rows preserve debit direction, distinguish duplicates, and rank exact posting dates", () => {

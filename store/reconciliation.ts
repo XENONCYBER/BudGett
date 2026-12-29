@@ -70,6 +70,7 @@ function ledgerEntry(id: string, kind: Movement, data: DocumentData, uid: string
 
 export async function previewStatement(uid: string, walletId: string, currency: CurrencyCode, statement: StatementLine[]) {
     assertUser(uid);
+    if (!statement.length) throw new Error("Choose a statement with transaction rows.");
     const days = statement.map(item => item.day).sort();
     const start = dateForDay(days[0]);
     start.setDate(start.getDate() - 3);
@@ -79,7 +80,7 @@ export async function previewStatement(uid: string, walletId: string, currency: 
     end.setHours(0, 0, 0, 0);
     const range = (field: string) => [where(field, ">=", start.toISOString()), where(field, "<", end.toISOString())];
     const payments = collection(db, "settlements");
-    const [transactions, transfers, reversed, settlements, invested, saved] = await Promise.all([
+    const result = await Promise.allSettled([
         getDocsFromServer(query(collection(db, "transactions"), where("createdBy", "==", uid), ...range("date"))),
         getDocsFromServer(query(transfersCollection(uid), ...range("postedAt"))),
         getDocsFromServer(query(transfersCollection(uid), ...range("reversedAt"))),
@@ -88,22 +89,26 @@ export async function previewStatement(uid: string, walletId: string, currency: 
         getDocsFromServer(query(linksCollection(uid), where("walletId", "==", walletId))),
     ]);
     assertUser(uid);
+    const labels = ["transactions", "transfers", "transfer reversals", "settlements", "investment movements", "confirmed matches"];
+    const unavailable = labels.filter((_, index) => result[index].status === "rejected");
+    const [transactions, transfers, reversed, settlements, invested, saved] = result.map(snapshot =>
+        snapshot.status === "fulfilled" ? snapshot.value.docs : []);
     const ledger = [
-        ...transactions.docs.map(row => ledgerEntry(row.id, "transaction", row.data(), uid, walletId, currency)),
-        ...transfers.docs.map(row => ledgerEntry(row.id, "transfer", row.data(), uid, walletId, currency)),
-        ...reversed.docs.map(row => ledgerEntry(row.id, "transfer-reversal", row.data(), uid, walletId, currency)),
-        ...invested.docs.map(row => ledgerEntry(row.id, "investment", row.data(), uid, walletId, currency)),
-        ...settlements.docs.flatMap(row => (["settlement", "settlement-refund"] as const).map(
+        ...transactions.map(row => ledgerEntry(row.id, "transaction", row.data(), uid, walletId, currency)),
+        ...transfers.map(row => ledgerEntry(row.id, "transfer", row.data(), uid, walletId, currency)),
+        ...reversed.map(row => ledgerEntry(row.id, "transfer-reversal", row.data(), uid, walletId, currency)),
+        ...invested.map(row => ledgerEntry(row.id, "investment", row.data(), uid, walletId, currency)),
+        ...settlements.flatMap(row => (["settlement", "settlement-refund"] as const).map(
             kind => ledgerEntry(row.id, kind, row.data(), uid, walletId, currency),
         )),
     ].filter((entry): entry is ReconcilableEntry => !!entry && dateForDay(entry.day) >= start && dateForDay(entry.day) < end);
     const matches: StatementLinks = { byStatement: new Map(), byLedger: new Map() };
-    for (const row of saved.docs) {
+    for (const row of saved) {
         const match = row.data() as StatementMatch;
         if (row.id.startsWith("s_")) matches.byStatement.set(match.statementKey, match);
         else if (row.id.startsWith("l_")) matches.byLedger.set(match.ledgerKey, match);
     }
-    return { ledger, ...matches };
+    return { ledger, ...matches, unavailable, matchesAvailable: result[5].status === "fulfilled" };
 }
 
 export async function confirmStatementMatch(uid: string, walletId: string, currency: CurrencyCode, statement: StatementLine, entry: ReconcilableEntry) {

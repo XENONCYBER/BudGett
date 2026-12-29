@@ -2,6 +2,7 @@ import { auth } from '@/config/firebase';
 import {
     clearGoogleSession,
     linkFirebaseUserWithGoogle,
+    reauthenticateFirebaseUserWithGoogle,
     signInToFirebaseWithGoogle,
 } from '@/config/google-auth';
 import {
@@ -12,6 +13,7 @@ import {
     type User as FirebaseUser,
     onAuthStateChanged,
     reauthenticateWithCredential,
+    reload,
     sendPasswordResetEmail,
     signInWithEmailAndPassword,
     updatePassword,
@@ -44,9 +46,11 @@ interface AuthState {
     signIn: (email: string, password: string) => Promise<void>;
     signInWithGoogle: () => Promise<void>;
     connectGoogle: () => Promise<boolean>;
+    refreshSignInMethods: () => Promise<void>;
     signUp: (email: string, password: string) => Promise<void>;
     signOut: () => Promise<void>;
     resetPassword: (email: string) => Promise<void>;
+    addPasswordWithGoogle: (password: string) => Promise<boolean>;
     changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
     initializeAuth: () => () => void;
 }
@@ -117,7 +121,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             let message: string;
             switch (code) {
                 case 'auth/account-exists-with-different-credential':
-                    message = 'Sign in with your existing method, then go to Profile → Security → Connect Google.';
+                    message = 'Sign in with your existing method, then open Profile → Profile and sign-in → Connect Google.';
                     break;
                 case 'auth/operation-not-allowed':
                 case 'auth/unauthorized-domain':
@@ -167,6 +171,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
     },
 
+    refreshSignInMethods: async () => {
+        const user = auth.currentUser;
+        if (!user || get().loading || get().googleLoading) return;
+        await reload(user);
+        if (auth.currentUser?.uid === user.uid && get().user?.uid === user.uid) {
+            set({ user: mapFirebaseUser(user) });
+        }
+    },
+
     signUp: async (email: string, password: string) => {
         if (get().loading || get().googleLoading) return;
         set({ loading: true, error: null });
@@ -179,11 +192,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         } catch (error: any) {
             let errorMessage = 'Sign up failed';
             if (error.code === 'auth/email-already-in-use') {
-                errorMessage = 'An account already exists with this email. If you used Google, sign in with Google and add a password in Profile → Security.';
+                errorMessage = 'An account already exists with this email. Sign in to that account. If you used Google, you can add a password under Profile and sign-in.';
             } else if (error.code === 'auth/weak-password') {
                 errorMessage = 'Password should be at least 6 characters';
             } else if (error.code === 'auth/invalid-email') {
                 errorMessage = 'Invalid email address';
+            } else if (error.code === 'auth/network-request-failed') {
+                errorMessage = 'Check your internet connection and try again.';
+            } else if (error.code === 'auth/operation-not-allowed' || error.code === 'auth/app-not-authorized') {
+                errorMessage = 'Email sign-up is unavailable for this build.';
             }
             set({ error: errorMessage, loading: false });
             throw new Error(errorMessage);
@@ -210,6 +227,35 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
     },
 
+    addPasswordWithGoogle: async (password) => {
+        if (get().loading || get().googleLoading) return false;
+        const user = auth.currentUser;
+        if (!user?.email || !mapFirebaseUser(user)?.hasGoogle) throw new Error('Sign in with your connected Google account first.');
+        if (mapFirebaseUser(user)?.hasPassword) throw new Error('This account already has a password. Use Change password.');
+        set({ googleLoading: true });
+        try {
+            const renewed = await reauthenticateFirebaseUserWithGoogle(user);
+            if (!renewed) return false;
+            if (auth.currentUser?.uid !== user.uid) throw new Error('The signed-in account changed.');
+            if (mapFirebaseUser(user)?.hasPassword) throw new Error('This account already has a password. Use Change password.');
+            await updatePassword(user, password);
+            if (auth.currentUser?.uid === user.uid) set({ user: mapFirebaseUser(user) });
+            return true;
+        } catch (error) {
+            const code = (error as { code?: string }).code;
+            if (code === 'auth/weak-password' || code === 'auth/password-does-not-meet-requirements') {
+                throw new Error('Choose a stronger password.');
+            }
+            if (code === 'auth/user-mismatch' || code === 'auth/invalid-credential') {
+                throw new Error('Choose the Google account already connected to this Budgett account.');
+            }
+            if (code === 'auth/network-request-failed') throw new Error('Check your internet connection and try again.');
+            throw error;
+        } finally {
+            set({ googleLoading: false });
+        }
+    },
+
     changePassword: async (currentPassword: string, newPassword: string) => {
         set({ loading: true, error: null });
         try {
@@ -220,6 +266,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             // Re-authenticate before the sensitive operation (Firebase requirement)
             const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
             await reauthenticateWithCredential(currentUser, credential);
+            if (auth.currentUser?.uid !== currentUser.uid) throw new Error('The signed-in account changed.');
             await updatePassword(currentUser, newPassword);
             set({ loading: false });
         } catch (error: any) {

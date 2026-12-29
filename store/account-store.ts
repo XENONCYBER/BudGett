@@ -72,6 +72,13 @@ export const ACCOUNT_ICONS: Record<Account['type'], string> = {
     broker: 'chart-line',
 };
 
+export const ACCOUNT_ICON_CHOICES = [
+    ["Wallet", "wallet"], ["Bank", "bank"], ["Cash", "cash"], ["UPI", "qrcode-scan"],
+    ["Credit card", "credit-card-outline"], ["Investments", "chart-line"], ["Savings", "piggy-bank-outline"],
+    ["Salary", "briefcase-outline"], ["Travel", "airplane"], ["Home", "home-outline"], ["Shopping", "cart-outline"],
+    ["Education", "school-outline"], ["Emergency fund", "shield-check-outline"], ["Gift", "gift-outline"],
+] as const;
+
 // Default accounts to create for new users
 export const DEFAULT_ACCOUNTS = [
     { name: 'Cash', type: 'cash' as const, icon: 'cash', color: '#A6D48E', balance: 0 },
@@ -94,16 +101,9 @@ const ICON_MIGRATION_MAP: Record<string, string> = {
 // Helper to get valid MaterialCommunityIcons name from stored icon
 export const getValidAccountIcon = (icon: string | undefined): string => {
     if (!icon) return 'wallet';
-    // Check if it needs migration
-    if (ICON_MIGRATION_MAP[icon]) {
-        return ICON_MIGRATION_MAP[icon];
-    }
-    // If it's already a valid icon name, return it
-    const validIcons = ['cash', 'qrcode-scan', 'bank', 'wallet', 'credit-card', 'cash-multiple', 'chart-line', 'cellphone-wireless'];
-    if (validIcons.includes(icon)) {
-        return icon;
-    }
-    // Default fallback
+    if (Object.hasOwn(ICON_MIGRATION_MAP, icon)) return ICON_MIGRATION_MAP[icon];
+    if (ACCOUNT_ICON_CHOICES.some(([, value]) => icon === value) ||
+        Object.values(ACCOUNT_ICONS).includes(icon) || icon === 'cash-multiple') return icon;
     return 'wallet';
 };
 

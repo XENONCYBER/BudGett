@@ -1,4 +1,5 @@
-import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
+import { foregroundOnTint, Shape, Spacing, Typography } from "@/constants/theme";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import React from "react";
 import {
@@ -35,17 +36,20 @@ export function CustomDialog({
   title,
   message,
   icon,
-  iconColor = Colors.primary.main,
+  iconColor: suppliedIconColor,
   buttons,
 }: CustomDialogProps) {
+  const Colors = useColors();
+  const iconColor = suppliedIconColor ?? Colors.primary.main;
+  const styles = useStyles();
   if (!visible) return null;
 
   const getButtonStyle = (variant: DialogButton["variant"] = "secondary") => {
     switch (variant) {
       case "primary":
-        return { backgroundColor: Colors.primary.main, textColor: Colors.surface.background };
+        return { backgroundColor: Colors.primary.main, textColor: Colors.primary.onMain };
       case "danger":
-        return { backgroundColor: Colors.error, textColor: Colors.surface.background };
+        return { backgroundColor: Colors.error, textColor: Colors.onError };
       case "ghost":
         return {
           backgroundColor: "transparent",
@@ -94,7 +98,8 @@ export function CustomDialog({
                 {buttons.map((button, index) => {
                   const style = getButtonStyle(button.variant);
                   const backgroundColor = button.backgroundColor || style.backgroundColor;
-                  const textColor = button.textColor || style.textColor;
+                  const textColor = button.textColor ?? (button.backgroundColor
+                    ? foregroundOnTint(button.backgroundColor, style.textColor) : style.textColor);
                   return (
                     <TouchableOpacity
                       key={index}
@@ -155,6 +160,7 @@ export function ConfirmDialog({
   onCancel,
   loading,
 }: ConfirmDialogProps) {
+  const Colors = useColors();
   const handleClose = onCancel || onClose || (() => {});
   
   return (
@@ -178,7 +184,7 @@ export function ConfirmDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: "rgba(0, 0, 0, 0.7)",
@@ -242,4 +248,4 @@ const styles = StyleSheet.create({
     ...Typography.labelLarge,
     fontWeight: "600",
   },
-});
+}));

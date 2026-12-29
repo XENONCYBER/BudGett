@@ -1,4 +1,5 @@
-import { Colors, Shape } from '@/constants/theme';
+import { useColors } from "@/components/ui/BudgettTheme";
+import { foregroundOnTint, Shape } from '@/constants/theme';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React from 'react';
 import { StyleSheet, View, ViewStyle } from 'react-native';
@@ -18,8 +19,7 @@ interface CategoryIconProps {
  * Renders a category icon using MaterialCommunityIcons.
  * Both built-in and custom categories now use MCI glyphs.
  *
- * Contained mode is M3E: a solid accent-colored square with a dark on-color
- * glyph (no alpha-tint glass).
+ * Contained mode uses a solid accent and a contrasting glyph.
  */
 export function CategoryIcon({
   name,
@@ -29,10 +29,9 @@ export function CategoryIcon({
   containerSize = 44,
   style,
 }: CategoryIconProps) {
+  const Colors = useColors();
   const isMCI = name in MaterialCommunityIcons.glyphMap;
-  // In contained mode the glyph sits on the solid accent — use the dark
-  // surface color for contrast (tone-80 accents are light in the dark theme)
-  const glyphColor = contained ? Colors.surface.background : color;
+  const glyphColor = contained ? foregroundOnTint(color, Colors.primary.onContainer) : color;
 
   const icon = isMCI ? (
     <MaterialCommunityIcons name={name as any} size={size} color={glyphColor} />

@@ -1,41 +1,52 @@
+import { Avatar } from "@/components/ui/Avatar";
+import { HeaderAction } from "@/components/ui/HeaderAction";
+import { ChoiceTiles } from "@/components/ui/ChoiceTiles";
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { GradientButton } from "@/components/ui/Button";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { FinanceRow } from "@/components/ui/FinanceRow";
 import { Input } from "@/components/ui/Input";
 import { OptionSheet } from "@/components/ui/OptionSheet";
-import { SettingsPage, settingsPageStyles as styles } from "@/components/ui/SettingsPage";
+import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPage";
 import { db } from "@/config/firebase";
-import { Categories, Colors, Spacing, Typography, type CategoryKey } from "@/constants/theme";
+import { Categories, chartCategoryColor, Group, groupPositionFor, groupedCorners, Shape, Spacing, Typography, type CategoryKey } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
 import { useCategoryStore } from "@/store/category-store";
 import { entryCurrency, formatMoney } from "@/store/currency";
-import { financeCollection } from "@/store/finance-accounts";
+import { financeCollection, paymentMethodLabel } from "@/store/finance-accounts";
+import { parseMoneyInput, remainingSplitAmount } from "@/store/ledger-math";
+import { dayKey } from "@/store/planner-dates";
 import { useSettingsStore } from "@/store/settings-store";
 import { mapTransaction, useTransactionStore, type Transaction } from "@/store/transaction-store";
-import { router, useLocalSearchParams } from "expo-router";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { doc, onSnapshot } from "firebase/firestore";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Keyboard, Pressable, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Alert, BackHandler, Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 
 export default function TransactionDetailScreen() {
+  const Colors = useColors();
+  const styles = useSettingsPageStyles();
   const { id, saved } = useLocalSearchParams<{ id: string; saved?: string }>();
   const uid = useAuthStore(state => state.user?.uid);
-  const [result, setResult] = useState<{ uid: string; id: string; transaction?: Transaction; error?: boolean }>();
+  const [result, setResult] = useState<{ uid: string; id: string; transaction?: Transaction; error?: boolean; confirmed?: boolean }>();
   const current = result?.uid === uid && result?.id === id ? result : undefined;
 
   useEffect(() => {
     if (!uid || !id) return;
     return onSnapshot(doc(db, "transactions", id), { includeMetadataChanges: true }, snapshot => {
-      if (snapshot.exists()) setResult({ uid, id, transaction: mapTransaction(snapshot) });
+      if (snapshot.exists()) setResult({ uid, id, transaction: mapTransaction(snapshot), confirmed: !snapshot.metadata.hasPendingWrites });
       else if (!snapshot.metadata.fromCache) setResult({ uid, id });
     }, () => setResult({ uid, id, error: true }));
   }, [uid, id]);
 
   if (current?.transaction && uid) return <TransactionDetail key={id}
-    transaction={current.transaction} uid={uid} saved={saved === "expense" || saved === "income"} />;
+    transaction={current.transaction} uid={uid} saved={!!current.confirmed && current.transaction.createdBy === uid &&
+      (saved === "expense" || saved === "income")} />;
 
-  return <SettingsPage title="Transaction">
+  return <SettingsPage title="Transaction" backFallback="/(tabs)/activity" browseAdd>
     {current ? (
       <Text accessibilityLiveRegion="polite" style={current.error ? styles.error : styles.detail}>
         {current.error ? "Could not open this transaction. Check your connection and access." : "This transaction is no longer available."}
@@ -46,6 +57,9 @@ export default function TransactionDetailScreen() {
 }
 
 function TransactionDetail({ transaction, uid, saved }: { transaction: Transaction; uid: string; saved: boolean }) {
+  const Colors = useColors();
+  const styles = useSettingsPageStyles();
+  const receiptStyles = useReceiptStyles();
   const { id, createdBy, participants } = transaction;
   const canEdit = createdBy === uid;
   const shared = !!participants?.length;
@@ -67,6 +81,19 @@ function TransactionDetail({ transaction, uid, saved }: { transaction: Transacti
   const [feedback, setFeedback] = useState(saved ? expense ? "Expense saved" : "Income saved" : "");
   const [error, setError] = useState("");
   const pending = useRef(false);
+  const initial = useRef(transaction);
+  const dismissEditor = useCallback(() => {
+    if (pending.current) return true;
+    if (!editing) return false;
+    Keyboard.dismiss();
+    setEditing(false);
+    setError("");
+    return true;
+  }, [editing]);
+  useFocusEffect(useCallback(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", dismissEditor);
+    return () => subscription.remove();
+  }, [dismissEditor]));
 
   useEffect(() => {
     if (!canEdit) return;
@@ -79,11 +106,15 @@ function TransactionDetail({ transaction, uid, saved }: { transaction: Transacti
   const active = editing ? category : transaction.category;
   const defaultCategory = Categories[active as CategoryKey];
   const categoryName = custom.find(item => item.id === active)?.name ?? defaultCategory?.label ?? "Other";
+  const customCategory = custom.find(item => item.id === active);
+  const categoryIcon = customCategory?.icon ?? defaultCategory?.ionIcon ?? Categories.other.ionIcon;
+  const accent = chartCategoryColor(Colors, active, customCategory?.color);
   const privateMethod = canEdit && tag?.uid === uid ? tag : undefined;
-  const share = Math.max(0, Math.round(Math.abs(transaction.amount) * 100) -
-    (participants ?? []).reduce((sum, person) => sum + Math.round(person.amount * 100), 0)) / 100;
+  const share = Math.max(0, remainingSplitAmount(Math.abs(transaction.amount), (participants ?? []).map(person => person.amount)));
+  const yourShare = canEdit ? share : participants?.find(person => person.uid === uid)?.amount;
   const signedAmount = `${expense ? "−" : "+"}${formatMoney(Math.abs(transaction.amount), code)}`;
   const date = new Date(transaction.date);
+  const validDate = Number.isFinite(date.getTime());
 
   const run = async (work: () => Promise<void>) => {
     if (pending.current) return;
@@ -96,6 +127,7 @@ function TransactionDetail({ transaction, uid, saved }: { transaction: Transacti
   };
 
   const startEdit = () => {
+    initial.current = transaction;
     setDescription(transaction.title);
     setAmount(String(Math.abs(transaction.amount)));
     setCategory(transaction.category);
@@ -106,91 +138,158 @@ function TransactionDetail({ transaction, uid, saved }: { transaction: Transacti
 
   const save = () => {
     if (!description.trim()) { setError("Enter a description."); return; }
-    const value = Number(amount.trim().replace(",", "."));
-    const changed = !shared && value !== Math.abs(transaction.amount);
-    if (changed && (!/^\d*(?:[.,]\d{0,2})?$/.test(amount.trim()) || !Number.isFinite(value) || value <= 0)) {
+    const before = initial.current;
+    const parsedAmount = amount === String(Math.abs(before.amount)) ? Math.abs(before.amount) : parseMoneyInput(amount);
+    const value = shared ? Math.abs(before.amount) : parsedAmount;
+    if (!value) {
       setError("Enter an amount greater than zero with up to two decimal places.");
       return;
     }
+    const changed = !shared && value !== Math.abs(before.amount);
+    const nextAmount = expense ? -value : value;
+    const delta = nextAmount - before.amount;
     const commit = () => void run(async () => {
       await useTransactionStore.getState().updateTransaction(id, {
         title: description.trim(), category: category as CategoryKey, note: note.trim(),
-        ...(changed ? { amount: expense ? -value : value } : {}),
-      });
+        ...(changed ? { amount: nextAmount } : {}),
+      }, { amount: before.amount, version: before.version });
       Keyboard.dismiss();
       setEditing(false);
       setFeedback("Changes saved");
     });
     if (changed) {
       Alert.alert("Change transaction amount?",
-        `${account?.name || "The recorded account"} will reflect the change from ${formatMoney(Math.abs(transaction.amount), code)} to ${formatMoney(value, code)} ${code}.`,
+        `${account?.name || "The recorded account"} will ${delta < 0 ? "decrease" : "increase"} by ${formatMoney(Math.abs(delta), code)} ${code}.`,
         [{ text: "Cancel", style: "cancel" }, { text: "Save amount", onPress: commit }]);
+    } else if (shared) {
+      Alert.alert("Update shared expense?", "The changes also apply to the linked split entries.",
+        [{ text: "Cancel", style: "cancel" }, { text: "Save changes", onPress: commit }]);
     } else commit();
   };
 
   const remove = () => {
-    const from = account?.name ? ` for ${account.name}` : "";
-    const linked = shared ? " Linked shares will also be removed or the app will explain why the deletion is blocked." : "";
+    const walletName = account?.name ?? "The recorded account";
+    const linked = shared ? " Linked shares will also be removed. Settled shares must be restored first." : "";
     Alert.alert("Delete transaction?",
-      `Budgett will remove ${transaction.title} and reverse its recorded balance change of ${formatMoney(Math.abs(transaction.amount), code)} ${code}${from}.${linked}`,
+      `${walletName} will ${transaction.amount < 0 ? "increase" : "decrease"} by ${formatMoney(Math.abs(transaction.amount), code)} ${code}.${linked}`,
       [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: () => void run(async () => {
-        await useTransactionStore.getState().removeTransaction(id);
+        await useTransactionStore.getState().removeTransaction(id, { amount: transaction.amount, version: transaction.version });
         if (router.canGoBack()) router.back();
         else router.replace("/(tabs)/activity");
       }) }]);
   };
 
-  return <SettingsPage title={editing ? "Edit transaction" : "Transaction"}>
-    {!!feedback && !editing && <Text accessibilityLiveRegion="polite" style={[styles.label, { color: Colors.success }]}>{feedback}</Text>}
-    <View style={styles.card}>
-      <Text style={styles.detail}>{shared ? "Shared expense" : expense ? "Expense" : "Income"} · {code}</Text>
-      <Text style={[Typography.financialTotal, { color: expense ? Colors.expense : Colors.income }]}>{signedAmount}</Text>
-      <Text accessibilityRole="header" style={styles.label}>{transaction.title}</Text>
+  const kind = shared ? "Shared expense" : expense ? "Expense" : "Income";
+  const detailRows = [
+    { title: "Date", detail: validDate ? date.toLocaleDateString(undefined, { dateStyle: "long" }) : "Date unavailable", icon: "calendar-outline" },
+    ...(validDate ? [{ title: "Time", detail: date.toLocaleTimeString(undefined, { timeStyle: "short" }), icon: "clock-outline" }] : []),
+    { title: "Account", detail: [account?.name ?? (canEdit ? "Account unavailable" : "Shared transaction"), account?.purpose, code]
+      .filter(Boolean).join(" · "), icon: "wallet-outline" },
+    ...(privateMethod ? [{ title: "Payment method", detail: paymentMethodLabel(privateMethod), icon: "contactless-payment" }] : []),
+    { title: "Type", detail: kind, icon: expense ? "arrow-top-right" : "arrow-bottom-left" },
+  ] as { title: string; detail: string; icon: keyof typeof MaterialCommunityIcons.glyphMap }[];
+  return <SettingsPage title={editing ? "Edit transaction" : "Transaction"} compactTitle
+    backFallback="/(tabs)/activity" browseAdd={!editing && !busy}
+    headerAction={canEdit && <HeaderAction label={editing ? "Save changes" : "Edit transaction"}
+      icon={editing ? "check" : "pencil-outline"} filled={editing} disabled={busy} onPress={editing ? save : startEdit} />}
+    onBack={editing || busy ? dismissEditor : undefined}>
+    <Stack.Screen options={{ gestureEnabled: !editing && !busy }} />
+    {!!feedback && !editing && <Animated.View entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)} style={receiptStyles.confirmation}>
+      <MaterialCommunityIcons name="check-circle-outline" color={Colors.success} size={19} />
+      <Text accessibilityLiveRegion="polite" style={receiptStyles.confirmedText}>{feedback}</Text>
+    </Animated.View>}
+    <View style={receiptStyles.group}>
+      <PressableCategoryReceipt editing={editing} busy={busy} icon={categoryIcon} name={categoryName} tint={accent}
+        onPress={() => setShowCategory(true)} />
+      <View style={[receiptStyles.amountBlock, groupedCorners("last", Shape.xxl), expense ? receiptStyles.expenseHero : receiptStyles.incomeHero]}>
+        <Text style={[receiptStyles.amount, { color: expense ? Colors.expense : Colors.income }]}>{signedAmount}</Text>
+        {!editing ? <Text accessibilityRole="header" style={receiptStyles.title}>{transaction.title}</Text> :
+          <View style={receiptStyles.editFields}>
+            <Input label="Description" value={description} onChangeText={setDescription} editable={!busy} />
+            {shared ? <Text style={styles.detail}>The amount and account are fixed for this split.</Text> :
+              <Input label={`Amount (${code})`} value={amount} onChangeText={setAmount} editable={!busy} keyboardType="decimal-pad" />}
+          </View>}
+      </View>
     </View>
-    <View>
-      <FinanceRow title={expense ? "Paid from" : "Deposited into"} detail={
-        [account?.name ?? (canEdit ? "Account unavailable" : "Shared transaction"),
-          privateMethod ? `via ${privateMethod.label}${privateMethod.lastFour ? ` · •••• ${privateMethod.lastFour}` : ""}` : ""]
-          .filter(Boolean).join(" · ")} icon="wallet-outline" />
-      <FinanceRow title="Date" detail={date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
-        icon="calendar-outline" />
-      {!editing && <FinanceRow title="Category" detail={categoryName} icon="tag-outline" />}
-      {!editing && transaction.note ? <FinanceRow title="Note" detail={transaction.note} icon="note-text-outline" /> : null}
+    <Text accessibilityRole="header" style={receiptStyles.sectionTitle}>Details</Text>
+    <View style={receiptStyles.group}>
+      {detailRows.map((row, index) => <FinanceRow key={row.title} {...row}
+        groupPosition={groupPositionFor(index, detailRows.length)} />)}
     </View>
+    <Text accessibilityRole="header" style={receiptStyles.sectionTitle}>Note</Text>
+    {editing ? <Input label="Note (optional)" value={note} onChangeText={setNote} editable={!busy} multiline />
+      : <FinanceRow title={transaction.note || "No note added"} icon="note-text-outline" />}
     {shared && <View style={styles.section}>
-      <Text accessibilityRole="header" style={styles.label}>Split details</Text>
+      <Text accessibilityRole="header" style={receiptStyles.sectionTitle}>Split details</Text>
       <Text style={styles.detail}>Paid by {canEdit ? "you" : transaction.createdByName || "the person who recorded it"}</Text>
-      {canEdit && <Text style={styles.detail}>Your share · {formatMoney(share, code)} {code}</Text>}
-      {participants?.map(person => <FinanceRow key={person.uid} title={person.displayName || "Participant"}
-        detail={person.username ? `@${person.username}` : undefined}
-        value={`${formatMoney(person.amount, code)} ${code}`} icon="account-outline" />)}
+      {yourShare !== undefined && <FinanceRow title="Your share" value={formatMoney(yourShare, code)} icon="account-outline" />}
+      <View style={receiptStyles.group}>
+        {participants?.map((person, index) => <View key={person.uid}
+          style={[receiptStyles.participant, groupedCorners(groupPositionFor(index, participants.length))]}>
+          <Avatar name={person.displayName || "Participant"} size="sm" />
+          <View style={receiptStyles.participantName}>
+            <Text style={receiptStyles.title}>{person.displayName || "Participant"}</Text>
+            {!!person.username && <Text style={styles.detail}>@{person.username}</Text>}
+          </View>
+          <Text style={receiptStyles.shareAmount}>{formatMoney(person.amount, code)}</Text>
+        </View>)}
+      </View>
     </View>}
     {editing && <>
-      <Input label="Description" value={description} onChangeText={setDescription} editable={!busy} />
-      {shared ? <Text style={styles.detail}>The amount and account are fixed for this split. You can update its description, category, and note.</Text> :
-        <Input label={`Amount (${code})`} value={amount} onChangeText={setAmount} editable={!busy} keyboardType="decimal-pad" />}
-      <FinanceRow title="Category" detail={categoryName} icon="tag-outline" disabled={busy} onPress={() => setShowCategory(true)} />
-      <Input label="Note (optional)" value={note} onChangeText={setNote} editable={!busy} multiline />
       <OptionSheet visible={showCategory} title="Choose category" onClose={() => setShowCategory(false)}>
-        {[...Object.entries(Categories).map(([key, item]) => ({ key, label: item.label, icon: item.ionIcon, color: item.color })),
-          ...custom.map(item => ({ key: item.id, label: item.name, icon: item.icon, color: item.color }))].map(item => (
-          <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected: item.key === category }}
-            style={{ minHeight: 48, flexDirection: "row", gap: Spacing.md, alignItems: "center" }}
-            onPress={() => { setCategory(item.key); setShowCategory(false); }}>
-            <CategoryIcon name={item.icon} color={item.color} size={20} contained />
-            <Text style={[styles.label, { flex: 1 }]}>{item.label}</Text>
-            {category === item.key && <Text style={styles.detail}>Selected</Text>}
-          </Pressable>
-        ))}
+        <ChoiceTiles value={category} onChange={key => { setCategory(key); setShowCategory(false); }}
+          items={[...Object.entries(Categories).map(([value, item]) => ({ value, label: item.label, icon: item.ionIcon })),
+            ...custom.map(item => ({ value: item.id, label: item.name, icon: item.icon, color: item.color }))].map(item => ({
+            ...item, art: <CategoryIcon name={item.icon} color={chartCategoryColor(Colors, item.value, "color" in item ? item.color : undefined)} size={20} contained />,
+          }))} />
       </OptionSheet>
     </>}
     {!!error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
     {canEdit && (editing ? <View style={styles.row}>
-      <GradientButton title="Save changes" loading={busy} onPress={save} />
-      <GradientButton title="Cancel edit" variant="secondary" disabled={busy} onPress={() => { setEditing(false); setError(""); }} />
+      <GradientButton title="Cancel edit" variant="secondary" disabled={busy} onPress={dismissEditor} />
     </View> : <View style={styles.row}>
-      <GradientButton title="Edit transaction" variant="secondary" disabled={busy} onPress={startEdit} />
-      <GradientButton title="Delete transaction" variant="error" disabled={busy} onPress={remove} />
+      {saved && validDate && <GradientButton title="View in Activity" disabled={busy} onPress={() =>
+        router.dismissTo({ pathname: "/(tabs)/activity", params: { month: dayKey(date) } })} />}
+      <GradientButton title="Delete transaction" variant="errorTonal" disabled={busy} onPress={remove}
+        icon={<MaterialCommunityIcons name="trash-can-outline" size={20} color={Colors.error} />} />
     </View>)}
   </SettingsPage>;
 }
+
+function PressableCategoryReceipt({ editing, busy, name, icon, tint, onPress }: {
+  editing: boolean; busy: boolean; name: string; icon: string; tint: string; onPress: () => void;
+}) {
+  const colors = useColors();
+  const styles = useReceiptStyles();
+  const row = <>
+    <CategoryIcon name={icon} size={22} color={tint} contained containerSize={42} />
+    <Text style={styles.categoryName}>{name}</Text>
+    {editing && <MaterialCommunityIcons name="chevron-down" size={20} color={colors.text.primary} />}
+  </>;
+  const shape = [styles.category, groupedCorners("first", Shape.xxl)];
+  return editing
+    ? <Pressable accessibilityRole="button" accessibilityLabel={"Change category, " + name}
+        style={({ pressed }) => [...shape, pressed && styles.pressed]} disabled={busy} onPress={onPress}>{row}</Pressable>
+    : <View style={shape}>{row}</View>;
+}
+
+const useReceiptStyles = createThemedStyles(colors => StyleSheet.create({
+  group: { gap: Group.gap },
+  category: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface.containerHigh,
+    gap: Spacing.md, padding: Spacing.md, overflow: "hidden" },
+  categoryName: { ...Typography.titleMedium, color: colors.text.primary, flex: 1, fontWeight: "700" },
+  pressed: { opacity: 0.7 },
+  amountBlock: { alignItems: "center", paddingHorizontal: Spacing.xl, paddingVertical: Spacing.xxl, gap: Spacing.xs },
+  editFields: { alignSelf: "stretch", marginTop: Spacing.md },
+  expenseHero: { backgroundColor: colors.errorContainer },
+  incomeHero: { backgroundColor: colors.successContainer },
+  confirmation: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: Spacing.xs,
+    backgroundColor: colors.surface.container, borderRadius: Shape.full, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs },
+  confirmedText: { ...Typography.labelLarge, color: colors.success, flexShrink: 1 },
+  title: { ...Typography.titleMedium, color: colors.text.primary },
+  sectionTitle: { ...Typography.titleLarge, color: colors.text.primary },
+  amount: { ...Typography.financialTotal, textAlign: "center", letterSpacing: -1 },
+  participant: { flexDirection: "row", alignItems: "center", gap: Spacing.md, padding: Spacing.md, backgroundColor: colors.surface.container },
+  participantName: { flex: 1, minWidth: 0 },
+  shareAmount: { ...Typography.financialValue, color: colors.text.primary, maxWidth: "42%", textAlign: "right" },
+}));

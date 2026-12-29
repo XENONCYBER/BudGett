@@ -79,13 +79,17 @@ export async function addOpeningPosition(uid: string, input: PositionInput) {
     });
 }
 
-export async function updateInvestmentPrice(uid: string, positionId: string, price: number) {
+export async function updateInvestmentPrice(uid: string, positionId: string, price: number,
+    expected?: Pick<InvestmentPosition, "price" | "units">) {
     financeUser(uid);
     const ref = doc(financeCollection(uid, "investmentPositions"), positionId);
     const pricedAt = new Date().toISOString();
     await runTransaction(db, async transaction => {
         const snapshot = (await transaction.get(ref)).data();
         if (!snapshot) throw new Error("Holding unavailable.");
+        if (expected && (!Object.is(snapshot.price, expected.price) || snapshot.units !== expected.units)) {
+            throw new Error("The holding changed. Review the latest value before pricing it.");
+        }
         investmentValueMinor(snapshot.units, price);
         transaction.update(ref, { price, pricedAt });
     });
@@ -95,7 +99,8 @@ type EventInput = {
     positionId: string; kind: "buy" | "sell" | "dividend"; quantity: number; amount: number; walletId?: string;
 };
 
-export async function bookInvestmentEvent(uid: string, eventId: string, input: EventInput) {
+export async function bookInvestmentEvent(uid: string, eventId: string, input: EventInput,
+    expected?: Pick<InvestmentPosition, "units" | "basisMinor">) {
     financeUser(uid);
     const { kind, positionId } = input;
     if (!["buy", "sell", "dividend"].includes(kind)) throw new Error("Invalid investment activity.");
@@ -115,6 +120,9 @@ export async function bookInvestmentEvent(uid: string, eventId: string, input: E
             }
             const holding = holdingSnapshot.data() as InvestmentPosition | undefined;
             if (!holding) throw new Error("Holding unavailable.");
+            if (expected && (holding.units !== expected.units || holding.basisMinor !== expected.basisMinor)) {
+                throw new Error("The holding changed. Review it before recording activity.");
+            }
             const walletId = kind === "dividend" && input.walletId ? input.walletId : holding.brokerId;
             const walletRef = doc(db, "accounts", walletId);
             const wallet = (await transaction.get(walletRef)).data();

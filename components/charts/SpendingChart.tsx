@@ -1,100 +1,105 @@
-import { Colors, Spacing, Typography } from '@/constants/theme';
-import React, { useMemo } from 'react';
-import { Dimensions, StyleSheet, Text, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
+import { Spacing, Typography } from "@/constants/theme";
+import React, { useId, useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 
 interface SpendingChartProps {
   data: number[];
   labels?: string[];
   height?: number;
-  showLabels?: boolean;
+  color?: string;
+  selectedIndex?: number;
+  onSelect?: (index: number) => void;
+  mode?: "bars" | "line";
+  target?: number;
 }
 
-// Memoized: path generation over the data array is non-trivial and the chart
-// re-renders with its parent otherwise
 export const SpendingChart = React.memo(function SpendingChart({
   data,
   labels = [],
-  height = 120,
-  showLabels = true,
+  height = 174,
+  color,
+  selectedIndex,
+  onSelect,
+  mode = "bars",
+  target,
 }: SpendingChartProps) {
-  const width = Dimensions.get('window').width - Spacing.xl * 2;
-  const chartWidth = width - 40;
-  const chartHeight = height - 30;
-
-  const { linePath, areaPath } = useMemo(() => {
-    if (data.length === 0) return { linePath: '', areaPath: '' };
-
-    const maxValue = Math.max(...data, 1);
-    const minValue = Math.min(...data);
-    const range = maxValue - minValue || 1;
-
-    // Create smooth curve path
-    const points = data.map((value, index) => ({
-      x: (index / (data.length - 1)) * chartWidth + 20,
-      y: chartHeight - ((value - minValue) / range) * (chartHeight - 20) + 10,
-    }));
-
-    if (points.length < 2) return { linePath: '', areaPath: '' };
-
-    let d = `M ${points[0].x} ${points[0].y}`;
-    for (let i = 1; i < points.length; i++) {
-      const prev = points[i - 1];
-      const curr = points[i];
-      const cp1x = prev.x + (curr.x - prev.x) / 3;
-      const cp2x = prev.x + (curr.x - prev.x) * 2 / 3;
-      d += ` C ${cp1x} ${prev.y}, ${cp2x} ${curr.y}, ${curr.x} ${curr.y}`;
+  const colors = useColors();
+  const styles = useStyles();
+  const gradient = "trend" + useId().replace(/[^a-zA-Z0-9]/g, "");
+  const [width, setWidth] = useState(0);
+  const tone = color ?? colors.primary.main;
+  const top = 12;
+  const bottom = height - 8;
+  const span = bottom - top;
+  const peak = Math.max(1, target ?? 0, ...data);
+  const step = (width - 8) / Math.max(1, data.length);
+  const points = useMemo(() => data.map((value, index) => ({
+    x: 4 + (index + 0.5) * step,
+    y: bottom - value * span / peak,
+  })), [bottom, data, peak, span, step]);
+  const marker = selectedIndex === undefined ? undefined : points[selectedIndex];
+  const barWidth = Math.min(28, Math.max(2, step * 0.68));
+  let line = "";
+  let area = "";
+  if (mode === "line" && points.length) {
+    const first = points[0];
+    const last = points[points.length - 1];
+    line = "M " + first.x + " " + first.y;
+    for (let index = 1; index < points.length; index++) {
+      const from = points[index - 1];
+      const to = points[index];
+      const middle = (from.x + to.x) / 2;
+      line += ` C ${middle} ${from.y} ${middle} ${to.y} ${to.x} ${to.y}`;
     }
+    area = line + ` L ${last.x} ${bottom} L ${first.x} ${bottom} Z`;
+  }
+  const grid = [...new Set(Array.from({ length: Math.min(4, labels.length) }, (_, index) =>
+    Math.round(index * (labels.length - 1) / Math.max(1, Math.min(4, labels.length) - 1))))];
 
-    const area = `${d} L ${points[points.length - 1].x} ${chartHeight} L ${points[0].x} ${chartHeight} Z`;
-    return { linePath: d, areaPath: area };
-  }, [data, chartWidth, chartHeight]);
+  if (!data.length) return null;
+  const chart = width > 8 && <Svg width={width} height={height}>
+    <Defs>
+      <LinearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+        <Stop offset="0" stopColor={tone} stopOpacity={0.34} />
+        <Stop offset="1" stopColor={tone} stopOpacity={0.025} />
+      </LinearGradient>
+    </Defs>
+    {mode === "line" ? <>
+      {[0, 1, 2].map(i => <Line key={i} x1={4} x2={width - 4} y1={top + i * span / 2} y2={top + i * span / 2}
+        stroke={colors.outlineInteractive} opacity={0.35} strokeDasharray={i === 2 ? undefined : "3 5"} />)}
+      {target !== undefined && target > 0 && <Line x1={4} x2={width - 4}
+        y1={bottom - target * span / peak} y2={bottom - target * span / peak}
+        stroke={colors.expense} strokeWidth={1} strokeDasharray="5 5" />}
+      {!!area && <Path d={area} fill={`url(#${gradient})`} />}
+      {!!line && <Path d={line} stroke={tone} strokeWidth={3} fill="none" strokeLinecap="round" />}
+      {marker && <>
+        <Line x1={marker.x} x2={marker.x} y1={marker.y} y2={bottom} stroke={tone} opacity={0.65} strokeDasharray="4 4" />
+        <Circle cx={marker.x} cy={marker.y} r={6} fill={colors.surface.container} stroke={tone} strokeWidth={3} />
+      </>}
+    </> : points.map((point, index) => {
+      const selected = selectedIndex === index;
+      const amountHeight = data[index] > 0 ? Math.max(5, bottom - point.y) : 0;
+      return <React.Fragment key={index}>
+        <Rect x={point.x - barWidth / 2} y={top} width={barWidth} height={span} rx={barWidth / 2}
+          fill={selected ? colors.primary.container : colors.surface.containerHigh} />
+        {amountHeight > 0 && <Rect x={point.x - barWidth / 2} y={bottom - amountHeight}
+          width={barWidth} height={amountHeight} rx={Math.min(barWidth / 2, amountHeight / 2)}
+          fill={tone} opacity={selected ? 1 : 0.6} />}
+      </React.Fragment>;
+    })}
+  </Svg>;
 
-  if (data.length === 0) return null;
-
-  return (
-    <View style={[styles.container, { height }]}>
-      <Svg width={width} height={height}>
-        <Defs>
-          <LinearGradient id="gradient" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={Colors.primary.main} stopOpacity="0.3" />
-            <Stop offset="1" stopColor={Colors.primary.main} stopOpacity="0" />
-          </LinearGradient>
-        </Defs>
-
-        {/* Area fill */}
-        <Path
-          d={areaPath}
-          fill="url(#gradient)"
-        />
-
-        {/* Line */}
-        <Path
-          d={linePath}
-          stroke={Colors.primary.main}
-          strokeWidth={2.5}
-          fill="none"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-
-      {/* Labels */}
-      {showLabels && labels.length > 0 && (
-        <View style={styles.labels}>
-          {labels.map((label, index) => {
-            // Logic to prevent label overcrowding
-            const showLabel = labels.length <= 7 || index % Math.ceil(labels.length / 5) === 0;
-            return (
-              <Text key={index} style={[styles.label, { opacity: showLabel ? 1 : 0 }]}>
-                {label}
-              </Text>
-            );
-          })}
-        </View>
-      )}
-    </View>
-  );
+  return <View style={styles.container} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    {chart && (onSelect ? <Pressable accessibilityRole="button" accessibilityLabel={mode === "line" ? "Explore spending pace" : "Explore trend"}
+      onPress={event => onSelect(Math.max(0, Math.min(data.length - 1, Math.floor((event.nativeEvent.locationX - 4) / step))))}>
+      <View pointerEvents="none" aria-hidden>{chart}</View>
+    </Pressable> : chart)}
+    {!!grid.length && <View style={styles.labels}>
+      {grid.map(index => <Text key={index} style={[styles.label, selectedIndex === index && styles.selectedLabel]}>{labels[index]}</Text>)}
+    </View>}
+  </View>;
 });
 
 interface ProgressRingProps {
@@ -109,9 +114,12 @@ export function ProgressRing({
   progress,
   size = 80,
   strokeWidth = 8,
-  color = Colors.primary.main,
+  color: suppliedColor,
   label,
 }: ProgressRingProps) {
+  const Colors = useColors();
+  const color = suppliedColor ?? Colors.primary.main;
+  const styles = useStyles();
   const radius = (size - strokeWidth) / 2;
   const circumference = radius * 2 * Math.PI;
   const strokeDashoffset = circumference - (progress / 100) * circumference;
@@ -145,7 +153,7 @@ export function ProgressRing({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
   container: {
     width: '100%',
   },
@@ -158,11 +166,11 @@ const styles = StyleSheet.create({
   label: {
     ...Typography.labelSmall,
     color: Colors.text.muted,
-    fontSize: 9,
+    fontSize: 12,
     textAlign: 'center',
-    flex: 1,
-    maxWidth: 40,
+    flexShrink: 1,
   },
+  selectedLabel: { color: Colors.text.primary, fontWeight: "700" },
   ringLabel: {
     ...Typography.titleMedium,
     color: Colors.text.primary,
@@ -171,4 +179,4 @@ const styles = StyleSheet.create({
     ...Typography.labelSmall,
     color: Colors.text.muted,
   },
-});
+}));

@@ -18,6 +18,11 @@ export interface Notification {
   hidden: boolean; // For archived notifications
   relatedTransactionId?: string; // Link to shared transaction
   fromUid?: string; // Who created this notification
+  ownerUid?: string; // Sign-in account that owns this local inbox event
+}
+
+export function isInboxEventForUser(item: Notification, uid?: string) {
+  return !!uid && !item.hidden && (item.ownerUid ?? item.fromUid) === uid;
 }
 
 interface NotificationState {
@@ -39,6 +44,7 @@ interface NotificationState {
 }
 
 const EXPIRY_DAYS = 15;
+let notificationSequence = 0;
 
 export const useNotificationStore = create<NotificationState>()(
   persist(
@@ -52,7 +58,7 @@ export const useNotificationStore = create<NotificationState>()(
 
         const newNotification: Notification = {
           ...notification,
-          id: Date.now().toString(),
+          id: `${now.getTime()}-${notificationSequence++}`,
           read: false,
           createdAt: now,
           status: 'pending',

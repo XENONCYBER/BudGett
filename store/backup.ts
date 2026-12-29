@@ -2,7 +2,7 @@ import { auth, db } from "@/config/firebase";
 import { Categories } from "@/constants/theme";
 import { collection, doc, getDocFromServer, getDocsFromServer, increment, query, runTransaction, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { CATEGORY_ICONS, useCategoryStore, type CustomCategory } from "./category-store";
-import { timestampDay, transactionFingerprint, type CsvEntry } from "./backup-format";
+import { isSharedBackupTransaction, timestampDay, transactionFingerprint, type CsvEntry } from "./backup-format";
 import { isCurrency, walletCurrency, type CurrencyCode } from "./currency";
 import { requireMoney } from "./ledger-math";
 import { dateForDay } from "./planner-dates";
@@ -23,6 +23,7 @@ type Backup = {
     savedAt: string;
     categories: CustomCategory[];
     records: Record<Kind, RecordItem[]>;
+    outsideScope?: number;
 };
 
 function assertUser(uid: string) {
@@ -41,6 +42,22 @@ async function readRecords(uid: string, kind: Kind) {
     return snapshot.docs.map(item => ({ id: item.id, data: item.data() }));
 }
 
+function excludeSharedRecords(records: Backup["records"]) {
+    const shared = new Set(records.transactions.filter(item => isSharedBackupTransaction(item.data)).map(item => item.id));
+    const sharedMatches = records.statementMatches.filter(item => {
+        const key = item.data.ledgerKey;
+        return typeof key === "string" && (key.startsWith("settlement_") || key.startsWith("settlement-refund_") ||
+            (key.startsWith("transaction_") && shared.has(key.slice("transaction_".length))));
+    });
+    const sharedMatchIds = new Set(sharedMatches.map(item => item.id));
+    const tags = records.paymentTags.filter(item => !shared.has(item.id));
+    const outsideScope = shared.size + records.paymentTags.length - tags.length + sharedMatches.length;
+    records.transactions = records.transactions.filter(item => !shared.has(item.id));
+    records.paymentTags = tags;
+    records.statementMatches = records.statementMatches.filter(item => !sharedMatchIds.has(item.id));
+    return outsideScope;
+}
+
 export async function createBackup(uid: string): Promise<Backup> {
     assertUser(uid);
     const result = await Promise.all(kinds.map(kind => readRecords(uid, kind)));
@@ -48,10 +65,11 @@ export async function createBackup(uid: string): Promise<Backup> {
     assertUser(uid);
     const currency = useSettingsStore.getState().currency;
     records.accounts = records.accounts.map(account => ({ ...account, data: { ...account.data, currency: walletCurrency(account.data, currency) } }));
+    const outsideScope = excludeSharedRecords(records);
     return {
         schema: "budgett-personal", version: 3, uid, currency,
         savedAt: new Date().toISOString(), categories: useCategoryStore.getState().customCategories,
-        records,
+        records, outsideScope,
     };
 }
 
@@ -211,7 +229,7 @@ export function parseBackup(text: string, uid: string): Backup {
         throw new Error("Choose a Budgett personal backup made from this account.");
     }
     if (!isCurrency(input.currency)) throw new Error("The backup has an unsupported currency.");
-    const records = Object.fromEntries(kinds.map(kind => {
+    const rawRecords = Object.fromEntries(kinds.map(kind => {
         const legacy = !legacyKinds.some(previous => previous === kind);
         const items = (input.version < 3 && legacy) || (input.version < 2 && kind === "walletTransfers") ? [] : input.records?.[kind];
         if (!Array.isArray(items)) throw new Error("The backup is missing a record list.");
@@ -220,84 +238,151 @@ export function parseBackup(text: string, uid: string): Backup {
             safeId(id);
             if (ids.has(id)) throw new Error("The backup repeats a record identifier.");
             ids.add(id);
-            return { id, data: normalizedData(kind, uid, id, data, input.currency) };
+            if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("The backup contains an invalid record.");
+            if (kind === "transactions" && data.createdBy !== uid) throw new Error("Invalid transaction owner in backup.");
+            return { id, data };
         });
         return [kind, checked] as const;
     })) as Backup["records"];
+    const recordedExclusions = Number.isSafeInteger(input.outsideScope) && (input.outsideScope ?? 0) >= 0 ? input.outsideScope ?? 0 : 0;
+    const legacySettlements = (input.records as Partial<Record<"settlements", unknown>>).settlements;
+    const outsideScope = recordedExclusions + excludeSharedRecords(rawRecords) + (Array.isArray(legacySettlements) ? legacySettlements.length : 0);
+    const records = Object.fromEntries(kinds.map(kind => [kind, rawRecords[kind].map(({ id, data }) =>
+        ({ id, data: normalizedData(kind, uid, id, data, input.currency) }))])) as Backup["records"];
     if (!Array.isArray(input.categories)) throw new Error("The backup is missing categories.");
     const categories = input.categories.map(item => {
         if (!CATEGORY_ICONS.includes(item.icon) || !/^#[a-f\d]{6}$/i.test(item.color)) throw new Error("Invalid custom category in backup.");
         return { id: safeId(item.id), name: safeText(item.name, 120), icon: item.icon, color: item.color, createdAt: new Date(safeDate(item.createdAt)) };
     });
-    return { ...input, categories, records };
+    return { ...input, categories, records, outsideScope };
 }
 
 export async function previewRestore(uid: string, content: Backup) {
     assertUser(uid);
+    if (content.uid !== uid) throw new Error("Choose a Budgett personal backup made from this account.");
     const existing = await Promise.all(kinds.map(kind => readRecords(uid, kind)));
     assertUser(uid);
     const known = existing.map(list => new Set(list.map(item => item.id)));
-    const restoredWallets = new Map([...content.records.accounts, ...existing[0]].map(item =>
-        [item.id, walletCurrency(item.data, content.currency)]));
-    const compatible = (wallet: string, expected?: CurrencyCode) =>
-        restoredWallets.has(wallet) && (!expected || restoredWallets.get(wallet) === expected);
-    const allIds = (kind: Kind) => new Set([...content.records[kind], ...existing[kinds.indexOf(kind)]].map(item => item.id));
-    const transactionIds = allIds("transactions");
-    const statementIds = allIds("cardStatements");
-    const holdings = allIds("investmentPositions");
-    let missingWallet = 0;
+    const liveCurrency = useSettingsStore.getState().currency;
+    const restoredWallets = new Map(content.records.accounts.map(item =>
+        [item.id, { currency: walletCurrency(item.data, content.currency), type: item.data.type }]));
+    for (const item of existing[0]) {
+        restoredWallets.set(item.id, { currency: walletCurrency(item.data, liveCurrency), type: item.data.type });
+    }
+    const compatible = (id: string, expected?: CurrencyCode, type?: string) => {
+        const wallet = restoredWallets.get(id);
+        return wallet && (!expected || wallet.currency === expected) && (!type || wallet.type === type);
+    };
+    const available = Object.fromEntries(kinds.map((kind, index) => [kind,
+        new Map(existing[index].map(item => [item.id, item.data]))])) as Record<Kind, Map<string, DocumentData>>;
+    let unavailable = 0;
+    let duplicates = 0;
     const records = Object.fromEntries(kinds.map((kind, index) => [kind, content.records[kind].filter(item => {
-        if (known[index].has(item.id)) return false;
+        if (known[index].has(item.id)) { duplicates++; return false; }
         if ((kind === "transactions" && !compatible(item.data.accountId, item.data.currency)) ||
             (kind === "recurrences" && !compatible(item.data.walletId, item.data.currency)) ||
-            ((kind === "paymentMethods" || kind === "paymentTags" || kind === "statementMatches" || kind === "cardStatements") &&
+            ((kind === "paymentMethods" || kind === "paymentTags" || kind === "statementMatches") &&
                 !compatible(item.data.walletId, item.data.currency)) ||
-            (kind === "paymentTags" && !transactionIds.has(item.id)) ||
-            (kind === "investmentPositions" && !compatible(item.data.brokerId, item.data.currency)) ||
-            (kind === "investmentEvents" && (!holdings.has(item.data.positionId) || !compatible(item.data.walletId, item.data.currency))) ||
+            (kind === "cardStatements" && !compatible(item.data.walletId, item.data.currency, "credit")) ||
+            (kind === "paymentTags" && available.transactions.get(item.id)?.accountId !== item.data.walletId) ||
+            (kind === "investmentPositions" && !compatible(item.data.brokerId, item.data.currency, "broker")) ||
+            (kind === "investmentEvents" && (available.investmentPositions.get(item.data.positionId)?.brokerId !== item.data.brokerId ||
+                !compatible(item.data.walletId, item.data.currency, item.data.kind === "dividend" ? undefined : "broker"))) ||
             (kind === "walletTransfers" && (!compatible(item.data.sourceId, item.data.sourceCurrency) ||
                 !compatible(item.data.destinationId, item.data.destinationCurrency) ||
-                (!!item.data.statementId && !statementIds.has(item.data.statementId))))) {
-            missingWallet++;
+                (!!item.data.statementId && available.cardStatements.get(item.data.statementId)?.walletId !== item.data.destinationId))) ||
+            (kind === "statementMatches" && !restoreMatchHasMovement(item.data, available))) {
+            unavailable++;
             return false;
         }
+        available[kind].set(item.id, item.data);
         return true;
     })])) as Backup["records"];
     const localCategories = new Set(useCategoryStore.getState().customCategories.map(item => item.id));
     const categories = content.categories.filter(item => !localCategories.has(item.id));
-    return { records, categories, missingWallet };
+    duplicates += content.categories.length - categories.length;
+    const additions = kinds.reduce((total, kind) => total + records[kind].length, categories.length);
+    return { records, categories, unavailable, duplicates, additions, outsideScope: content.outsideScope ?? 0 };
+}
+
+function restoreMatchHasMovement(match: DocumentData, available: Record<Kind, Map<string, DocumentData>>) {
+    const key: string = match.ledgerKey;
+    if (key.startsWith("transaction_")) {
+        const row = available.transactions.get(key.slice("transaction_".length));
+        return !!row && row.accountId === match.walletId && !isSharedBackupTransaction(row);
+    }
+    if (key.startsWith("investment_")) return available.investmentEvents.get(key.slice("investment_".length))?.walletId === match.walletId;
+    const reversal = key.startsWith("transfer-reversal_");
+    if (!reversal && !key.startsWith("transfer_")) return false;
+    const transfer = available.walletTransfers.get(key.slice(reversal ? "transfer-reversal_".length : "transfer_".length));
+    return transfer && (!reversal || transfer.reversedAt) && (transfer.sourceId === match.walletId || transfer.destinationId === match.walletId);
 }
 
 export async function restoreBackup(uid: string, content: Backup) {
     const pending = await previewRestore(uid, content);
     const restoreWriteId = doc(collection(db, "accounts")).id;
+    let restored = 0;
     for (const kind of kinds) {
         const target = recordsCollection(uid, kind);
         const rows = pending.records[kind];
         const batchSize = ["walletTransfers", "cardStatements", "paymentTags"].includes(kind) ? 10 : 100;
         for (let index = 0; index < rows.length; index += batchSize) {
             assertUser(uid);
-            const batch = writeBatch(db);
-            for (const item of rows.slice(index, index + batchSize)) {
-                batch.set(doc(target, item.id), { ...item.data, restoreWriteId });
+            let slice = rows.slice(index, index + batchSize);
+            if (kind !== "accounts" && kind !== "transactions") {
+                restored += await runTransaction(db, async transaction => {
+                    assertUser(uid);
+                    const refs = slice.map(item => doc(target, item.id));
+                    const current = await Promise.all(refs.map(ref => transaction.get(ref)));
+                    let inserted = 0;
+                    assertUser(uid);
+                    for (const [i, item] of slice.entries()) {
+                        if (current[i].exists()) continue;
+                        transaction.set(refs[i], { ...item.data, restoreWriteId });
+                        inserted++;
+                    }
+                    return inserted;
+                });
+                continue;
             }
-            await batch.commit();
+            while (slice.length) {
+                assertUser(uid);
+                const batch = writeBatch(db);
+                for (const item of slice) batch.set(doc(target, item.id), { ...item.data, restoreWriteId });
+                try {
+                    await batch.commit();
+                    restored += slice.length;
+                    break;
+                } catch (error) {
+                    if ((error as { code?: string }).code !== "permission-denied") throw error;
+                    // Top-level records enforce create-only restore writes through their rules.
+                    // A concurrent import can create an ID between preview and commit.
+                    const existing = new Set((await readRecords(uid, kind)).map(item => item.id));
+                    const missing = slice.filter(item => !existing.has(item.id));
+                    if (missing.length === slice.length) throw error;
+                    slice = missing;
+                }
+            }
         }
     }
     assertUser(uid);
     useCategoryStore.setState(state => {
-        const byId = new Map(pending.categories.map(item => [item.id, item]));
-        for (const item of state.customCategories) byId.set(item.id, item);
+        const byId = new Map(state.customCategories.map(item => [item.id, item]));
+        for (const item of pending.categories) {
+            if (byId.has(item.id)) continue;
+            byId.set(item.id, item);
+            restored++;
+        }
         return { customCategories: [...byId.values()] };
     });
-    return kinds.reduce((total, kind) => total + pending.records[kind].length, pending.categories.length);
+    return restored;
 }
 
 export async function previewCsv(uid: string, walletId: string, entries: CsvEntry[]) {
     assertUser(uid);
     const [existing, wallet] = await Promise.all([readRecords(uid, "transactions"), getDocFromServer(doc(db, "accounts", walletId))]);
     assertUser(uid);
-    if (wallet.data()?.userId !== uid) throw new Error("Choose an available wallet.");
+    if (wallet.data()?.userId !== uid || wallet.data()?.type === "broker") throw new Error("Choose an available spending account.");
     const currency = walletCurrency(wallet.data(), useSettingsStore.getState().currency);
     if (entries.some(item => item.currency && item.currency !== currency)) {
         throw new Error(`This CSV contains transactions outside the wallet currency (${currency}).`);
@@ -314,8 +399,9 @@ export async function previewCsv(uid: string, walletId: string, entries: CsvEntr
     return { newEntries, duplicates, currency };
 }
 
-export async function importCsv(uid: string, walletId: string, entries: CsvEntry[]) {
+export async function importCsv(uid: string, walletId: string, entries: CsvEntry[], expectedCurrency: CurrencyCode) {
     const fresh = await previewCsv(uid, walletId, entries);
+    if (fresh.currency !== expectedCurrency) throw new Error("The account currency changed. Preview the CSV again.");
     let count = 0;
     const target = doc(db, "accounts", walletId);
     const categoryList = [
@@ -334,9 +420,13 @@ export async function importCsv(uid: string, walletId: string, entries: CsvEntry
             };
         });
         count += await runTransaction(db, async transaction => {
+            assertUser(uid);
             const [wallet, ...markers] = await Promise.all([transaction.get(target), ...slice.map(row => transaction.get(row.marker))]);
-            if (!wallet.exists() || wallet.data().userId !== uid) throw new Error("Choose an available wallet.");
-            if (walletCurrency(wallet.data(), fresh.currency) !== fresh.currency) throw new Error("The wallet currency changed. Preview the CSV again.");
+            assertUser(uid);
+            if (!wallet.exists() || wallet.data().userId !== uid || wallet.data().type === "broker") throw new Error("Choose an available spending account.");
+            if (walletCurrency(wallet.data(), useSettingsStore.getState().currency) !== expectedCurrency) {
+                throw new Error("The account currency changed. Preview the CSV again.");
+            }
             let deltaCents = 0;
             let inserted = 0;
             const now = new Date().toISOString();

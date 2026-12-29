@@ -1,10 +1,21 @@
+import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
+import { ConnectedSegments } from "@/components/ui/ConnectedSegments";
+import { BrowseAddFooter } from "@/components/navigation/AddTransactionButton";
+import type { BudgettColors } from "@/constants/theme";
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { Card } from "@/components/ui/GlassCard";
+import { FinanceRow } from "@/components/ui/FinanceRow";
 import { SearchInput } from "@/components/ui/Input";
-import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
-import { Notification, useNotificationStore } from "@/store/notification-store";
+import { db } from "@/config/firebase";
+import { Shape, Spacing, Typography } from "@/constants/theme";
+import { useAuthStore } from "@/store/auth-store";
+import { useFriendsStore } from "@/store/friends-store";
+import { isInboxEventForUser, Notification, useNotificationStore } from "@/store/notification-store";
+import { useTransactionStore } from "@/store/transaction-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router } from "expo-router";
-import React, { useMemo, useState } from "react";
+import { collection, doc, getDoc, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
+import React, { useEffect, useMemo, useState } from "react";
 import {
     FlatList,
     StyleSheet,
@@ -13,7 +24,6 @@ import {
     View,
 } from "react-native";
 import Animated, { FadeInDown, FadeOutRight } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const NOTIFICATION_ICONS: Record<
   string,
@@ -26,13 +36,13 @@ const NOTIFICATION_ICONS: Record<
   system: "bell-outline",
 };
 
-const NOTIFICATION_COLORS: Record<string, string> = {
+const notificationColors = (Colors: BudgettColors): Record<string, string> => ({
   transaction: Colors.primary.main,
   settlement: Colors.income,
   friend_request: Colors.tertiary.main,
   reminder: Colors.warning,
   system: Colors.text.secondary,
-};
+});
 
 function NotificationItem({
   notification,
@@ -43,19 +53,15 @@ function NotificationItem({
   onPress: () => void;
   onDelete: () => void;
 }) {
+  const Colors = useColors();
+  const styles = useStyles();
   const timeAgo = getTimeAgo(new Date(notification.createdAt));
   const iconColor =
-    NOTIFICATION_COLORS[notification.type] || Colors.text.secondary;
-
-  // Check if this is a pending transaction notification that needs approval
-  const isPendingTransaction =
-    notification.type === "transaction" &&
-    notification.status === "pending" &&
-    notification.relatedTransactionId;
+    notificationColors(Colors)[notification.type] || Colors.text.secondary;
 
   return (
     <Animated.View entering={FadeInDown.springify()} exiting={FadeOutRight}>
-      <TouchableOpacity onPress={onPress} activeOpacity={0.7}>
+      <View>
         <Card
           variant="filled"
           style={[
@@ -76,7 +82,8 @@ function NotificationItem({
             />
           </View>
 
-          <View style={styles.contentContainer}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${notification.read ? "" : "Unread. "}${notification.title}. ${notification.message}`}
+            onPress={onPress} style={styles.contentContainer}>
             <View style={styles.headerRow}>
               <Text style={styles.title} numberOfLines={1}>
                 {notification.title}
@@ -88,46 +95,14 @@ function NotificationItem({
             </Text>
             <View style={styles.metaRow}>
               <Text style={styles.time}>{timeAgo}</Text>
-              {isPendingTransaction && (
-                <Text style={styles.pendingText}>Pending approval</Text>
-              )}
             </View>
+          </TouchableOpacity>
 
-            {/* Show approved status */}
-            {notification.type === "transaction" &&
-              notification.status === "approved" && (
-                <View
-                  style={[
-                    styles.statusBadge,
-                    {
-                      backgroundColor: Colors.successContainer,
-                    },
-                  ]}
-                >
-                  <MaterialCommunityIcons
-                    name="check"
-                    size={12}
-                    color={Colors.income}
-                  />
-                  <Text
-                    style={[
-                      styles.statusText,
-                      {
-                        color: Colors.income,
-                      },
-                    ]}
-                  >
-                    Approved
-                  </Text>
-                </View>
-              )}
-          </View>
-
-          <TouchableOpacity style={styles.deleteBtn} onPress={onDelete}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Dismiss ${notification.title}`} style={styles.deleteBtn} onPress={onDelete}>
             <MaterialCommunityIcons name="close" size={18} color={Colors.text.muted} />
           </TouchableOpacity>
         </Card>
-      </TouchableOpacity>
+      </View>
     </Animated.View>
   );
 }
@@ -144,44 +119,63 @@ function getTimeAgo(date: Date): string {
 }
 
 export default function NotificationsScreen() {
-  const insets = useSafeAreaInsets();
+  const Colors = useColors();
+  const styles = useStyles();
+  const chrome = useScrollChrome();
+  const uid = useAuthStore(state => state.user?.uid);
+  const incoming = useFriendsStore(state => state.incomingRequests);
+  const settlements = useTransactionStore(state => state.settlements);
+  const snapshot = useTransactionStore(state => state.settlementSnapshot);
+  const friendCount = uid ? incoming.filter(item => item.toUid === uid && item.status === "pending").length : 0;
+  const settlementCount = uid && snapshot?.uid === uid ? settlements.filter(item =>
+    (item.status === "pending" && item.receiverId === uid) || (item.status === "requested" && item.payerId === uid)).length : 0;
   const [activeTab, setActiveTab] = useState<"transactions" | "settlements">(
     "transactions"
   );
   const [searchQuery, setSearchQuery] = useState("");
+  const [activity, setActivity] = useState<{ uid: string; pending: number; failed?: boolean }>();
+
+  useEffect(() => {
+    if (!uid) return;
+    const recent = query(collection(db, "sharedTransactions"), where("users", "array-contains", uid),
+      orderBy("createdAt", "desc"), limit(30));
+    return onSnapshot(recent, rows => {
+      const pending = rows.docs.filter(row => row.data().participantUid === uid && row.data().status === "pending").length;
+      setActivity({ uid, pending });
+    }, () => setActivity({ uid, pending: 0, failed: true }));
+  }, [uid]);
 
   const {
     notifications,
-    unreadCount,
     markAsRead,
-    markAllAsRead,
     removeNotification,
-    clearAll,
   } = useNotificationStore();
+  const inbox = useMemo(() => notifications.filter(item => isInboxEventForUser(item, uid)), [notifications, uid]);
+  const unreadCount = inbox.filter(item => !item.read).length;
 
-  const handleNotificationPress = (notification: Notification) => {
+  const handleNotificationPress = async (notification: Notification) => {
+    if (!uid) return;
     markAsRead(notification.id);
-    if (notification.type === "transaction" && notification.relatedTransactionId && !notification.data?.sharedTransactionId) {
-      router.push({ pathname: "/transaction/[id]", params: { id: notification.relatedTransactionId } });
-      return;
-    }
-
-    // Navigate based on notification type
-    if (
-      notification.type === "transaction" &&
-      notification.data?.sharedTransactionId
-    ) {
-      // Navigate to the friend's detail page
-      if (notification.fromUid) {
-        router.push({
-          pathname: "/person/[id]",
-          params: { id: notification.fromUid, type: "friend" },
-        });
+    if (notification.type === "transaction") {
+      const id = notification.relatedTransactionId;
+      const expiry = new Date(notification.expiresAt).getTime();
+      if (id && !id.includes("/") && expiry > new Date().getTime() && !notification.data?.sharedTransactionId) {
+        const row = await getDoc(doc(db, "transactions", id)).catch(() => undefined);
+        if (useAuthStore.getState().user?.uid !== uid) return;
+        if (row?.data()?.createdBy === uid) {
+          router.push({ pathname: "/transaction/[id]", params: { id } });
+          return;
+        }
       }
+      router.push(notification.data?.sharedTransactionId ? "/(tabs)/friends" : "/(tabs)/activity");
     } else if (notification.type === "friend_request") {
       router.push({ pathname: "/(tabs)/friends", params: { section: "requests" } });
     } else if (notification.type === "settlement") {
       router.push("/settle");
+    } else if (notification.type === "reminder") {
+      router.push("/settings/planner");
+    } else {
+      router.push("/settings/notifications");
     }
   };
 
@@ -199,15 +193,15 @@ export default function NotificationsScreen() {
 
     return {
       transactionNotifications: filterBySearch(
-        notifications.filter(
-          (n) => n.type === "transaction" || n.type === "friend_request"
+        inbox.filter(
+          (n) => n.type !== "settlement"
         )
       ),
       settlementNotifications: filterBySearch(
-        notifications.filter((n) => n.type === "settlement")
+        inbox.filter((n) => n.type === "settlement")
       ),
     };
-  }, [notifications, searchQuery]);
+  }, [inbox, searchQuery]);
 
   const displayedNotifications =
     activeTab === "transactions"
@@ -222,103 +216,35 @@ export default function NotificationsScreen() {
   ).length;
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn}
-          onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")}>
-          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
-        </TouchableOpacity>
-        <Text accessibilityRole="header" style={styles.headerTitle}>Inbox</Text>
-        {unreadCount > 0 ? (
-          <TouchableOpacity onPress={markAllAsRead} style={styles.markReadBtn}>
-            <Text style={styles.markReadText}>Mark all read</Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={{ width: 80 }} />
-        )}
-      </View>
-
-      {/* Search */}
-      <View style={styles.searchContainer}>
-        <SearchInput
-          accessibilityLabel="Search inbox" placeholder="Search inbox"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          onClear={() => setSearchQuery("")}
-        />
-      </View>
-
-      {/* Tabs — M3 segmented button */}
-      <View style={styles.tabsContainer}>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === "transactions" && styles.tabActive]}
-          accessibilityRole="tab" accessibilityState={{ selected: activeTab === "transactions" }}
-          onPress={() => setActiveTab("transactions")}
-        >
-          {activeTab === "transactions" && (
-            <MaterialCommunityIcons
-              name="check"
-              size={16}
-              color={Colors.secondary.onContainer}
+    <View style={styles.container}>
+      <ChromeContent chrome={chrome}>
+        <FlatList onScroll={chrome.onScroll} scrollEventThrottle={32}
+          style={styles.scrollView}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}
+          showsVerticalScrollIndicator={false}
+          data={displayedNotifications}
+          keyExtractor={(notification) => notification.id}
+          renderItem={({ item: notification }) => (
+            <NotificationItem
+              notification={notification}
+              onPress={() => void handleNotificationPress(notification)}
+              onDelete={() => removeNotification(notification.id)}
             />
-          )}
-          <Text
-            style={[
-              styles.tabText,
-              activeTab === "transactions" && styles.tabTextActive,
-            ]}
-          >
-            Transactions
-          </Text>
-          {transactionUnread > 0 && (
-            <View style={styles.tabBadge}>
-              <Text style={styles.tabBadgeText}>{transactionUnread}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === "settlements" && styles.tabActive]}
-          accessibilityRole="tab" accessibilityState={{ selected: activeTab === "settlements" }}
-          onPress={() => setActiveTab("settlements")}
-        >
-          {activeTab === "settlements" && (
-            <MaterialCommunityIcons
-              name="check"
-              size={16}
-              color={Colors.secondary.onContainer}
-            />
-          )}
-          <Text
-            style={[
-              styles.tabText,
-              activeTab === "settlements" && styles.tabTextActive,
-            ]}
-          >
-            Settlements
-          </Text>
-          {settlementUnread > 0 && (
-            <View style={styles.tabBadge}>
-              <Text style={styles.tabBadgeText}>{settlementUnread}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      {/* Notification List */}
-      <FlatList
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        data={displayedNotifications}
-        keyExtractor={(notification) => notification.id}
-        renderItem={({ item: notification }) => (
-          <NotificationItem
-            notification={notification}
-            onPress={() => handleNotificationPress(notification)}
-            onDelete={() => removeNotification(notification.id)}
-          />
         )}
+        ListHeaderComponent={!searchQuery.trim() ? <View>
+          {activeTab === "transactions" && <FinanceRow title="Friend requests"
+            detail={friendCount ? `${friendCount} waiting for you` : "View incoming and sent requests"}
+            icon="account-plus-outline" onPress={() => router.push({ pathname: "/(tabs)/friends", params: { section: "requests" } })} />}
+          {activeTab === "transactions" && <FinanceRow title="Shared expenses"
+            detail={activity?.uid === uid && activity?.failed ? "Recent shared activity is unavailable. Open People to try again."
+              : activity?.uid === uid && activity?.pending ? `${activity.pending} recent entries awaiting review` : "Review shared entries in People"}
+            icon="receipt-text-outline" onPress={() => router.push("/(tabs)/friends")} />}
+          {activeTab === "settlements" && <FinanceRow title="Review settlements"
+            detail={settlementCount ? `${settlementCount} waiting for you` : "Open requests, payments and receipt history"}
+            icon="cash-check" onPress={() => router.push("/settle")} />}
+          <FinanceRow title="Device notifications" detail="Manage lock-screen alerts and scheduled reminders"
+            icon="bell-cog-outline" onPress={() => router.push("/settings/notifications")} />
+        </View> : undefined}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <View style={styles.emptyIconHolder}>
@@ -328,27 +254,66 @@ export default function NotificationsScreen() {
                 color={Colors.text.muted}
               />
             </View>
-            <Text style={styles.emptyTitle}>All caught up!</Text>
+            <Text style={styles.emptyTitle}>{searchQuery.trim() ? "No matching inbox events" : "No recent inbox events"}</Text>
             <Text style={styles.emptySubtext}>
               {activeTab === "transactions"
-                ? "Transaction updates and friend requests will appear here"
-                : "Settlement requests will appear here"}
+                ? "Open People to review shared entries and friend requests."
+                : "Open Settlements for current requests and payments."}
             </Text>
           </View>
         }
         ListFooterComponent={
           displayedNotifications.length > 0 ? (
-            <TouchableOpacity style={styles.clearAllBtn} onPress={clearAll}>
-              <Text style={styles.clearAllText}>Clear All</Text>
+            <TouchableOpacity accessibilityRole="button" style={styles.clearAllBtn}
+              onPress={() => displayedNotifications.forEach(item => removeNotification(item.id))}>
+              <Text style={styles.clearAllText}>Clear shown events</Text>
             </TouchableOpacity>
-          ) : null
+          ) : undefined
         }
       />
+      </ChromeContent>
+      <ScrollHeader chrome={chrome}>
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn}
+            onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")}>
+            <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
+          </TouchableOpacity>
+          <Text accessibilityRole="header" style={styles.headerTitle}>Inbox</Text>
+          {unreadCount > 0 && (
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mark all read"
+              onPress={() => inbox.forEach(item => markAsRead(item.id))} style={styles.markReadBtn}>
+              <MaterialCommunityIcons name="email-check-outline" size={22} color={Colors.primary.main} />
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Search */}
+        <View style={styles.searchContainer}>
+          <SearchInput
+            accessibilityLabel="Search inbox" placeholder="Search inbox"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onClear={() => setSearchQuery("")}
+          />
+        </View>
+
+        {/* Tabs — M3 segmented button */}
+        <View style={styles.tabsContainer}>
+          <ConnectedSegments items={[
+            { value: "transactions", label: transactionUnread ? `Activity (${transactionUnread})` : "Activity" },
+            { value: "settlements", label: settlementUnread ? `Settlements (${settlementUnread})` : "Settlements" },
+          ]} value={activeTab} onChange={setActiveTab} fill />
+        </View>
+
+        {/* Notification List */}
+      </ScrollHeader>
+      <BrowseAddFooter />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
@@ -373,65 +338,20 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface.containerHigh,
   },
   headerTitle: {
+    flex: 1,
     ...Typography.headlineSmall,
     color: Colors.text.primary,
   },
   markReadBtn: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
+    width: 48, height: 48, borderRadius: Shape.full, alignItems: "center", justifyContent: "center",
   },
-  markReadText: {
-    ...Typography.labelMedium,
-    color: Colors.primary.main,
-  },
-  tabsContainer: {
-    flexDirection: "row",
-    alignSelf: "center",
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.full,
-    padding: 4,
-    marginBottom: Spacing.md,
-  },
-  tab: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.xs,
-    height: 40,
-    paddingHorizontal: Spacing.xl,
-    borderRadius: Shape.full,
-  },
-  tabActive: {
-    backgroundColor: Colors.secondary.container,
-  },
-  tabText: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
-  },
-  tabTextActive: {
-    color: Colors.secondary.onContainer,
-    fontWeight: "700",
-  },
-  tabBadge: {
-    backgroundColor: Colors.primary.main,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
-    minWidth: 18,
-    alignItems: "center",
-  },
-  tabBadgeText: {
-    ...Typography.labelSmall,
-    color: Colors.primary.onMain,
-    fontSize: 10,
-    fontWeight: "700",
-  },
+  tabsContainer: { paddingHorizontal: Spacing.lg, marginBottom: Spacing.md },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
     paddingHorizontal: Spacing.lg,
-    paddingBottom: 100,
+    paddingBottom: Spacing.xl,
   },
   notificationCard: {
     flexDirection: "row",
@@ -488,27 +408,11 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
     gap: Spacing.md,
   },
-  pendingText: {
-    ...Typography.labelSmall,
-    color: Colors.warning,
-    fontStyle: "italic",
-  },
-  statusBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    alignSelf: "flex-start",
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    borderRadius: Shape.full,
-    marginTop: Spacing.sm,
-  },
-  statusText: {
-    ...Typography.labelSmall,
-    fontWeight: "600",
-  },
   deleteBtn: {
-    padding: Spacing.xs,
+    width: 48,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
   },
   emptyState: {
     alignItems: "center",
@@ -543,4 +447,4 @@ const styles = StyleSheet.create({
     ...Typography.labelMedium,
     color: Colors.error,
   },
-});
+}));

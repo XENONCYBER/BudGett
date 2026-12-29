@@ -2,9 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import type { ThemeColor } from "@/constants/theme";
+
 import { CURRENCIES, formatMoney, type CurrencyCode } from './currency';
 
 export { CURRENCIES, type CurrencyCode } from './currency';
+export type AppearancePreference = "system" | "light" | "dark" | "amoled";
 export type NotificationKind = 'transaction' | 'settlement' | 'friend_request' | 'reminder';
 const defaultNotificationPreferences: Record<NotificationKind, boolean> = {
     transaction: true, settlement: true, friend_request: true, reminder: true,
@@ -12,6 +15,9 @@ const defaultNotificationPreferences: Record<NotificationKind, boolean> = {
 
 interface SettingsState {
     currency: CurrencyCode;
+    appearance: AppearancePreference;
+    themeColor: ThemeColor;
+    setThemeColor: (color: ThemeColor) => void;
     defaultAccountId: string | null;
     defaultCategoryId: string | null;
     hapticEnabled: boolean;
@@ -23,6 +29,7 @@ interface SettingsState {
     formatCurrency: (amount: number) => string;
 
     // Actions
+    setAppearance: (appearance: AppearancePreference) => void;
     setCurrency: (currency: CurrencyCode) => void;
     setDefaultAccountId: (accountId: string | null) => void;
     setDefaultCategoryId: (categoryId: string | null) => void;
@@ -34,6 +41,9 @@ interface SettingsState {
 export const useSettingsStore = create<SettingsState>()(
     persist(
         (set, get) => ({
+            appearance: 'dark',
+            themeColor: 'lavender',
+            setThemeColor: (themeColor) => set({ themeColor }),
             currency: 'INR', // Default to INR
             defaultAccountId: null,
             defaultCategoryId: 'food', // Default to food
@@ -50,6 +60,7 @@ export const useSettingsStore = create<SettingsState>()(
                 return formatMoney(amount, get().currency);
             },
 
+            setAppearance: (appearance) => set({ appearance }),
             setCurrency: (currency) => set({ currency }),
             setDefaultAccountId: (accountId) => set({ defaultAccountId: accountId }),
             setDefaultCategoryId: (categoryId) => set({ defaultCategoryId: categoryId }),

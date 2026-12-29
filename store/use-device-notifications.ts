@@ -13,7 +13,6 @@ import { useSettingsStore } from "./settings-store";
 
 function routeForNotification(screen: unknown) {
     if (screen === "settlements") return "/settle";
-    if (screen === "people") return "/(tabs)/friends";
     if (screen === "cards") return "/settings/accounts/overview?panel=cards";
     if (screen === "planner") return "/settings/planner";
     return null;
@@ -42,12 +41,20 @@ export function useDeviceNotifications(uid: string | undefined) {
             if (!active) return;
             const open = (response: ReturnType<typeof api.getLastNotificationResponse>) => {
                 if (!active || !response || auth.currentUser?.uid !== uid) return;
-                const { request } = response.notification;
+                const { request, date } = response.notification;
                 if (request.identifier === lastHandled) return;
                 lastHandled = request.identifier;
-                const route = routeForNotification(request.content.data.screen);
-                if (enabled) router.push(route ?? "/notifications");
                 api.clearLastNotificationResponse();
+                const { screen, kind, recipientUid } = request.content.data ?? {};
+                if (!enabled || (recipientUid && recipientUid !== uid)) return;
+                // Expo SDK 54 serializes the Android date in milliseconds and iOS in seconds.
+                const deliveredAt = date > 0 && date < 1e11 ? date * 1000 : date;
+                if (deliveredAt && Date.now() - deliveredAt > 15 * 86400000) { router.push("/notifications"); return; }
+                if (screen === "people") {
+                    router.push({ pathname: "/(tabs)/friends", params: kind === "friend_request" ? { section: "requests" } : {} });
+                } else {
+                    router.push(routeForNotification(screen) ?? "/notifications");
+                }
             };
             if (enabled) open(api.getLastNotificationResponse());
             else api.clearLastNotificationResponse();

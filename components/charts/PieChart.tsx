@@ -1,7 +1,8 @@
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
-import { Colors, Spacing, Typography } from "@/constants/theme";
+import { foregroundOnTint, Spacing, Typography } from "@/constants/theme";
 import React, { useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, G, Path } from "react-native-svg";
 
 export interface PieChartData {
@@ -20,6 +21,16 @@ interface PieChartProps {
   centerLabel?: string;
   centerValue?: string;
   showIcons?: boolean; // Show floating icons around the chart
+  selectedIndex?: number;
+  onSelect?: (index: number) => void;
+}
+
+function polarToCartesian(center: number, angle: number, radius: number) {
+  const radians = (angle * Math.PI) / 180;
+  return {
+    x: center + radius * Math.cos(radians),
+    y: center + radius * Math.sin(radians),
+  };
 }
 
 export function PieChart({
@@ -31,21 +42,24 @@ export function PieChart({
   centerLabel,
   centerValue,
   showIcons = true,
+  selectedIndex,
+  onSelect,
 }: PieChartProps) {
+  const Colors = useColors();
+  const styles = useStyles();
   const radius = size / 2;
   const center = size / 2;
   const actualInnerRadius = radius * innerRadius;
-  const ICON_SIZE = 60; // floating badge diameter
-  const iconDistance = radius + 15; // distance from center for icon centers
-  // Container must fully contain the icon badges: icon centers sit at
-  // radius+30, so the container needs radius+30+ICON_SIZE/2 per side.
-  const containerPad = 30 + ICON_SIZE / 2 + 4;
+  const iconSize = Math.min(48, Math.round(size * 0.22));
+  const iconDistance = radius + 5;
+  const containerPad = showIcons ? 6 + iconSize / 2 : 0;
 
   const { segments, total } = useMemo(() => {
     const total = data.reduce((sum, item) => sum + item.value, 0);
     let currentAngle = -90; // Start from top
 
-    const segments = data.map((item) => {
+    const segments: (PieChartData & { percentage: number; startAngle: number; endAngle: number; midAngle: number })[] = [];
+    for (const item of data) {
       const percentage = total > 0 ? item.value / total : 0;
       const angle = percentage * 360;
       const startAngle = currentAngle;
@@ -53,26 +67,17 @@ export function PieChart({
       const midAngle = (startAngle + endAngle) / 2;
       currentAngle = endAngle;
 
-      return {
+      segments.push({
         ...item,
         percentage,
         startAngle,
         endAngle,
         midAngle,
-      };
-    });
+      });
+    }
 
     return { segments, total };
   }, [data]);
-
-  // Convert polar coordinates to cartesian
-  const polarToCartesian = (angle: number, r: number) => {
-    const radians = (angle * Math.PI) / 180;
-    return {
-      x: center + r * Math.cos(radians),
-      y: center + r * Math.sin(radians),
-    };
-  };
 
   // Create arc path
   const createArc = (
@@ -81,10 +86,10 @@ export function PieChart({
     outerR: number,
     innerR: number
   ) => {
-    const start = polarToCartesian(startAngle, outerR);
-    const end = polarToCartesian(endAngle, outerR);
-    const innerStart = polarToCartesian(endAngle, innerR);
-    const innerEnd = polarToCartesian(startAngle, innerR);
+    const start = polarToCartesian(center, startAngle, outerR);
+    const end = polarToCartesian(center, endAngle, outerR);
+    const innerStart = polarToCartesian(center, endAngle, innerR);
+    const innerEnd = polarToCartesian(center, startAngle, innerR);
     const largeArc = endAngle - startAngle > 180 ? 1 : 0;
 
     return `
@@ -96,19 +101,18 @@ export function PieChart({
     `;
   };
 
-  // Calculate icon positions
   const iconPositions = useMemo(() => {
-    return segments
-      .filter((seg) => seg.percentage >= 0.04) // Only show icons for segments >= 4%
-      .map((segment) => {
-        const pos = polarToCartesian(segment.midAngle, iconDistance);
-        return {
-          ...segment,
-          iconX: pos.x,
-          iconY: pos.y,
-        };
-      });
-  }, [segments, iconDistance]);
+    const positions = segments.map((segment, index) => ({ segment, index,
+      ...polarToCartesian(center, segment.midAngle, iconDistance) }));
+    const visible: typeof positions = [];
+    for (const candidate of positions.sort((a, b) => b.segment.value - a.segment.value)) {
+      if (!candidate.segment.icon || candidate.segment.percentage < 0.04) continue;
+      if (visible.every(position => Math.hypot(position.x - candidate.x, position.y - candidate.y) >= iconSize + 3)) {
+        visible.push(candidate);
+      }
+    }
+    return visible;
+  }, [segments, center, iconDistance, iconSize]);
 
   if (data.length === 0 || total === 0) {
     return (
@@ -161,6 +165,9 @@ export function PieChart({
           <Svg width={size} height={size}>
             <G>
               {segments.map((segment, index) => {
+                const opacity = selectedIndex === undefined || selectedIndex === index ? 1 : 0.38;
+                const select = onSelect ? () => onSelect(index) : undefined;
+                const interaction = Platform.OS === "web" ? { onPointerUp: select } : { onPress: select };
                 // Handle full circle case
                 if (segment.percentage >= 0.999) {
                   return (
@@ -172,13 +179,14 @@ export function PieChart({
                         fill="none"
                         stroke={segment.color}
                         strokeWidth={radius - 2 - actualInnerRadius}
+                        opacity={opacity}
+                        {...interaction}
                       />
                     </G>
                   );
                 }
 
-                // Skip if too small
-                if (segment.percentage < 0.01) return null;
+                if (segment.percentage <= 0) return null;
 
                 return (
                   <Path
@@ -191,8 +199,10 @@ export function PieChart({
                     )}
                     fill={segment.color}
                     // M3E: thin surface-colored seams between slices
-                    stroke={Colors.surface.background}
-                    strokeWidth={2}
+                    stroke={Colors.surface.container}
+                    strokeWidth={segment.percentage < 0.01 ? 0 : 2}
+                    opacity={opacity}
+                    {...interaction}
                   />
                 );
               })}
@@ -227,36 +237,21 @@ export function PieChart({
         </View>
 
         {/* Floating Icons — centered on their slice's mid-angle */}
-        {showIcons &&
-          iconPositions.map((segment, index) => {
-            const adjustedX =
-              segment.iconX + (containerSize - size) / 2 - ICON_SIZE / 2;
-            const adjustedY =
-              segment.iconY + (containerSize - size) / 2 - ICON_SIZE / 2;
-
-            return (
-              <View
-                key={`icon-${index}`}
-                style={[
-                  styles.floatingIcon,
-                  {
-                    width: ICON_SIZE,
-                    height: ICON_SIZE,
-                    borderRadius: ICON_SIZE / 2,
-                    left: adjustedX,
-                    top: adjustedY,
-                    backgroundColor: segment.color,
-                  },
-                ]}
-              >
-                <CategoryIcon
-                  name={segment.icon || "circle"}
-                  size={22}
-                  color={Colors.surface.background}
-                />
-              </View>
-            );
-          })}
+        {showIcons && iconPositions.map(({ segment, index, x, y }) => {
+          const style = [styles.floatingIcon, {
+            width: iconSize, height: iconSize, borderRadius: iconSize / 2,
+            left: x + containerPad - iconSize / 2, top: y + containerPad - iconSize / 2,
+            backgroundColor: segment.color,
+            opacity: selectedIndex === undefined || selectedIndex === index ? 1 : 0.5,
+          }];
+          const icon = <CategoryIcon name={segment.icon || "circle"} size={20}
+            color={foregroundOnTint(segment.color, Colors.text.primary)} />;
+          return onSelect
+            ? <Pressable key={index} accessibilityRole="button" accessibilityLabel={"Highlight " + segment.label}
+                accessibilityState={{ selected: selectedIndex === index }}
+                style={style} onPress={() => onSelect(index)}>{icon}</Pressable>
+            : <View key={index} style={style}>{icon}</View>;
+        })}
       </View>
 
       {/* Legend */}
@@ -301,7 +296,7 @@ export function MiniPieChart({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
   wrapper: {
     alignItems: "center",
   },
@@ -342,7 +337,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     // M3E: flat tonal badge with a surface ring, no glow shadows
     borderWidth: 3,
-    borderColor: Colors.surface.background,
+    borderColor: Colors.surface.container,
   },
   legend: {
     marginTop: Spacing.lg,
@@ -370,4 +365,4 @@ const styles = StyleSheet.create({
     color: Colors.text.secondary,
     fontWeight: "600",
   },
-});
+}));

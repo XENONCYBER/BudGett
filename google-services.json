@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "475417108980-ngpus9dqmdjhogtbh7gq3n907en6hvv0.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.budgett.app",
+            "certificate_hash": "c8ece4b8b061f28dc8cff9c239a7added8dd446b"
+          }
+        },
+        {
           "client_id": "475417108980-9cag80u7h8pmic0e7psuio3gdnts6b77.apps.googleusercontent.com",
           "client_type": 3
         }

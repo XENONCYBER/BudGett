@@ -1,5 +1,6 @@
-import { Colors, Shape, Spacing, StateLayer } from '@/constants/theme';
-import React from 'react';
+import { useColors } from "@/components/ui/BudgettTheme";
+import { Shape, Spacing, StateLayer } from '@/constants/theme';
+import React, { useState } from 'react';
 import {
     ActivityIndicator,
     Pressable,
@@ -12,7 +13,7 @@ import {
 } from 'react-native';
 interface GradientButtonProps extends Omit<PressableProps, 'children' | 'style'> {
   title: string;
-  variant?: 'primary' | 'secondary' | 'error' | 'success';
+  variant?: 'primary' | 'secondary' | 'capture' | 'error' | 'errorTonal' | 'success';
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
   icon?: React.ReactNode;
@@ -28,13 +29,19 @@ export function GradientButton({
   disabled,
   style,
   accessibilityState,
+  onFocus,
+  onBlur,
   ...props
 }: GradientButtonProps) {
+  const Colors = useColors();
+  const [focused, setFocused] = useState(false);
   const variantStyles = {
     primary: { bg: Colors.primary.main, text: Colors.primary.onMain },
     secondary: { bg: Colors.surface.containerHigh, text: Colors.text.primary },
-    error: { bg: Colors.error, text: Colors.surface.background },
-    success: { bg: Colors.success, text: Colors.surface.background },
+    capture: { bg: Colors.add.background, text: Colors.add.text },
+    error: { bg: Colors.error, text: Colors.onError },
+    errorTonal: { bg: Colors.errorContainer, text: Colors.error },
+    success: { bg: Colors.success, text: Colors.onSuccess },
   };
 
   const sizeStyles = {
@@ -53,10 +60,13 @@ export function GradientButton({
       accessibilityLabel={title}
       accessibilityState={{ ...accessibilityState, disabled: !!disabled || loading, busy: loading }}
       disabled={disabled || loading}
+      onFocus={event => { setFocused(true); onFocus?.(event); }}
+      onBlur={event => { setFocused(false); onBlur?.(event); }}
       style={({ pressed }) => [
         styles.button,
         sizeStyles[size],
         { backgroundColor: bg },
+        focused && { borderColor: text },
         pressed && styles.pressed,
         disabled && styles.disabled,
         style,
@@ -93,36 +103,35 @@ export function Button({
   disabled,
   style,
   accessibilityState,
+  onFocus,
+  onBlur,
   ...props
 }: ButtonProps) {
+  const Colors = useColors();
+  const [focused, setFocused] = useState(false);
   const variantStyles = {
     filled: {
       backgroundColor: Colors.primary.main,
-      borderWidth: 0,
       borderColor: undefined as string | undefined,
       textColor: Colors.primary.onMain,
     },
     tonal: {
       backgroundColor: Colors.primary.container,
-      borderWidth: 0,
       borderColor: undefined as string | undefined,
       textColor: Colors.primary.onContainer,
     },
     outlined: {
       backgroundColor: 'transparent',
-      borderWidth: 1,
       borderColor: Colors.outlineInteractive as string | undefined,
       textColor: Colors.primary.main,
     },
     ghost: {
       backgroundColor: Colors.surface.containerHigh,
-      borderWidth: 0,
       borderColor: undefined as string | undefined,
       textColor: Colors.text.primary,
     },
     text: {
       backgroundColor: 'transparent',
-      borderWidth: 0,
       borderColor: undefined as string | undefined,
       textColor: Colors.primary.main,
     },
@@ -144,13 +153,14 @@ export function Button({
       accessibilityLabel={title}
       accessibilityState={{ ...accessibilityState, disabled: !!disabled || loading, busy: loading }}
       disabled={disabled || loading}
+      onFocus={event => { setFocused(true); onFocus?.(event); }}
+      onBlur={event => { setFocused(false); onBlur?.(event); }}
       style={({ pressed }) => [
         styles.button,
         sizeStyles[size],
         {
           backgroundColor: variantConfig.backgroundColor,
-          borderWidth: variantConfig.borderWidth,
-          ...(variantConfig.borderColor && { borderColor: variantConfig.borderColor }),
+          borderColor: focused ? variantConfig.textColor : variantConfig.borderColor ?? 'transparent',
         },
         pressed && styles.pressed,
         disabled && styles.disabled,
@@ -171,7 +181,9 @@ export function Button({
 
 const styles = StyleSheet.create({
   button: {
-    borderRadius: Shape.sm,
+    borderRadius: Shape.full,
+    borderWidth: 2,
+    borderColor: 'transparent',
     minHeight: 48,
     minWidth: 48,
     alignItems: 'center',

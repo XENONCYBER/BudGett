@@ -1,4 +1,5 @@
-import { Colors, Shape, Spacing } from '@/constants/theme';
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
+import { Shape, Spacing } from '@/constants/theme';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -11,11 +12,12 @@ interface ToastProps {
 }
 
 export function Toast({ message, type = 'info', visible, onDismiss }: ToastProps) {
-  const dismiss = React.useRef(onDismiss);
-  dismiss.current = onDismiss;
+  const Colors = useColors();
+  const styles = useStyles();
+  const dismiss = React.useEffectEvent(() => onDismiss?.());
   React.useEffect(() => {
     if (!visible) return;
-    const timer = setTimeout(() => dismiss.current?.(), 3500);
+    const timer = setTimeout(dismiss, 3500);
     return () => clearTimeout(timer);
   }, [visible, message]);
 
@@ -51,6 +53,7 @@ interface AmountDisplayProps {
 }
 
 export function AmountDisplay({ amount, showSign = true, size = 'md' }: AmountDisplayProps) {
+  const Colors = useColors();
   const isPositive = amount >= 0;
   const color = isPositive ? Colors.success : Colors.error;
   const sign = showSign ? (isPositive ? '+' : '-') : '';
@@ -68,7 +71,7 @@ export function AmountDisplay({ amount, showSign = true, size = 'md' }: AmountDi
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
   container: {
     position: 'absolute',
     top: 60,
@@ -94,4 +97,4 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginLeft: Spacing.md,
   },
-});
+}));

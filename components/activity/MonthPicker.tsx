@@ -1,346 +1,169 @@
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
+import { Group, groupedCornersH, Shape, Spacing, Typography } from "@/constants/theme";
+import { monthIndexAtOffset } from "@/store/activity-report";
 import { formatMoney, type CurrencyCode } from "@/store/currency";
-import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import { useIsFocused } from "expo-router";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import React, { useEffect, useMemo, useRef } from "react";
-import {
-    NativeScrollEvent,
-    NativeSyntheticEvent,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
-    useWindowDimensions,
-} from "react-native";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 
-const MONTH_WIDTH = 108;
-const BORDER_WIDTH = StyleSheet.hairlineWidth;
+type MonthTotals = { income: number; expense: number; currency: CurrencyCode };
 
-interface MonthPickerProps {
+export function MonthPicker({ selectedMonth, onMonthChange, monthlyStats, transactionDates }: {
   selectedMonth: Date;
   onMonthChange: (date: Date) => void;
-  monthlyStats?: { income: number; expense: number; currency: CurrencyCode }[];
-  transactionDates?: Date[]; // Array of transaction dates to filter months
-}
+  monthlyStats?: MonthTotals[];
+  transactionDates?: Date[];
+}) {
+  const colors = useColors();
+  const styles = useStyles();
+  const reduceMotion = useReducedMotion();
+  const focused = useIsFocused();
+  const { width, fontScale } = useWindowDimensions();
+  const [measuredWidth, setMeasuredWidth] = useState(0);
+  const [contentWidth, setContentWidth] = useState(0);
+  const viewport = measuredWidth || Math.max(1, width - 2 * Spacing.lg);
+  const itemWidth = Math.min(viewport, Math.max(108, Math.ceil(108 * fontScale)));
+  const padding = (viewport - itemWidth) / 2;
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const swipe = useRef<"idle" | "dragging" | "released">("idle");
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const animateMonth = useRef<number | undefined>(undefined);
 
-const MONTH_NAMES = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-export function MonthPicker({
-  selectedMonth,
-  onMonthChange,
-  monthlyStats,
-  transactionDates = [],
-}: MonthPickerProps) {
-  const { width } = useWindowDimensions();
-  const horizontalPadding = Math.max(0, (width - 2 * (Spacing.lg + BORDER_WIDTH) - MONTH_WIDTH) / 2);
-  const scrollRef = useRef<ScrollView>(null);
-  // Suppress the programmatic scroll that follows a scroll-selection
-  const skipNextAutoScroll = useRef(false);
-
-  // Generate months based on transaction dates, or default to current month if no transactions
+  const selectedTime = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), 1).getTime();
+  const now = new Date();
+  const currentTime = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
   const months = useMemo(() => {
-    if (transactionDates.length === 0) {
-      // No transactions - just show current month
-      return [new Date(new Date().getFullYear(), new Date().getMonth(), 1)];
+    const known = new Set([selectedTime, currentTime]);
+    for (const date of transactionDates ?? []) {
+      const time = new Date(date.getFullYear(), date.getMonth(), 1).getTime();
+      if (Number.isFinite(time)) known.add(time);
     }
+    return [...known].sort((a, b) => a - b);
+  }, [selectedTime, currentTime, transactionDates]);
+  const selectedIndex = months.indexOf(selectedTime);
 
-    // Get unique months from transaction dates
-    const monthSet = new Set<string>();
-    transactionDates.forEach((date) => {
-      const d = new Date(date);
-      monthSet.add(`${d.getFullYear()}-${d.getMonth()}`);
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
+
+  useLayoutEffect(() => {
+    const x = selectedIndex * itemWidth;
+    // Native and web both clamp scrollTo until the new months are laid out.
+    if (!focused || !measuredWidth || contentWidth + 1 < measuredWidth + x) return;
+    const frame = requestAnimationFrame(() => {
+      if (swipe.current !== "idle") return;
+      const animated = animateMonth.current === selectedTime && !reduceMotion;
+      animateMonth.current = undefined;
+      scrollRef.current?.scrollTo({ x, animated });
     });
+    return () => cancelAnimationFrame(frame);
+  }, [contentWidth, focused, itemWidth, measuredWidth, reduceMotion, selectedIndex, selectedTime]);
 
-    // Also always include current month
-    const now = new Date();
-    monthSet.add(`${now.getFullYear()}-${now.getMonth()}`);
-
-    // Convert to sorted array of dates
-    return Array.from(monthSet)
-      .map((key) => {
-        const [year, month] = key.split("-").map(Number);
-        return new Date(year, month, 1);
-      })
-      .sort((a, b) => a.getTime() - b.getTime());
-  }, [transactionDates]);
-
-  // Find index of selected month
-  const selectedIndex = months.findIndex(
-    (m) =>
-      m.getMonth() === selectedMonth.getMonth() &&
-      m.getFullYear() === selectedMonth.getFullYear()
-  );
-
-  // Scroll to selected month on mount and when selectedMonth changes
-  useEffect(() => {
-    if (skipNextAutoScroll.current) {
-      // Selection came from the user's own scroll — already centered
-      skipNextAutoScroll.current = false;
-      return;
+  function select(index: number, animate: boolean) {
+    clearTimeout(settleTimer.current);
+    swipe.current = "idle";
+    const month = months[index];
+    if (month !== selectedTime) {
+      animateMonth.current = animate ? month : undefined;
+      onMonthChange(new Date(month));
+    } else {
+      scrollRef.current?.scrollTo({ x: index * itemWidth, animated: animate && !reduceMotion });
     }
-    if (scrollRef.current && selectedIndex >= 0) {
-      const timer = setTimeout(() => {
-        scrollRef.current?.scrollTo({
-          x: selectedIndex * MONTH_WIDTH,
-          animated: true,
-        });
-      }, 150);
+  }
 
-      return () => clearTimeout(timer);
-    }
-  }, [selectedIndex, months.length]);
+  function settle(x: number) {
+    if (swipe.current === "released") select(monthIndexAtOffset(x, itemWidth, months.length), false);
+  }
 
-  // Auto-select the month that lands in the center after a scroll
-  const handleMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(e.nativeEvent.contentOffset.x / MONTH_WIDTH);
-    const clamped = Math.max(0, Math.min(months.length - 1, index));
-    const month = months[clamped];
-    if (!month) return;
-    if (
-      month.getMonth() !== selectedMonth.getMonth() ||
-      month.getFullYear() !== selectedMonth.getFullYear()
-    ) {
-      skipNextAutoScroll.current = true;
-      onMonthChange(month);
-    }
-  };
-
-  const isSelected = (date: Date) => {
-    return (
-      date.getMonth() === selectedMonth.getMonth() &&
-      date.getFullYear() === selectedMonth.getFullYear()
-    );
-  };
-
-  const isCurrentMonth = (date: Date) => {
-    const now = new Date();
-    return (
-      date.getMonth() === now.getMonth() &&
-      date.getFullYear() === now.getFullYear()
-    );
-  };
-
-  return (
-    <View style={styles.container}>
-      {/* Month Scroll — swipe to change month, centered item is selected */}
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingHorizontal: horizontalPadding },
-        ]}
-        snapToInterval={MONTH_WIDTH}
-        decelerationRate="fast"
-        onMomentumScrollEnd={handleMomentumEnd}
-      >
-        {months.map((month, index) => {
-          const selected = isSelected(month);
-          return (
-            <TouchableOpacity
-              key={index}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-              style={styles.monthItem}
-              onPress={() => onMonthChange(month)}
-            >
-              <View style={[styles.monthPillBase, selected && styles.monthPillSelected]}>
-                <Text
-                  style={[
-                    styles.monthText,
-                    selected && styles.monthTextSelected,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {MONTH_NAMES[month.getMonth()]}
-                </Text>
-                <Text
-                  style={[
-                    styles.yearText,
-                    selected && styles.yearTextSelected,
-                  ]}
-                >
-                  {month.getFullYear()}
-                </Text>
-              </View>
-              {/* Dot marks the current month when it isn’t selected */}
-              {isCurrentMonth(month) && !selected && (
-                <View style={styles.currentDot} />
-              )}
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
-
-      {/* Monthly Summary — M3E connected group, expense is the hero */}
-      {monthlyStats?.map(stats => {
-        const netAmount = stats.income - stats.expense;
-        return (
-        <View key={stats.currency} style={styles.summaryRow}>
-          <View style={[styles.summaryChip, styles.summaryChipFirst]}>
-            <MaterialCommunityIcons
-              name="arrow-top-right"
-              size={20}
-              color={Colors.expense}
-            />
-            <Text
-              style={[styles.summaryAmountHero, { color: Colors.expense }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {formatMoney(stats.expense, stats.currency)}
-            </Text>
+  return <View style={styles.container}>
+    <ScrollView ref={scrollRef} horizontal showsHorizontalScrollIndicator={false}
+      onLayout={event => setMeasuredWidth(event.nativeEvent.layout.width)}
+      onContentSizeChange={nextWidth => setContentWidth(nextWidth)}
+      contentContainerStyle={[styles.track, { paddingHorizontal: padding }]}
+      snapToInterval={itemWidth} decelerationRate="fast" scrollEventThrottle={16}
+      onScroll={event => { offset.current = event.nativeEvent.contentOffset.x; }}
+      onScrollBeginDrag={() => {
+        clearTimeout(settleTimer.current);
+        animateMonth.current = undefined;
+        swipe.current = "dragging";
+      }}
+      onScrollEndDrag={event => {
+        if (swipe.current !== "dragging") return;
+        swipe.current = "released";
+        offset.current = event.nativeEvent.contentOffset.x;
+        // A slow touch can finish without a momentum event.
+        settleTimer.current = setTimeout(() => settle(offset.current), 140);
+      }}
+      onMomentumScrollBegin={() => {
+        if (swipe.current === "released") clearTimeout(settleTimer.current);
+      }}
+      onMomentumScrollEnd={event => settle(event.nativeEvent.contentOffset.x)}>
+      {months.map((time, index) => {
+        const month = new Date(time);
+        const selected = time === selectedTime;
+        const text = month.toLocaleDateString(undefined, { month: "long" });
+        return <Pressable key={time} accessibilityRole="tab" aria-selected={selected}
+          accessibilityLabel={text + " " + month.getFullYear()} onPress={() => select(index, true)}
+          style={({ pressed }) => [styles.monthItem, { width: itemWidth }, pressed && styles.pressed]}>
+          <View style={[styles.pill, selected && styles.selected]}>
+            <Text style={[styles.month, selected && styles.selectedText]}>{text}</Text>
+            <Text style={[styles.year, selected && styles.selectedYear]}>{month.getFullYear()}</Text>
           </View>
-
-          <View style={[styles.summaryChip, styles.summaryChipMiddle]}>
-            <MaterialCommunityIcons
-              name="arrow-bottom-left"
-              size={16}
-              color={Colors.income}
-            />
-            <Text
-              style={[styles.summaryAmount, { color: Colors.income }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {formatMoney(stats.income, stats.currency)}
-            </Text>
-          </View>
-
-          <View style={[styles.summaryChip, styles.summaryChipLast]}>
-            <Text style={styles.summaryEquals}>=</Text>
-            <Text
-              style={[
-                styles.summaryAmount,
-                { color: netAmount >= 0 ? Colors.income : Colors.expense },
-              ]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {netAmount >= 0 ? "" : "−"}
-              {formatMoney(Math.abs(netAmount), stats.currency)}
-            </Text>
-          </View>
-        </View>
-        );
+          {time === currentTime && !selected && <View style={styles.currentDot} />}
+        </Pressable>;
       })}
-    </View>
-  );
+    </ScrollView>
+    {monthlyStats?.map(stats => {
+      const net = stats.income - stats.expense;
+      return <View key={stats.currency} style={styles.summary}>
+        {monthlyStats.length > 1 && <Text style={styles.code}>{stats.currency}</Text>}
+        <View style={styles.metrics}>
+          <Metric position="first" icon="arrow-top-right" label="Spending" value={formatMoney(stats.expense, stats.currency)} tone={colors.expense}
+            background={colors.errorContainer} />
+          <Metric position="middle" icon="arrow-bottom-left" label="Income" value={formatMoney(stats.income, stats.currency)} tone={colors.income}
+            background={colors.successContainer} />
+          <Metric position="last" icon="equal" label="Net" value={formatMoney(net, stats.currency)} tone={net >= 0 ? colors.income : colors.expense}
+            background={colors.surface.containerHigh} />
+        </View>
+      </View>;
+    })}
+  </View>;
 }
 
-const styles = StyleSheet.create({
-  container: {
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.xxl,
-    borderWidth: BORDER_WIDTH,
-    borderColor: Colors.outline,
-    marginHorizontal: Spacing.lg,
-    marginBottom: Spacing.md,
-    overflow: "hidden",
-    paddingTop: Spacing.sm,
-  },
-  scrollContent: {
-    alignItems: "center",
-  },
-  monthItem: {
-    width: MONTH_WIDTH,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  monthPillBase: {
-    alignItems: "center",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: Shape.full,
-    borderWidth: BORDER_WIDTH,
-    borderColor: "transparent",
-    minWidth: 96,
-  },
-  monthPillSelected: {
-    backgroundColor: Colors.secondary.container,
-    borderColor: Colors.secondary.main,
-  },
-  monthText: {
-    ...Typography.bodySmall,
-    color: Colors.text.muted,
-    fontWeight: "500",
-  },
-  monthTextSelected: {
-    ...Typography.titleSmall,
-    color: Colors.secondary.onContainer,
-    fontWeight: "700",
-  },
-  yearText: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-    marginTop: 1,
-    fontSize: 10,
-  },
-  yearTextSelected: {
-    color: Colors.secondary.onContainer,
-  },
-  currentDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: Colors.secondary.main,
-    marginTop: 2,
-  },
-  summaryRow: {
-    flexDirection: "row",
-    alignItems: "stretch",
-    gap: Spacing.xs,
-    padding: Spacing.md,
-    marginTop: Spacing.sm,
-  },
-  summaryChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    borderRadius: Shape.md,
-  },
-  summaryChipFirst: {
-    flex: 1.3,
-    backgroundColor: Colors.errorContainer,
-  },
-  summaryChipMiddle: {
-    flex: 1,
-    backgroundColor: Colors.successContainer,
-  },
-  summaryChipLast: {
-    flex: 1,
-    backgroundColor: Colors.surface.containerHighest,
-  },
-  summaryEquals: {
-    ...Typography.labelMedium,
-    color: Colors.text.muted,
-    fontWeight: "600",
-  },
-  summaryAmount: {
-    ...Typography.titleMedium,
-    fontWeight: "700",
-  },
-  // Expense hero — big, bold, expressive
-  summaryAmountHero: {
-    ...Typography.headlineMedium,
-    fontWeight: "800",
-    letterSpacing: -0.5,
-  },
-});
+function Metric({ label, value, tone, background, position, icon }: {
+  label: string; value: string; tone: string; background: string; position: "first" | "middle" | "last";
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+}) {
+  const styles = useStyles();
+  return <View accessible accessibilityLabel={label + " " + value}
+    style={[styles.metric, groupedCornersH(position, Shape.lg), position === "first" && styles.heroMetric, { backgroundColor: background }]}>
+    <MaterialCommunityIcons name={icon} size={position === "first" ? 20 : 16} color={tone} />
+    <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.metricValue, position === "first" && styles.heroAmount, { color: tone }]}>{value}</Text>
+  </View>;
+}
+
+const useStyles = createThemedStyles(colors => StyleSheet.create({
+  container: { backgroundColor: colors.surface.container, marginBottom: Spacing.md, borderRadius: Shape.xl,
+    overflow: "hidden", paddingTop: Spacing.sm },
+  track: { alignItems: "center" },
+  monthItem: { minHeight: 58, justifyContent: "center", paddingHorizontal: Spacing.xs },
+  pill: { alignItems: "center", paddingHorizontal: Spacing.xs, paddingVertical: Spacing.sm,
+    borderRadius: Shape.full, backgroundColor: "transparent", overflow: "hidden" },
+  selected: { backgroundColor: colors.secondary.container },
+  month: { ...Typography.bodySmall, color: colors.text.secondary, textAlign: "center" },
+  year: { ...Typography.labelSmall, color: colors.text.secondary, marginTop: 1 },
+  selectedText: { ...Typography.titleSmall, color: colors.secondary.onContainer, fontWeight: "700" },
+  selectedYear: { color: colors.secondary.onContainer },
+  currentDot: { position: "absolute", alignSelf: "center", bottom: 1, width: 4, height: 4, borderRadius: 2,
+    backgroundColor: colors.secondary.main },
+  pressed: { opacity: 0.7 },
+  summary: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, gap: Spacing.xs },
+  code: { ...Typography.labelMedium, color: colors.text.secondary, paddingHorizontal: Spacing.xs },
+  metrics: { flexDirection: "row", gap: Group.gap },
+  metric: { flex: 1, minWidth: 0, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center",
+    padding: Spacing.xs, gap: Spacing.xs },
+  heroMetric: { flex: 1.25 },
+  metricValue: { ...Typography.financialValue, flexShrink: 1 },
+  heroAmount: { ...Typography.headlineMedium, fontWeight: "800", letterSpacing: -0.5 },
+}));

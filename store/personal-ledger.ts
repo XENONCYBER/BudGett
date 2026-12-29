@@ -4,10 +4,10 @@ import {
 } from "firebase/firestore";
 import { useNotificationStore } from "./notification-store";
 import { walletCurrency } from "./currency";
-import { financeCollection } from "./finance-accounts";
+import { canLinkMethod, financeCollection } from "./finance-accounts";
 import { useSettingsStore } from "./settings-store";
 import type { Transaction as PersonalTransaction } from "./transaction-store";
-import { accountDeltas, contactContribution, requireAmount, requireMoney } from "./ledger-math";
+import { accountDeltas, contactContribution, remainingSplitAmount, requireAmount, requireMoney } from "./ledger-math";
 import { addFriendDelta, friendshipIdFor } from "./friend-ledger";
 
 export type SplitTargets = {
@@ -16,14 +16,19 @@ export type SplitTargets = {
 };
 type NewPersonal = Omit<PersonalTransaction, "id" | "createdAt" | "updatedAt" | "version">;
 
+function linkedSharedEntries(uid: string, id: string) {
+    return getDocs(query(collection(db, "sharedTransactions"), where("users", "array-contains", uid),
+        where("creatorUid", "==", uid), where("linkedTransactionId", "==", id)));
+}
+
 export async function createPersonal(input: NewPersonal, splits?: SplitTargets, methodId?: string) {
     requireMoney(input.amount);
     if (!input.amount) throw new Error("Amount must not be zero");
     const friends = splits?.friends ?? [];
     const contacts = splits?.contacts ?? [];
-    const totalShares = [...friends, ...contacts].reduce((sum, p) => sum + requireMoney(p.amount), 0);
+    const payerShare = remainingSplitAmount(Math.abs(input.amount), [...friends, ...contacts].map(p => requireMoney(p.amount)));
     if ([...friends, ...contacts].some(p => p.amount < 0) ||
-        ((friends.length || contacts.length) && (input.amount >= 0 || totalShares > Math.abs(input.amount) + 0.000001))) {
+        ((friends.length || contacts.length) && (input.amount >= 0 || payerShare < 0))) {
         throw new Error("Split amounts must fit within the expense");
     }
     if (new Set(friends.map(f => f.uid)).size !== friends.length ||
@@ -44,7 +49,8 @@ export async function createPersonal(input: NewPersonal, splits?: SplitTargets, 
         }
         const method = methodId
             ? (await batch.get(doc(financeCollection(input.createdBy, "paymentMethods"), methodId))).data() : undefined;
-        if (methodId && (!method || method.archived || method.walletId !== input.accountId)) {
+        if (methodId && (!method || input.type !== "expense" || !canLinkMethod(wallet) ||
+            method.archived || method.walletId !== input.accountId)) {
             throw new Error("Choose a payment method linked to this wallet.");
         }
         batch.set(ref, {
@@ -63,7 +69,7 @@ export async function createPersonal(input: NewPersonal, splits?: SplitTargets, 
                 ...(input.note ? { note: input.note } : {}),
                 creatorUid: input.createdBy, creatorName: input.createdByName,
                 participantUid: friend.uid, participantName: friend.name, participantAmount: friend.amount,
-                amount: Math.abs(input.amount), creatorAmount: Math.max(0, Math.abs(input.amount) - totalShares),
+                amount: Math.abs(input.amount), creatorAmount: payerShare,
                 linkedTransactionId: ref.id, users: [input.createdBy, friend.uid],
                 status: "pending", autoApproved: false, createdAt: now,
                 expiresAt: new Date(Date.now() + 15 * 86400000).toISOString(),
@@ -86,13 +92,13 @@ export async function createPersonal(input: NewPersonal, splits?: SplitTargets, 
             type: "transaction", title: "Split Created",
             message: `You split "${input.title}" with ${friend.name}`,
             data: { linkedTransactionId: ref.id, amount: friend.amount },
-            relatedTransactionId: ref.id, fromUid: input.createdBy,
+            relatedTransactionId: ref.id, fromUid: input.createdBy, ownerUid: input.createdBy,
         });
     }
     return ref.id;
 }
 
-export async function editPersonal(id: string, updates: Partial<PersonalTransaction>) {
+export async function editPersonal(id: string, updates: Partial<PersonalTransaction>, expected?: Pick<PersonalTransaction, "amount" | "version">) {
     const ref = doc(db, "transactions", id);
     const initial = await getDoc(ref);
     if (!initial.exists()) throw new Error("Transaction no longer exists");
@@ -101,7 +107,7 @@ export async function editPersonal(id: string, updates: Partial<PersonalTransact
         (updates.title !== undefined || updates.note !== undefined || updates.category !== undefined);
     const links = syncLinks ? await Promise.all([
         getDocs(query(collection(db, "contactTransactions"), where("userId", "==", creator), where("linkedTransactionId", "==", id))),
-        getDocs(query(collection(db, "sharedTransactions"), where("creatorUid", "==", creator), where("linkedTransactionId", "==", id))),
+        linkedSharedEntries(creator, id),
     ]) : [];
     const linkedRefs = links.flatMap(result => result.docs.map(d => d.ref));
     if (linkedRefs.length > 150) throw new Error("Too many linked entries to update at once");
@@ -110,6 +116,9 @@ export async function editPersonal(id: string, updates: Partial<PersonalTransact
         const [snap, ...linked] = await Promise.all([tx.get(ref), ...linkedRefs.map(link => tx.get(link))]);
         if (!snap.exists()) throw new Error("Transaction no longer exists");
         const old = snap.data();
+        if (expected && (old.amount !== expected.amount || (old.version ?? 0) !== (expected.version ?? 0))) {
+            throw new Error("This transaction changed while you were editing. Open the latest version and try again.");
+        }
         const after = {
             accountId: updates.accountId ?? old.accountId,
             amount: updates.amount ?? old.amount,
@@ -155,12 +164,12 @@ export async function editPersonal(id: string, updates: Partial<PersonalTransact
     });
 }
 
-export async function deletePersonal(uid: string, id: string) {
+export async function deletePersonal(uid: string, id: string, expected?: Pick<PersonalTransaction, "amount" | "version">) {
     // Discover linked records before the transaction. Linked records are then read
     // again inside it so balance changes use their current values.
     const [contacts, shared] = await Promise.all([
         getDocs(query(collection(db, "contactTransactions"), where("userId", "==", uid), where("linkedTransactionId", "==", id))),
-        getDocs(query(collection(db, "sharedTransactions"), where("creatorUid", "==", uid), where("linkedTransactionId", "==", id))),
+        linkedSharedEntries(uid, id),
     ]);
     if (contacts.size + shared.size > 150) throw new Error("Too many linked entries to delete at once");
     const friendIds = new Map<string, string>();
@@ -174,6 +183,9 @@ export async function deletePersonal(uid: string, id: string) {
         const [main, ...linked] = await Promise.all([tx.get(mainRef), ...refs.map(ref => tx.get(ref))]);
         if (!main.exists() || main.data().createdBy !== uid) throw new Error("Transaction no longer exists");
         const old = main.data();
+        if (expected && (old.amount !== expected.amount || (old.version ?? 0) !== (expected.version ?? 0))) {
+            throw new Error("This transaction changed. Review the latest amount before deleting it.");
+        }
         if (!old.accountId) throw new Error("Transaction account is missing");
         const now = new Date().toISOString();
         linked.forEach((snap, i) => {

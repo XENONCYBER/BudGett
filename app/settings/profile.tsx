@@ -1,8 +1,9 @@
+import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 // Edit Profile Screen with Firebase backend
 import { Avatar } from "@/components/ui/Avatar";
 import { googleSignInAvailable } from "@/config/google-auth";
 import {
-    Colors,
     Group,
     Shape,
     Spacing,
@@ -13,11 +14,12 @@ import { useAuthStore } from "@/store/auth-store";
 import { useUserStore } from "@/store/user-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import * as ImagePicker from "expo-image-picker";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
+    AppState,
     Alert,
     KeyboardAvoidingView,
     Platform,
@@ -29,11 +31,12 @@ import {
     View,
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function EditProfileScreen() {
-  const insets = useSafeAreaInsets();
-  const { user, changePassword, resetPassword, connectGoogle, googleLoading } = useAuthStore();
+  const Colors = useColors();
+  const styles = useStyles();
+  const chrome = useScrollChrome();
+  const { user, changePassword, addPasswordWithGoogle, connectGoogle, googleLoading, refreshSignInMethods } = useAuthStore();
   const {
     profile,
     updateProfile,
@@ -41,16 +44,24 @@ export default function EditProfileScreen() {
     loading: storeLoading,
   } = useUserStore();
 
-  const [displayName, setDisplayName] = useState(
-    profile?.displayName || ""
-  );
-  const [username, setUsername] = useState(profile?.username || "");
-  const [originalUsername, setOriginalUsername] = useState(profile?.username || "");
+  const [displayNameDraft, setDisplayName] = useState<string>();
+  const [usernameDraft, setUsername] = useState<string>();
+  const [avatarDraft, setAvatarUrl] = useState<string>();
   const [loading, setLoading] = useState(false);
-  const [hasChanges, setHasChanges] = useState(false);
-  const [avatarUrl, setAvatarUrl] = useState(profile?.avatarUrl || "");
-  const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
-  const [checkingUsername, setCheckingUsername] = useState(false);
+  const [usernameCheck, setUsernameCheck] = useState<{ name: string; available: boolean }>();
+  const originalName = profile?.displayName ?? "";
+  const originalUsername = profile?.username ?? "";
+  const originalAvatar = profile?.avatarUrl ?? "";
+  const displayName = displayNameDraft ?? originalName;
+  const username = usernameDraft ?? originalUsername;
+  const avatarUrl = avatarDraft ?? originalAvatar;
+  const hasChanges = displayName !== originalName || username !== originalUsername || avatarUrl !== originalAvatar;
+  const changedUsername = !!username && username !== originalUsername;
+  const usernameFormatValid = /^[a-z0-9_]{3,20}$/.test(username);
+  const nameToCheck = changedUsername && usernameFormatValid ? username : undefined;
+  const checked = usernameCheck?.name === nameToCheck ? usernameCheck?.available : undefined;
+  const usernameAvailable = !changedUsername ? null : !usernameFormatValid ? false : checked ?? null;
+  const checkingUsername = !!nameToCheck && checked === undefined;
 
   // Change password form
   const [showPasswordForm, setShowPasswordForm] = useState(false);
@@ -58,10 +69,19 @@ export default function EditProfileScreen() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
-  const [sendingPasswordEmail, setSendingPasswordEmail] = useState(false);
+  const canAddPassword = !!user?.email && user.hasGoogle && !user.hasPassword && googleSignInAvailable;
+  const usesPassword = !!user?.hasPassword;
+
+  useFocusEffect(useCallback(() => {
+    // Firebase's hosted password page can change the available methods while the app is backgrounded.
+    const refresh = () => { void refreshSignInMethods().catch(() => {}); };
+    refresh();
+    const subscription = AppState.addEventListener("change", state => { if (state === "active") refresh(); });
+    return () => subscription.remove();
+  }, [refreshSignInMethods]));
 
   const canChangePassword =
-    currentPassword.length > 0 &&
+    (canAddPassword || (usesPassword && currentPassword.length > 0)) &&
     newPassword.length >= 6 &&
     newPassword === confirmPassword &&
     !changingPassword &&
@@ -77,29 +97,18 @@ export default function EditProfileScreen() {
     }
   };
 
-  const handleAddPassword = async () => {
-    if (!user?.email || sendingPasswordEmail) return;
-    setSendingPasswordEmail(true);
-    try {
-      await resetPassword(user.email);
-      Alert.alert("Check your email", "Open the password reset link to set a Budgett password. You can then sign in with your email and password or Google.");
-    } catch (error) {
-      Alert.alert("Could not send email", error instanceof Error ? error.message : "Please try again.");
-    } finally {
-      setSendingPasswordEmail(false);
-    }
-  };
-
   const handleChangePassword = async () => {
     if (!canChangePassword) return;
     setChangingPassword(true);
     try {
-      await changePassword(currentPassword, newPassword);
+      if (usesPassword) await changePassword(currentPassword, newPassword);
+      else if (!await addPasswordWithGoogle(newPassword)) return;
       setShowPasswordForm(false);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      Alert.alert("Success", "Your password has been updated.");
+      Alert.alert(usesPassword ? "Password updated" : "Password added",
+        "You can sign in to this Budgett account with your email and password.");
     } catch (error) {
       Alert.alert("Could not save password", error instanceof Error ? error.message : "Please try again.");
     } finally {
@@ -107,44 +116,25 @@ export default function EditProfileScreen() {
     }
   };
 
-  // Update local state when profile is fetched
-  useEffect(() => {
-    if (profile) {
-      setDisplayName(profile.displayName);
-      setUsername(profile.username);
-      setOriginalUsername(profile.username);
-      setAvatarUrl(profile.avatarUrl || "");
-    }
-  }, [profile]);
-
   // Debounced username availability check
   useEffect(() => {
-    if (!username || username === originalUsername) {
-      setUsernameAvailable(null);
-      return;
-    }
-
-    // Validate username format
-    const usernameRegex = /^[a-z0-9_]{3,20}$/;
-    if (!usernameRegex.test(username.toLowerCase())) {
-      setUsernameAvailable(false);
-      return;
-    }
-
+    if (!nameToCheck) return;
+    let current = true;
     const timeoutId = setTimeout(async () => {
-      setCheckingUsername(true);
+      let available = false;
       try {
-        const available = await checkUsernameAvailable(username.toLowerCase());
-        setUsernameAvailable(available);
+        available = await checkUsernameAvailable(nameToCheck);
       } catch {
-        setUsernameAvailable(false);
-      } finally {
-        setCheckingUsername(false);
+        // A failed check leaves this username unavailable until retried.
       }
+      if (current) setUsernameCheck({ name: nameToCheck, available });
     }, 500);
 
-    return () => clearTimeout(timeoutId);
-  }, [username, originalUsername, checkUsernameAvailable]);
+    return () => {
+      current = false;
+      clearTimeout(timeoutId);
+    };
+  }, [nameToCheck, checkUsernameAvailable]);
 
   // Upload image to Firebase Storage and return download URL
   const uploadImageToStorage = async (uri: string): Promise<string> => {
@@ -166,15 +156,9 @@ export default function EditProfileScreen() {
     return downloadUrl;
   };
 
-  const handleDisplayNameChange = (text: string) => {
-    setDisplayName(text);
-    setHasChanges(text !== (profile?.displayName || "") || username !== originalUsername);
-  };
-
   const handleUsernameChange = (text: string) => {
     const sanitized = text.toLowerCase().replace(/[^a-z0-9_]/g, "");
     setUsername(sanitized);
-    setHasChanges(displayName !== (profile?.displayName || "") || sanitized !== originalUsername);
   };
 
   const handleChangePhoto = async () => {
@@ -201,7 +185,6 @@ export default function EditProfileScreen() {
       if (!result.canceled && result.assets[0]) {
         const selectedImage = result.assets[0].uri;
         setAvatarUrl(selectedImage);
-        setHasChanges(true);
       }
     } catch {
       Alert.alert("Error", "Failed to pick image");
@@ -262,350 +245,351 @@ export default function EditProfileScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.container, { paddingTop: insets.top }]}
+      style={styles.container}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
-        </TouchableOpacity>
-        <Text style={styles.title}>Edit Profile</Text>
-        <TouchableOpacity
-          onPress={handleSave}
-          disabled={!canSave}
-          style={styles.saveBtn}
+      <ChromeContent chrome={chrome}>
+        <ScrollView onScroll={chrome.onScroll} scrollEventThrottle={32}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}
+          keyboardShouldPersistTaps="handled"
         >
-          {isLoading ? (
-            <ActivityIndicator size="small" color={Colors.primary.main} />
-          ) : (
-            <Text
-              style={[styles.saveText, !canSave && styles.saveTextDisabled]}
-            >
-              Save
-            </Text>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.content}>
-          {/* Avatar Section */}
-          <View style={styles.avatarSection}>
-            <Avatar
-              name={displayName || "User"}
-              size="xl"
-              imageUrl={avatarUrl || undefined}
-              color={profile?.avatarColor}
-            />
-            <TouchableOpacity
-              style={styles.changeAvatarBtn}
-              onPress={handleChangePhoto}
-            >
-              <MaterialCommunityIcons
-                name="camera-outline"
-                size={16}
-                color={Colors.primary.onContainer}
+          <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.content}>
+            {/* Avatar Section */}
+            <View style={styles.avatarSection}>
+              <Avatar
+                name={displayName || "User"}
+                size="xl"
+                imageUrl={avatarUrl || undefined}
+                color={profile?.avatarColor}
               />
-              <Text style={styles.changeAvatarText}>Change Photo</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Form — M3E vertical connected group */}
-          <View style={styles.formGroup}>
-            {/* Display Name */}
-            <View style={[styles.inputGroup, groupedCorners("first")]}>
-              <View style={styles.inputIcon}>
+              <TouchableOpacity
+                style={styles.changeAvatarBtn}
+                onPress={handleChangePhoto}
+              >
                 <MaterialCommunityIcons
-                  name="account"
-                  size={20}
+                  name="camera-outline"
+                  size={16}
                   color={Colors.primary.onContainer}
                 />
-              </View>
-              <View style={styles.inputContent}>
-                <Text style={styles.label}>Display Name</Text>
-                <TextInput
-                  style={styles.input}
-                  value={displayName}
-                  onChangeText={handleDisplayNameChange}
-                  placeholder="Enter your name"
-                  placeholderTextColor={Colors.text.muted}
-                  autoCapitalize="words"
-                  autoCorrect={false}
-                  maxLength={50}
-                />
-              </View>
+                <Text style={styles.changeAvatarText}>Change Photo</Text>
+              </TouchableOpacity>
             </View>
 
-            {/* Username (editable with availability check) */}
-            <View style={[styles.inputGroup, groupedCorners("middle")]}>
-              <View
-                style={[
-                  styles.inputIcon,
-                  { backgroundColor: Colors.secondary.container },
-                ]}
-              >
-                <MaterialCommunityIcons
-                  name="at"
-                  size={20}
-                  color={Colors.secondary.onContainer}
-                />
-              </View>
-              <View style={styles.inputContent}>
-                <Text style={styles.label}>Username</Text>
-                <View style={styles.usernameInputContainer}>
-                  <TextInput
-                    style={styles.usernameInput}
-                    value={username}
-                    onChangeText={handleUsernameChange}
-                    placeholder="username"
-                    placeholderTextColor={Colors.text.muted}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    maxLength={20}
-                  />
-                  {checkingUsername ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={Colors.primary.main}
-                    />
-                  ) : username !== originalUsername &&
-                    usernameAvailable !== null ? (
-                    <MaterialCommunityIcons
-                      name={
-                        usernameAvailable ? "check-circle" : "close-circle"
-                      }
-                      size={20}
-                      color={usernameAvailable ? Colors.income : Colors.expense}
-                    />
-                  ) : null}
-                </View>
-                {username !== originalUsername &&
-                  !checkingUsername &&
-                  usernameAvailable === false && (
-                    <Text style={styles.usernameError}>
-                      Username taken or invalid (3-20 chars, a-z, 0-9, _)
-                    </Text>
-                  )}
-              </View>
-            </View>
-
-            {/* Email (read-only) */}
-            <View style={[styles.inputGroup, groupedCorners("last")]}>
-              <View
-                style={[
-                  styles.inputIcon,
-                  { backgroundColor: Colors.surface.containerHighest },
-                ]}
-              >
-                <MaterialCommunityIcons
-                  name="email-outline"
-                  size={20}
-                  color={Colors.text.secondary}
-                />
-              </View>
-              <View style={styles.inputContent}>
-                <Text style={styles.label}>Email</Text>
-                <View style={styles.readOnlyContainer}>
-                  <Text style={styles.readOnlyText}>
-                    {user?.email || profile?.email}
-                  </Text>
-                  <MaterialCommunityIcons
-                    name="lock-outline"
-                    size={16}
-                    color={Colors.text.muted}
-                  />
-                </View>
-              </View>
-            </View>
-          </View>
-
-          <Text style={styles.hint}>
-            Your display name and username will be visible to friends.
-            Username must be 3-20 characters (a-z, 0-9, underscore).
-          </Text>
-
-          {/* Security */}
-          <Text accessibilityRole="header" style={styles.sectionTitle}>Security</Text>
-          <Text style={styles.hint}>Connect a sign-in method here to keep using this account and its records.</Text>
-          {user?.hasGoogle ? (
-            <View style={styles.securityRow}>
-              <Text style={styles.securityRowText}>Google connected</Text>
-            </View>
-          ) : user?.email && googleSignInAvailable ? (
-            <TouchableOpacity
-              style={styles.securityRow}
-              accessibilityRole="button"
-              onPress={handleConnectGoogle}
-              disabled={googleLoading || changingPassword}
-            >
-              <View style={styles.securityIcon}>
-                <MaterialCommunityIcons name="google" size={20} color={Colors.tertiary.onContainer} />
-              </View>
-              <Text style={styles.securityRowText}>Connect Google</Text>
-              {googleLoading && <ActivityIndicator size="small" color={Colors.primary.main} />}
-            </TouchableOpacity>
-          ) : null}
-          {user?.hasGoogle && user.email && !user.hasPassword && (
-            <TouchableOpacity
-              style={styles.securityRow}
-              accessibilityRole="button"
-              onPress={handleAddPassword}
-              disabled={sendingPasswordEmail}
-            >
-              <View style={styles.securityIcon}>
-                <MaterialCommunityIcons name="key" size={20} color={Colors.tertiary.onContainer} />
-              </View>
-              <Text style={styles.securityRowText}>Email a link to add a password</Text>
-              {sendingPasswordEmail && <ActivityIndicator size="small" color={Colors.primary.main} />}
-            </TouchableOpacity>
-          )}
-          {user?.hasPassword && (!showPasswordForm ? (
-            <TouchableOpacity
-              style={styles.securityRow}
-              onPress={() => setShowPasswordForm(true)}
-              activeOpacity={0.7}
-              disabled={googleLoading}
-            >
-              <View style={styles.securityIcon}>
-                <MaterialCommunityIcons
-                  name="key"
-                  size={20}
-                  color={Colors.tertiary.onContainer}
-                />
-              </View>
-              <Text style={styles.securityRowText}>Change Password</Text>
-              <MaterialCommunityIcons
-                name="chevron-right"
-                size={20}
-                color={Colors.text.muted}
-              />
-            </TouchableOpacity>
-          ) : (
+            {/* Form — M3E vertical connected group */}
             <View style={styles.formGroup}>
+              {/* Display Name */}
               <View style={[styles.inputGroup, groupedCorners("first")]}>
-                <View
-                  style={[
-                    styles.inputIcon,
-                    { backgroundColor: Colors.tertiary.container },
-                  ]}
-                >
+                <View style={styles.inputIcon}>
                   <MaterialCommunityIcons
-                    name="lock-outline"
+                    name="account"
                     size={20}
-                    color={Colors.tertiary.onContainer}
+                    color={Colors.primary.onContainer}
                   />
                 </View>
                 <View style={styles.inputContent}>
-                  <Text style={styles.label}>Current Password</Text>
+                  <Text style={styles.label}>Display Name</Text>
                   <TextInput
                     style={styles.input}
-                    value={currentPassword}
-                    onChangeText={setCurrentPassword}
-                    placeholder="Enter current password"
+                    value={displayName}
+                    onChangeText={setDisplayName}
+                    placeholder="Enter your name"
                     placeholderTextColor={Colors.text.muted}
-                    secureTextEntry
-                    autoCapitalize="none"
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                    maxLength={50}
                   />
                 </View>
               </View>
+
+              {/* Username (editable with availability check) */}
               <View style={[styles.inputGroup, groupedCorners("middle")]}>
                 <View
                   style={[
                     styles.inputIcon,
-                    { backgroundColor: Colors.tertiary.container },
+                    { backgroundColor: Colors.secondary.container },
                   ]}
                 >
                   <MaterialCommunityIcons
-                    name="lock-plus-outline"
+                    name="at"
                     size={20}
-                    color={Colors.tertiary.onContainer}
+                    color={Colors.secondary.onContainer}
                   />
                 </View>
                 <View style={styles.inputContent}>
-                  <Text style={styles.label}>New Password</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={newPassword}
-                    onChangeText={setNewPassword}
-                    placeholder="At least 6 characters"
-                    placeholderTextColor={Colors.text.muted}
-                    secureTextEntry
-                    autoCapitalize="none"
-                  />
+                  <Text style={styles.label}>Username</Text>
+                  <View style={styles.usernameInputContainer}>
+                    <TextInput
+                      style={styles.usernameInput}
+                      value={username}
+                      onChangeText={handleUsernameChange}
+                      placeholder="username"
+                      placeholderTextColor={Colors.text.muted}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      maxLength={20}
+                    />
+                    {checkingUsername ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={Colors.primary.main}
+                      />
+                    ) : username !== originalUsername &&
+                      usernameAvailable !== null ? (
+                      <MaterialCommunityIcons
+                        name={
+                          usernameAvailable ? "check-circle" : "close-circle"
+                        }
+                        size={20}
+                        color={usernameAvailable ? Colors.income : Colors.expense}
+                      />
+                    ) : null}
+                  </View>
+                  {username !== originalUsername &&
+                    !checkingUsername &&
+                    usernameAvailable === false && (
+                      <Text style={styles.usernameError}>
+                        Username taken or invalid (3-20 chars, a-z, 0-9, _)
+                      </Text>
+                    )}
                 </View>
               </View>
+
+              {/* Email (read-only) */}
               <View style={[styles.inputGroup, groupedCorners("last")]}>
                 <View
                   style={[
                     styles.inputIcon,
-                    { backgroundColor: Colors.tertiary.container },
+                    { backgroundColor: Colors.surface.containerHighest },
                   ]}
                 >
                   <MaterialCommunityIcons
-                    name="lock-check-outline"
+                    name="email-outline"
+                    size={20}
+                    color={Colors.text.secondary}
+                  />
+                </View>
+                <View style={styles.inputContent}>
+                  <Text style={styles.label}>Email</Text>
+                  <View style={styles.readOnlyContainer}>
+                    <Text style={styles.readOnlyText}>
+                      {user?.email || profile?.email}
+                    </Text>
+                    <MaterialCommunityIcons
+                      name="lock-outline"
+                      size={16}
+                      color={Colors.text.muted}
+                    />
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            <Text style={styles.hint}>
+              Your display name and username will be visible to friends.
+              Username must be 3-20 characters (a-z, 0-9, underscore).
+            </Text>
+
+            {/* Security */}
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Sign-in methods</Text>
+            <Text style={styles.hint}>Connect a sign-in method here to keep using this account and its records.</Text>
+            {user?.hasGoogle ? (
+              <View style={styles.securityRow}>
+                <Text style={styles.securityRowText}>Google connected</Text>
+              </View>
+            ) : user?.email && googleSignInAvailable ? (
+              <TouchableOpacity
+                style={styles.securityRow}
+                accessibilityRole="button"
+                onPress={handleConnectGoogle}
+                disabled={googleLoading || changingPassword}
+              >
+                <View style={styles.securityIcon}>
+                  <MaterialCommunityIcons name="google" size={20} color={Colors.tertiary.onContainer} />
+                </View>
+                <Text style={styles.securityRowText}>Connect Google</Text>
+                {googleLoading && <ActivityIndicator size="small" color={Colors.primary.main} />}
+              </TouchableOpacity>
+            ) : <View style={styles.securityRow}>
+              <Text style={styles.securityRowText}>Google connection is unavailable in this build</Text>
+            </View>}
+            {user?.hasGoogle && !usesPassword && !googleSignInAvailable &&
+              <Text style={styles.hint}>Open Budgett on a device where Google sign-in is available to add a password.</Text>}
+            {(usesPassword || canAddPassword) && (!showPasswordForm ? (
+              <TouchableOpacity
+                style={styles.securityRow}
+                accessibilityRole="button"
+                onPress={() => setShowPasswordForm(true)}
+                activeOpacity={0.7}
+                disabled={googleLoading}
+              >
+                <View style={styles.securityIcon}>
+                  <MaterialCommunityIcons
+                    name="key"
                     size={20}
                     color={Colors.tertiary.onContainer}
                   />
                 </View>
-                <View style={styles.inputContent}>
-                  <Text style={styles.label}>Confirm New Password</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={confirmPassword}
-                    onChangeText={setConfirmPassword}
-                    placeholder="Repeat new password"
-                    placeholderTextColor={Colors.text.muted}
-                    secureTextEntry
-                    autoCapitalize="none"
-                  />
+                <Text style={styles.securityRowText}>{usesPassword ? "Email and password · Change password" : "Add an email password"}</Text>
+                <MaterialCommunityIcons
+                  name="chevron-right"
+                  size={20}
+                  color={Colors.text.muted}
+                />
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.formGroup}>
+                {!usesPassword && <Text style={styles.hint}>Confirm your connected Google account to add a password to this sign-in.</Text>}
+                {usesPassword && <View style={[styles.inputGroup, groupedCorners("first")]}>
+                  <View
+                    style={[
+                      styles.inputIcon,
+                      { backgroundColor: Colors.tertiary.container },
+                    ]}
+                  >
+                    <MaterialCommunityIcons
+                      name="lock-outline"
+                      size={20}
+                      color={Colors.tertiary.onContainer}
+                    />
+                  </View>
+                  <View style={styles.inputContent}>
+                    <Text style={styles.label}>Current Password</Text>
+                    <TextInput
+                      accessibilityLabel="Current password"
+                      style={styles.input}
+                      value={currentPassword}
+                      onChangeText={setCurrentPassword}
+                      placeholder="Enter current password"
+                      placeholderTextColor={Colors.text.muted}
+                      secureTextEntry
+                      autoCapitalize="none"
+                      autoComplete="current-password"
+                    />
+                  </View>
+                </View>}
+                <View style={[styles.inputGroup, groupedCorners(usesPassword ? "middle" : "first")]}>
+                  <View
+                    style={[
+                      styles.inputIcon,
+                      { backgroundColor: Colors.tertiary.container },
+                    ]}
+                  >
+                    <MaterialCommunityIcons
+                      name="lock-plus-outline"
+                      size={20}
+                      color={Colors.tertiary.onContainer}
+                    />
+                  </View>
+                  <View style={styles.inputContent}>
+                    <Text style={styles.label}>New Password</Text>
+                    <TextInput
+                      accessibilityLabel="New password"
+                      style={styles.input}
+                      value={newPassword}
+                      onChangeText={setNewPassword}
+                      placeholder="At least 6 characters"
+                      placeholderTextColor={Colors.text.muted}
+                      secureTextEntry
+                      autoCapitalize="none"
+                      autoComplete="new-password"
+                    />
+                  </View>
+                </View>
+                <View style={[styles.inputGroup, groupedCorners("last")]}>
+                  <View
+                    style={[
+                      styles.inputIcon,
+                      { backgroundColor: Colors.tertiary.container },
+                    ]}
+                  >
+                    <MaterialCommunityIcons
+                      name="lock-check-outline"
+                      size={20}
+                      color={Colors.tertiary.onContainer}
+                    />
+                  </View>
+                  <View style={styles.inputContent}>
+                    <Text style={styles.label}>Confirm New Password</Text>
+                    <TextInput
+                      accessibilityLabel="Confirm new password"
+                      style={styles.input}
+                      value={confirmPassword}
+                      onChangeText={setConfirmPassword}
+                      placeholder="Repeat new password"
+                      placeholderTextColor={Colors.text.muted}
+                      secureTextEntry
+                      autoCapitalize="none"
+                      autoComplete="new-password"
+                    />
+                  </View>
+                </View>
+                <View style={styles.passwordActions}>
+                  <TouchableOpacity
+                    style={styles.passwordCancelBtn}
+                    disabled={changingPassword}
+                    onPress={() => {
+                      setShowPasswordForm(false);
+                      setCurrentPassword("");
+                      setNewPassword("");
+                      setConfirmPassword("");
+                    }}
+                  >
+                    <Text style={styles.passwordCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.passwordSaveBtn,
+                      !canChangePassword && styles.passwordSaveBtnDisabled,
+                    ]}
+                    disabled={!canChangePassword}
+                    onPress={handleChangePassword}
+                  >
+                    {changingPassword ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={Colors.primary.onMain}
+                      />
+                    ) : (
+                      <Text style={styles.passwordSaveText}>
+                        {usesPassword ? "Update password" : "Verify with Google"}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
                 </View>
               </View>
-              <View style={styles.passwordActions}>
-                <TouchableOpacity
-                  style={styles.passwordCancelBtn}
-                  disabled={changingPassword}
-                  onPress={() => {
-                    setShowPasswordForm(false);
-                    setCurrentPassword("");
-                    setNewPassword("");
-                    setConfirmPassword("");
-                  }}
-                >
-                  <Text style={styles.passwordCancelText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.passwordSaveBtn,
-                    !canChangePassword && styles.passwordSaveBtnDisabled,
-                  ]}
-                  disabled={!canChangePassword}
-                  onPress={handleChangePassword}
-                >
-                  {changingPassword ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={Colors.primary.onMain}
-                    />
-                  ) : (
-                    <Text style={styles.passwordSaveText}>
-                      Update Password
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))}
-        </Animated.View>
-      </ScrollView>
+            ))}
+          </Animated.View>
+        </ScrollView>
+      </ChromeContent>
+      <ScrollHeader chrome={chrome}>
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+            <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
+          </TouchableOpacity>
+          <Text style={styles.title}>Edit Profile</Text>
+          <TouchableOpacity
+            onPress={handleSave}
+            disabled={!canSave}
+            style={styles.saveBtn}
+          >
+            {isLoading ? (
+              <ActivityIndicator size="small" color={Colors.primary.main} />
+            ) : (
+              <Text
+                style={[styles.saveText, !canSave && styles.saveTextDisabled]}
+              >
+                Save
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </ScrollHeader>
     </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
@@ -626,6 +610,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   title: {
+    flexShrink: 1,
     ...Typography.titleLarge,
     fontWeight: "700",
     color: Colors.text.primary,
@@ -795,4 +780,4 @@ const styles = StyleSheet.create({
     color: Colors.expense,
     marginTop: Spacing.xs,
   },
-});
+}));

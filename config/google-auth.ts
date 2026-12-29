@@ -2,6 +2,7 @@ import { auth } from '@/config/firebase';
 import {
     GoogleAuthProvider,
     linkWithCredential,
+    reauthenticateWithCredential,
     signInWithCredential,
     type AuthCredential,
     type User,
@@ -59,7 +60,21 @@ export function signInToFirebaseWithGoogle() {
 }
 
 export function linkFirebaseUserWithGoogle(user: User) {
-    return withGoogleCredential(credential => linkWithCredential(user, credential), user.email ?? undefined);
+    const email = user.email;
+    if (!email) throw new Error('Add an email address to your Budgett account first.');
+    return withGoogleCredential(credential => {
+        if (auth.currentUser?.uid !== user.uid || auth.currentUser.email !== email) {
+            throw new Error('Your signed-in account changed. Open your sign-in settings and try again.');
+        }
+        return linkWithCredential(user, credential);
+    }, email);
+}
+
+export function reauthenticateFirebaseUserWithGoogle(user: User) {
+    return withGoogleCredential(credential => {
+        if (auth.currentUser?.uid !== user.uid) throw new Error('The signed-in account changed.');
+        return reauthenticateWithCredential(user, credential);
+    }, user.email ?? undefined);
 }
 
 export async function clearGoogleSession() {

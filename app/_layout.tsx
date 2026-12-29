@@ -1,4 +1,5 @@
-import { Colors } from "@/constants/theme";
+import { BudgettThemeProvider, createThemedStyles, useBudgettTheme } from "@/components/ui/BudgettTheme";
+import { Motion } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
 import { useContactsStore } from "@/store/contacts-store";
@@ -7,29 +8,13 @@ import { approveExpiredShares } from "@/store/shared-transaction-store";
 import { useTransactionStore } from "@/store/transaction-store";
 import { useDeviceNotifications } from "@/store/use-device-notifications";
 import { useUserStore } from "@/store/user-store";
-import { DarkTheme, ThemeProvider } from "@react-navigation/native";
 import { Stack, useRootNavigationState, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import * as SystemUI from "expo-system-ui";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, AppState, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-
-// Custom dark theme for the app
-const BudgettDarkTheme = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    primary: Colors.primary.main,
-    background: Colors.surface.background,
-    card: Colors.surface.container,
-    text: Colors.text.primary,
-    border: Colors.outline,
-    notification: Colors.error,
-  },
-};
 
 export const unstable_settings = {
   anchor: "(tabs)",
@@ -39,13 +24,14 @@ function useFirebaseSubscriptions(uid: string | undefined) {
   const segments: readonly string[] = useSegments();
   const [area, screen] = segments;
   const peopleTab = area === "(tabs)" && screen === "friends";
-  const needsFriends = peopleTab || area === "person" || area === "settle" ||
-    (area === "transaction" && screen === "create");
-  const needsContacts = peopleTab || area === "person" ||
-    (area === "transaction" && screen === "create");
-  const needsPendingSettlements = area === "settle";
+  const personScreen = area === "(tabs)" && screen === "person";
+  const settlementScreen = area === "(tabs)" && screen === "settle";
+  const creating = area === "transaction" && screen === "create";
+  const needsFriends = peopleTab || personScreen || settlementScreen || creating;
+  const needsContacts = peopleTab || personScreen || creating;
+  const needsPendingSettlements = settlementScreen || area === "notifications";
   const needsSettlements = needsPendingSettlements || (area === "(tabs)" && screen === "activity");
-  const needsRequests = area === "(tabs)" && screen === "friends";
+  const needsRequests = peopleTab || area === "notifications";
 
   useEffect(() => {
     if (!uid) return;
@@ -101,6 +87,18 @@ function useFirebaseSubscriptions(uid: string | undefined) {
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <BudgettThemeProvider>
+        <RootNavigator />
+      </BudgettThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function RootNavigator() {
+  const { colors: Colors, scheme } = useBudgettTheme();
+  const styles = useStyles();
   const router = useRouter();
   const navigationKey = useRootNavigationState()?.key;
   const segments: readonly string[] = useSegments();
@@ -110,19 +108,20 @@ export default function RootLayout() {
   const uid = useAuthStore((s) => s.user?.uid);
   const profileUid = useUserStore((s) => s.profile?.uid);
   const [profileCheck, setProfileCheck] = useState<{ uid: string; status: "missing" | "error" }>();
+  const [checkedUid, setCheckedUid] = useState(uid);
   const [attempt, setAttempt] = useState(0);
 
+  if (checkedUid !== uid) {
+    setCheckedUid(uid);
+    setProfileCheck(undefined);
+  }
+
   useEffect(() => {
-    void SystemUI.setBackgroundColorAsync(Colors.surface.background).catch(() => {});
     return useAuthStore.getState().initializeAuth();
   }, []);
 
   useEffect(() => {
-    if (!uid) {
-      setProfileCheck(undefined);
-      return;
-    }
-    if (profileUid === uid) return;
+    if (!uid || profileUid === uid) return;
     let active = true;
     useUserStore.getState().fetchProfile(uid).then((profile) => {
       if (active && !profile) setProfileCheck({ uid, status: "missing" });
@@ -157,8 +156,7 @@ export default function RootLayout() {
   useDeviceNotifications(ready && hasProfile ? uid : undefined);
 
   return (
-    <SafeAreaProvider>
-      <ThemeProvider value={BudgettDarkTheme}>
+    <>
         <View style={{ flex: 1, backgroundColor: Colors.surface.background }}>
           <Stack
             screenOptions={{
@@ -188,7 +186,7 @@ export default function RootLayout() {
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
                   animation: reduceMotion ? "none" : "fade_from_bottom",
-                  animationDuration: 250,
+                  animationDuration: Motion.addTransitionDuration,
                   gestureEnabled: true,
                   gestureDirection: "vertical",
                 }}
@@ -196,27 +194,6 @@ export default function RootLayout() {
               <Stack.Screen
                 name="transaction/[id]"
                 options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "slide_from_right",
-                  animationDuration: 150,
-                }}
-              />
-              <Stack.Screen
-                name="settle/index"
-                options={{
-                  title: "Settlements",
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "slide_from_right",
-                  animationDuration: 150,
-                }}
-              />
-              <Stack.Screen
-                name="settle/[friendId]"
-                options={{
-                  presentation: "fullScreenModal",
-                  title: "Settle Up",
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
                   animation: reduceMotion ? "none" : "slide_from_right",
@@ -236,15 +213,6 @@ export default function RootLayout() {
               />
               <Stack.Screen
                 name="settings/accounts"
-                options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "slide_from_right",
-                  animationDuration: 150,
-                }}
-              />
-              <Stack.Screen
-                name="person/[id]"
                 options={{
                   headerShown: false,
                   contentStyle: { backgroundColor: Colors.surface.background },
@@ -291,15 +259,6 @@ export default function RootLayout() {
                 }}
               />
               <Stack.Screen
-                name="category/[key]"
-                options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "slide_from_right",
-                  animationDuration: 150,
-                }}
-              />
-              <Stack.Screen
                 name="settings/quick-transactions"
                 options={{
                   headerShown: false,
@@ -331,15 +290,14 @@ export default function RootLayout() {
             </View>
           )}
         </View>
-        <StatusBar style="light" />
-      </ThemeProvider>
-    </SafeAreaProvider>
+        <StatusBar style={scheme === "light" ? "dark" : "light"} />
+    </>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: Colors.surface.background,
     alignItems: "center",
     justifyContent: "center",
@@ -347,4 +305,4 @@ const styles = StyleSheet.create({
   },
   loadingText: { color: Colors.text.primary },
   action: { color: Colors.primary.main, padding: 8 },
-});
+}));

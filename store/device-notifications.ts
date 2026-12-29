@@ -22,6 +22,7 @@ const channels = {
 const registrationKey = "budgett-notification-device";
 const reminderPrefix = "budgett-recurring-";
 const cardPrefix = "budgett-card-due-";
+export type DevicePermission = "granted" | "can-request" | "blocked" | "unavailable";
 let nativeModule: Promise<typeof import("expo-notifications")> | undefined;
 
 export async function notificationsApi() {
@@ -30,8 +31,10 @@ export async function notificationsApi() {
         Notifications.setNotificationHandler({
             handleNotification: async notification => {
                 const { notificationsEnabled, notificationPreferences } = useSettingsStore.getState();
-                const kind = notification.request.content.data.kind as NotificationKind | undefined;
-                const permitted = notificationsEnabled && !!auth.currentUser && (!kind || notificationPreferences[kind] !== false);
+                const { kind, recipientUid } = notification.request.content.data ?? {};
+                const uid = auth.currentUser?.uid;
+                const permitted = notificationsEnabled && !!uid && (!recipientUid || recipientUid === uid) &&
+                    (typeof kind !== "string" || notificationPreferences[kind as NotificationKind] !== false);
                 return { shouldShowBanner: permitted, shouldShowList: permitted, shouldPlaySound: permitted, shouldSetBadge: false };
             },
         });
@@ -50,22 +53,32 @@ export async function prepareNotificationChannels() {
 }
 
 export async function getDevicePermission() {
-    if (!deviceNotificationsAvailable) return false;
-    return (await (await notificationsApi()).getPermissionsAsync()).granted;
+    return await getDevicePermissionState() === "granted";
+}
+
+export async function getDevicePermissionState(): Promise<DevicePermission> {
+    if (!deviceNotificationsAvailable) return "unavailable";
+    const api = await notificationsApi();
+    const permission = await api.getPermissionsAsync();
+    if (permission.granted || permission.ios?.status === api.IosAuthorizationStatus.PROVISIONAL) return "granted";
+    return permission.canAskAgain ? "can-request" : "blocked";
 }
 
 export async function requestDevicePermission() {
     const api = await prepareNotificationChannels();
-    const existing = await api.getPermissionsAsync();
-    return existing.granted || (existing.canAskAgain && (await api.requestPermissionsAsync()).granted);
+    if (await getDevicePermissionState() === "can-request") await api.requestPermissionsAsync();
+    return getDevicePermissionState();
 }
 
 export async function showDeviceNotification(kind: NotificationKind, title: string, body: string, screen: string) {
+    const uid = auth.currentUser?.uid;
     const state = useSettingsStore.getState();
-    if (!auth.currentUser || !state.notificationsEnabled || !state.notificationPreferences[kind] || !(await getDevicePermission())) return;
+    if (!uid || !state.notificationsEnabled || !state.notificationPreferences[kind] || !(await getDevicePermission())) return;
     const api = await prepareNotificationChannels();
+    const settings = useSettingsStore.getState();
+    if (auth.currentUser?.uid !== uid || !settings.notificationsEnabled || !settings.notificationPreferences[kind]) return;
     await api.scheduleNotificationAsync({
-        content: { title, body, data: { screen, kind } },
+        content: { title, body, data: { screen, kind, recipientUid: uid } },
         trigger: Platform.OS === "android" ? { channelId: "budgett-" + kind } : null,
     });
 }
@@ -82,38 +95,48 @@ export function scheduleFinanceReminders(uid: string | undefined, entries: Recur
         const plans = new Map<string, { date: Date; card: boolean }>();
         if (enabled) {
             const now = Date.now();
-            for (const item of entries) {
-                const date = dateForDay(item.nextDue);
+            const add = (key: string, day: string, lead: number, card: boolean) => {
+                let date: Date;
+                try { date = dateForDay(day); }
+                catch { return; } // A malformed older record shouldn't block other reminders.
+                date.setDate(date.getDate() - lead);
                 date.setHours(9, 0, 0, 0);
                 if (date.getTime() > now && date.getTime() - now < 90 * 86400000) {
-                    plans.set(`${reminderPrefix}${uid}-${item.id}-${item.nextDue}`, { date, card: false });
+                    plans.set(key, { date, card });
                 }
+            };
+            for (const item of entries) {
+                add(`${reminderPrefix}${uid}-${item.id}-${item.nextDue}`, item.nextDue, 0, false);
             }
             for (const statement of statements) {
-                if (remainingStatement(statement) <= 0) continue;
+                if (!(remainingStatement(statement) > 0)) continue;
                 for (const lead of [3, 0]) {
-                    const date = dateForDay(statement.dueOn);
-                    date.setDate(date.getDate() - lead);
-                    date.setHours(9, 0, 0, 0);
-                    if (date.getTime() > now && date.getTime() - now < 90 * 86400000) {
-                        plans.set(`${cardPrefix}${uid}-${statement.id}-${statement.dueOn}-${lead}`, { date, card: true });
-                    }
+                    add(`${cardPrefix}${uid}-${statement.id}-${statement.dueOn}-${lead}`, statement.dueOn, lead, true);
                 }
             }
         }
         const scheduled = new Map([...plans].sort((a, b) => a[1].date.getTime() - b[1].date.getTime()).slice(0, 48));
         const existing = (await api.getAllScheduledNotificationsAsync()).filter(item => (item.identifier.startsWith(reminderPrefix) || item.identifier.startsWith(cardPrefix)));
-        await Promise.all(existing.filter(item => !scheduled.has(item.identifier)).map(item => api.cancelScheduledNotificationAsync(item.identifier)));
-        for (const item of existing) scheduled.delete(item.identifier);
+        await Promise.all(existing.map(item => {
+            const plan = scheduled.get(item.identifier);
+            const data = item.content.data;
+            if (plan && data?.scheduledAt === plan.date.getTime() && data?.recipientUid === uid) {
+                scheduled.delete(item.identifier);
+                return;
+            }
+            return api.cancelScheduledNotificationAsync(item.identifier);
+        }));
         const next = [...scheduled];
         if (next.length) await prepareNotificationChannels();
         for (const [identifier, { date, card }] of next) {
-            if (auth.currentUser?.uid !== uid) break;
+            const current = useSettingsStore.getState();
+            if (auth.currentUser?.uid !== uid || !current.notificationsEnabled || !current.notificationPreferences.reminder) break;
+            const data = { screen: card ? "cards" : "planner", kind: "reminder", recipientUid: uid, scheduledAt: date.getTime() };
             await api.scheduleNotificationAsync({
                 identifier,
                 content: card
-                    ? { title: "Credit card payment due soon", body: "Open Budgett to review your statement.", data: { screen: "cards", kind: "reminder" } }
-                    : { title: "Recurring entry due", body: "Open Budgett to review your bills and income.", data: { screen: "planner", kind: "reminder" } },
+                    ? { title: "Credit card payment due soon", body: "Open Budgett to review your statement.", data }
+                    : { title: "Recurring entry due", body: "Open Budgett to review your bills and income.", data },
                 trigger: { type: api.SchedulableTriggerInputTypes.DATE, date, channelId: "budgett-reminder" },
             });
         }

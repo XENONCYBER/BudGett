@@ -1,7 +1,8 @@
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { Avatar } from '@/components/ui/Avatar';
 import { GradientButton } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Colors, Shape, Spacing, Typography } from '@/constants/theme';
+import { Shape, Spacing, Typography } from '@/constants/theme';
 import { useAuthStore } from '@/store/auth-store';
 import { useUserStore } from '@/store/user-store';
 import React, { useState } from 'react';
@@ -18,6 +19,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 export default function ProfileSetupScreen() {
+  const Colors = useColors();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [username, setUsername] = useState('');
   const user = useAuthStore((s) => s.user);
@@ -140,7 +143,7 @@ export default function ProfileSetupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
@@ -186,4 +189,4 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.md,
     flex: 1,
   },
-});
+}));

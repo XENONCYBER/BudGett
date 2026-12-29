@@ -60,6 +60,9 @@ export interface Settlement {
     autoApproved?: boolean;
     requestId?: string;
     currency?: CurrencyCode;
+    ledgerManaged?: boolean;
+    kind?: 'request' | 'payment';
+    resolvedAt?: Date;
 }
 
 export const mapTransaction = (docSnap: QueryDocumentSnapshot): Transaction => {
@@ -97,6 +100,9 @@ export const mapSettlement = (doc: QueryDocumentSnapshot): Settlement => {
         timestamp: new Date(data.timestamp),
         users: data.users,
         requestId: data.requestId,
+        kind: data.kind === 'request' || data.kind === 'payment' ? data.kind : undefined,
+        ledgerManaged: data.ledgerManaged === true,
+        resolvedAt: data.resolvedAt ? new Date(data.resolvedAt) : undefined,
         accountId: data.accountId,
         currency: isCurrency(data.currency) ? data.currency : undefined,
         expiresAt: data.expiresAt ? new Date(data.expiresAt) : undefined,
@@ -150,8 +156,8 @@ interface TransactionState {
 
     // Actions
     addTransaction: (transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'version'>, splits?: SplitTargets, methodId?: string) => Promise<string>;
-    updateTransaction: (id: string, updates: Partial<Transaction>) => Promise<void>;
-    removeTransaction: (id: string) => Promise<void>;
+    updateTransaction: (id: string, updates: Partial<Transaction>, expected?: Pick<Transaction, 'amount' | 'version'>) => Promise<void>;
+    removeTransaction: (id: string, expected?: Pick<Transaction, 'amount' | 'version'>) => Promise<void>;
     addSettlement: (settlement: Omit<Settlement, 'id'>, operationId: string) => Promise<string>;
     updateSettlement: (id: string, updates: Partial<Settlement>) => Promise<void>;
     setLoading: (loading: boolean) => void;
@@ -179,10 +185,10 @@ export const useTransactionStore = create<TransactionState>((set) => ({
         }
     },
 
-    updateTransaction: async (id, updates) => {
+    updateTransaction: async (id, updates, expected) => {
         set({ loading: true, error: null });
         try {
-            await editPersonal(id, updates);
+            await editPersonal(id, updates, expected);
         } catch (error: any) {
             set({ error: error.message });
             throw error;
@@ -191,12 +197,12 @@ export const useTransactionStore = create<TransactionState>((set) => ({
         }
     },
 
-    removeTransaction: async (id) => {
+    removeTransaction: async (id, expected) => {
         const uid = useAuthStore.getState().user?.uid;
         if (!uid) throw new Error("Not authenticated");
         set({ loading: true, error: null });
         try {
-            await deletePersonal(uid, id);
+            await deletePersonal(uid, id, expected);
         } catch (error: any) {
             set({ error: error.message });
             throw error;

@@ -1,9 +1,13 @@
+import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
+import { ConnectedSegments } from "@/components/ui/ConnectedSegments";
+import { OptionSheet } from "@/components/ui/OptionSheet";
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
+import { useFinanceAction } from "@/components/finance/useFinanceAction";
 import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Card } from "@/components/ui/GlassCard";
 import { SearchInput } from "@/components/ui/Input";
 import {
-    Colors,
     Group,
     GroupPosition,
     Shape,
@@ -11,21 +15,17 @@ import {
     Typography,
     groupPositionFor,
     groupedCorners,
-    groupedCornersH,
 } from "@/constants/theme";
 import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useSettingsStore } from "@/store/settings-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
     FlatList,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
     ScrollView,
     StyleSheet,
     Text,
@@ -34,7 +34,6 @@ import {
     View,
 } from "react-native";
 
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useShallow } from "zustand/react/shallow";
 
@@ -53,19 +52,24 @@ interface Person {
 }
 
 function PersonSeparator() {
+  const styles = useStyles();
   return <View style={styles.personSeparator} />;
 }
 
 export default function PeopleScreen() {
-  const insets = useSafeAreaInsets();
+  const Colors = useColors();
+  const styles = useStyles();
+  const chrome = useScrollChrome(true);
   const { section } = useLocalSearchParams<{ section?: string }>();
   const [activeTab, setActiveTab] = useState<TabType>(section === "requests" ? "requests" : "all");
+  const [previousSection, setPreviousSection] = useState(section);
+  if (previousSection !== section) {
+    setPreviousSection(section);
+    if (section === "requests") setActiveTab("requests");
+  }
 
   useEffect(() => {
-    if (section === "requests") {
-      setActiveTab("requests");
-      router.setParams({ section: undefined });
-    }
+    if (section === "requests") router.setParams({ section: undefined });
   }, [section]);
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddContactModal, setShowAddContactModal] = useState(false);
@@ -74,6 +78,7 @@ export default function PeopleScreen() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const { busy: requestBusy, error: requestError, run: runRequest } = useFinanceAction();
 
   const {
     friends,
@@ -110,7 +115,7 @@ export default function PeopleScreen() {
   useEffect(() => {
     clearSearch();
     const query = searchQuery.trim();
-    if (query.length < 2 || activeTab === "requests") return;
+    if (query.length < 2 || activeTab === "requests" || activeTab === "contacts") return;
     const timer = setTimeout(() => void searchUsers(query), 250);
     return () => {
       clearTimeout(timer);
@@ -243,130 +248,31 @@ export default function PeopleScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header - Normal or Selection Mode */}
-      {selectionMode ? (
-        <View style={styles.selectionHeader}>
-          <TouchableOpacity onPress={cancelSelection} style={styles.cancelBtn}>
-            <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
-          </TouchableOpacity>
-          <Text style={styles.selectionText}>{selectedIds.size} selected</Text>
-          <TouchableOpacity
-            onPress={() => setShowDeleteConfirm(true)}
-            style={styles.deleteBtn}
-          >
-            <MaterialCommunityIcons name="delete" size={20} color={Colors.expense} />
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.title}>People</Text>
-          <TouchableOpacity
-            style={styles.addBtnRed}
-            accessibilityRole="button"
-            accessibilityLabel="Add private contact"
-            onPress={() => setShowAddContactModal(true)}
-          >
-            <MaterialCommunityIcons
-              name="account-plus"
-              size={22}
-              color={Colors.primary.onContainer}
+    <View style={styles.container}>
+      <ChromeContent chrome={chrome}>
+        <FlatList
+          onScroll={chrome.onScroll} scrollEventThrottle={32}
+          style={styles.scrollView}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}
+          data={activeTab === "requests" ? [] : displayPeople}
+          keyExtractor={(person) => `${person.type}-${person.id}`}
+          extraData={currency}
+          ItemSeparatorComponent={PersonSeparator}
+          renderItem={({ item: person, index }) => (
+            <PersonCard
+              person={person}
+              formatCurrency={formatCurrency}
+              onPress={() => handlePersonPress(person)}
+              onLongPress={() => handleLongPress(person)}
+              isSelected={selectedIds.has(person.id)}
+              selectionMode={selectionMode}
+              groupPosition={groupPositionFor(index, displayPeople.length)}
             />
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* Search */}
-      <View style={styles.searchContainer}>
-        <SearchInput
-          accessibilityLabel="Search people"
-          placeholder="Search people or find users"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          onClear={() => {
-            setSearchQuery("");
-            clearSearch();
-          }}
-        />
-      </View>
-
-      {/* Tabs — M3E connected button group (like home Quick/Settle/Stats) */}
-      <View style={styles.tabsWrapper}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tabs}
-        >
-          <View style={styles.tabGroup}>
-            {(["all", "friends", "contacts", "requests"] as TabType[]).map(
-              (tab, i, arr) => (
-                <TouchableOpacity
-                  key={tab}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: activeTab === tab }}
-                  onPress={() => setActiveTab(tab)}
-                  style={[
-                    styles.tab,
-                    groupedCornersH(groupPositionFor(i, arr.length)),
-                    activeTab === tab && styles.tabActive,
-                  ]}
-                >
-                  {activeTab === tab && (
-                    <MaterialCommunityIcons
-                      name="check"
-                      size={16}
-                      color={Colors.secondary.onContainer}
-                    />
-                  )}
-                  <Text
-                    style={[
-                      styles.tabText,
-                      activeTab === tab && styles.tabTextActive,
-                    ]}
-                  >
-                    {tab === "all"
-                      ? `All (${allPeople.length})`
-                      : tab === "friends"
-                      ? `Friends (${friends.length})`
-                      : tab === "contacts"
-                      ? `Contacts (${contacts.length})`
-                      : `Requests`}
-                  </Text>
-                  {tab === "requests" && incomingRequests.length > 0 && (
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>
-                        {incomingRequests.length}
-                      </Text>
-                    </View>
-                  )}
-                </TouchableOpacity>
-              )
-            )}
-          </View>
-        </ScrollView>
-      </View>
-
-      <FlatList
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        data={activeTab === "requests" ? [] : displayPeople}
-        keyExtractor={(person) => `${person.type}-${person.id}`}
-        extraData={currency}
-        ItemSeparatorComponent={PersonSeparator}
-        renderItem={({ item: person, index }) => (
-          <PersonCard
-            person={person}
-            formatCurrency={formatCurrency}
-            onPress={() => handlePersonPress(person)}
-            onLongPress={() => handleLongPress(person)}
-            isSelected={selectedIds.has(person.id)}
-            selectionMode={selectionMode}
-            groupPosition={groupPositionFor(index, displayPeople.length)}
-          />
         )}
         ListHeaderComponent={<>
+        {!!requestError && <Text accessibilityLiveRegion="polite" style={styles.requestError}>{requestError}</Text>}
         {/* Search Results (when searching) */}
-        {searchQuery.length >= 2 && activeTab !== "requests" && (
+        {searchQuery.length >= 2 && (activeTab === "all" || activeTab === "friends") && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Search Results</Text>
             {searchLoading ? (
@@ -419,12 +325,14 @@ export default function PeopleScreen() {
                             const request = incomingRequests.find(
                               (r) => r.fromUid === user.uid
                             );
-                            if (request) acceptRequest(request.id);
+                            if (request) void runRequest(() => acceptRequest(request.id));
                           } else if (!buttonDisabled) {
-                            sendFriendRequest(user);
+                            void runRequest(() => sendFriendRequest(user));
                           }
                         }}
-                        disabled={isAlreadyFriend || isRequestPending}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${buttonText} · ${user.displayName}`}
+                        disabled={requestBusy || isAlreadyFriend || isRequestPending}
                       >
                         <Text
                           style={[
@@ -458,7 +366,7 @@ export default function PeopleScreen() {
         {activeTab === "requests" ? (
           <>
             {/* Incoming */}
-            <Text style={styles.sectionTitle}>Incoming Requests</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Incoming requests</Text>
             {incomingRequests.length === 0 ? (
               <Card variant="filled" style={styles.emptyCard}>
                 <MaterialCommunityIcons
@@ -485,13 +393,19 @@ export default function PeopleScreen() {
                   <View style={styles.requestActions}>
                     <TouchableOpacity
                       style={styles.acceptBtn}
-                      onPress={() => acceptRequest(request.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Accept request from ${request.fromDisplayName}`}
+                      disabled={requestBusy}
+                      onPress={() => void runRequest(() => acceptRequest(request.id))}
                     >
                       <Text style={styles.acceptBtnText}>Accept</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.declineBtn}
-                      onPress={() => rejectRequest(request.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Decline request from ${request.fromDisplayName}`}
+                      disabled={requestBusy}
+                      onPress={() => void runRequest(() => rejectRequest(request.id))}
                     >
                       <Text style={styles.declineBtnText}>Decline</Text>
                     </TouchableOpacity>
@@ -503,8 +417,8 @@ export default function PeopleScreen() {
             {/* Outgoing */}
             {outgoingRequests.length > 0 && (
               <>
-                <Text style={[styles.sectionTitle, { marginTop: Spacing.xl }]}>
-                  Sent Requests
+                <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: Spacing.xl }]}>
+                  Sent requests
                 </Text>
                 {outgoingRequests.map((request) => (
                   <Card key={request.id} variant="filled" style={styles.card}>
@@ -550,6 +464,79 @@ export default function PeopleScreen() {
         ) : null}
         </>}
       />
+      </ChromeContent>
+      <ScrollHeader chrome={chrome}>
+        {/* Header - Normal or Selection Mode */}
+        {selectionMode ? (
+          <View style={styles.selectionHeader}>
+            <TouchableOpacity onPress={cancelSelection} style={styles.cancelBtn}>
+              <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
+            </TouchableOpacity>
+            <Text style={styles.selectionText}>{selectedIds.size} selected</Text>
+            <TouchableOpacity
+              onPress={() => setShowDeleteConfirm(true)}
+              style={styles.deleteBtn}
+            >
+              <MaterialCommunityIcons name="delete" size={20} color={Colors.expense} />
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.header}>
+            <Text accessibilityRole="header" style={styles.title}>People</Text>
+            <TouchableOpacity
+              style={styles.addBtnRed}
+              accessibilityRole="button"
+              accessibilityLabel="Settlements"
+              onPress={() => router.push("/settle")}
+            >
+              <MaterialCommunityIcons name="cash-check" size={22} color={Colors.primary.onContainer} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.addBtnRed}
+              accessibilityRole="button"
+              accessibilityLabel="Add private contact"
+              onPress={() => setShowAddContactModal(true)}
+            >
+              <MaterialCommunityIcons
+                name="account-plus"
+                size={22}
+                color={Colors.primary.onContainer}
+              />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Search */}
+        {activeTab !== "requests" && <View style={styles.searchContainer}>
+          <SearchInput
+            accessibilityLabel={activeTab === "contacts" ? "Search private contacts" : "Search people"}
+            placeholder={activeTab === "contacts" ? "Search private contacts" : "Search people or find users"}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onClear={() => {
+              setSearchQuery("");
+              clearSearch();
+            }}
+          />
+        </View>}
+
+        {/* Tabs — M3E connected button group (like home Quick/Settle/Stats) */}
+        <View style={styles.tabsWrapper}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.tabs}
+          >
+            <ConnectedSegments items={[
+              { value: "all", label: `All (${allPeople.length})` },
+              { value: "friends", label: `Friends (${friends.length})` },
+              { value: "contacts", label: `Private contacts (${contacts.length})` },
+              { value: "requests", label: incomingRequests.length ? `Requests (${incomingRequests.length})` : "Requests" },
+            ]} value={activeTab} onChange={setActiveTab} />
+          </ScrollView>
+        </View>
+
+      </ScrollHeader>
 
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog
@@ -596,17 +583,23 @@ function PersonCard({
   selectionMode?: boolean;
   groupPosition?: GroupPosition;
 }) {
-  const isPositive = person.balance > 0;
-  const isNegative = person.balance < 0;
+  const Colors = useColors();
+  const styles = useStyles();
+  const balance = Math.round(person.balance * 100) / 100;
+  const isPositive = balance > 0;
+  const isNegative = balance < 0;
   const balanceColor = isPositive
     ? Colors.income
     : isNegative
     ? Colors.expense
     : Colors.text.muted;
+  const balanceLabel = isPositive ? `${person.name} owes you` : isNegative ? `You owe ${person.name}` : "Settled up";
+  const subtitle = person.type === "friend" ? (person.username ? `@${person.username}` : undefined) : person.phone;
 
   return (
     <TouchableOpacity
       accessibilityRole="button"
+      accessibilityLabel={`${person.name}, ${person.type === "friend" ? "friend" : "private contact"}, ${balanceLabel}${balance ? `, ${formatCurrency(Math.abs(balance))}` : ""}`}
       accessibilityState={{ selected: isSelected }}
       onPress={onPress}
       onLongPress={onLongPress}
@@ -649,37 +642,15 @@ function PersonCard({
           <Text style={styles.personName} >
             {person.name}
           </Text>
-          <View style={styles.personMetaRow}>
-            <View style={styles.typeBadge}>
-              <View
-                style={[
-                  styles.typeDot,
-                  {
-                    backgroundColor:
-                      person.type === "friend"
-                        ? Colors.primary.main
-                        : Colors.secondary.main,
-                  },
-                ]}
-              />
-              <Text style={styles.typeText}>
-                {person.type === "friend" ? "Friend" : "Private contact"}
-              </Text>
-            </View>
-            <Text style={styles.personHandle} numberOfLines={1}>
-              {person.type === "friend"
-                ? `@${person.username}`
-                : person.phone || "No phone"}
-            </Text>
-          </View>
+          {!!subtitle && <Text style={styles.personHandle} numberOfLines={1}>{subtitle}</Text>}
         </View>
 
         <View style={styles.balanceContainer}>
-          {person.balance !== 0 && <Text style={[styles.balanceAmount, { color: balanceColor }]}>
-            {formatCurrency(Math.abs(person.balance))}
+          {balance !== 0 && <Text style={[styles.balanceAmount, { color: balanceColor }]}>
+            {formatCurrency(Math.abs(balance))}
           </Text>}
-          <Text style={[styles.balanceLabel, { color: balanceColor }]}>
-            {isPositive ? "Owes you" : isNegative ? "You owe" : "Settled up"}
+          <Text style={[styles.balanceLabel, { color: balanceColor }]} numberOfLines={2}>
+            {balanceLabel}
           </Text>
         </View>
       </View>
@@ -699,145 +670,164 @@ function AddContactModal({
   onAdd: (name: string, phone?: string, email?: string) => Promise<void>;
   loading: boolean;
 }) {
+  const Colors = useColors();
+  const styles = useStyles();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [focusedField, setFocusedField] = useState<"name" | "phone" | "email">();
+  const [saving, setSaving] = useState(false);
+  const [issue, setIssue] = useState("");
+  const pending = useRef(false);
+  const busy = loading || saving;
+  const close = () => {
+    if (pending.current) return;
+    setIssue("");
+    setFocusedField(undefined);
+    onClose();
+  };
 
   const handleAdd = async () => {
-    if (!name.trim()) {
-      Alert.alert("Error", "Name is required");
-      return;
+    if (pending.current || !name.trim()) return;
+    pending.current = true;
+    setSaving(true);
+    setIssue("");
+    try {
+      await onAdd(name.trim(), phone.trim() || undefined, email.trim() || undefined);
+      setName("");
+      setPhone("");
+      setEmail("");
+    } catch {
+      setIssue("Could not add the contact. Try again.");
+    } finally {
+      pending.current = false;
+      setSaving(false);
     }
-    await onAdd(
-      name.trim(),
-      phone.trim() || undefined,
-      email.trim() || undefined
-    );
-    setName("");
-    setPhone("");
-    setEmail("");
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide">
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={{ flex: 1 }}
+    <OptionSheet visible={visible} title="Add Contact" tonal onClose={close} footer={
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Add Contact"
+        style={[
+          styles.addContactSubmit,
+          (busy || !name.trim()) && { opacity: 0.38 },
+        ]}
+        disabled={busy || !name.trim()}
+        onPress={handleAdd}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.addContactModal}>
-            <View style={styles.modalHandle} />
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Add Contact</Text>
-              <TouchableOpacity onPress={onClose} style={styles.modalCloseBtn}>
-                <MaterialCommunityIcons name="close" size={22} color={Colors.text.primary} />
-              </TouchableOpacity>
-            </View>
+        <MaterialCommunityIcons
+          name="check"
+          size={20}
+          color={Colors.primary.onMain}
+        />
+        <Text style={styles.addContactSubmitText}>
+          {saving ? "Adding…" : "Add Contact"}
+        </Text>
+      </TouchableOpacity>
+    }>
+      <View style={styles.contactForm}>
+        {/* Hero — who you're adding */}
+        <View style={styles.addContactHero}>
+          <View style={styles.addContactHeroIcon}>
+            <MaterialCommunityIcons
+              name="account-plus"
+              size={28}
+              color={Colors.primary.onMain}
+            />
+          </View>
+          <Text style={styles.addContactHeroText}>
+            Track debts with someone who isn&apos;t on the app
+          </Text>
+        </View>
 
-            {/* Hero — who you're adding */}
-            <View style={styles.addContactHero}>
-              <View style={styles.addContactHeroIcon}>
-                <MaterialCommunityIcons
-                  name="account-plus"
-                  size={28}
-                  color={Colors.primary.onContainer}
-                />
-              </View>
-              <Text style={styles.addContactHeroText}>
-                Track debts with someone who isn&apos;t on the app
-              </Text>
-            </View>
+        {/* Inputs — vertical connected group */}
+        <View style={styles.inputStack}>
+          <View style={[styles.inputRow, groupedCorners("first"), focusedField === "name" && styles.inputFocused]}>
+            <MaterialCommunityIcons
+              name="account"
+              size={20}
+              color={Colors.text.secondary}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Name *"
+              placeholderTextColor={Colors.text.muted}
+              value={name}
+              accessibilityLabel="Name"
+              editable={!busy}
+              underlineColorAndroid="transparent"
+              onFocus={() => setFocusedField("name")}
+              onBlur={() => setFocusedField(undefined)}
+              onChangeText={setName}
+            />
+          </View>
 
-            {/* Inputs — vertical connected group */}
-            <View style={styles.inputStack}>
-              <View style={[styles.inputRow, groupedCorners("first")]}>
-                <MaterialCommunityIcons
-                  name="account"
-                  size={20}
-                  color={Colors.text.secondary}
-                />
-                <TextInput
-                  style={styles.input}
-                  placeholder="Name *"
-                  placeholderTextColor={Colors.text.muted}
-                  value={name}
-                  onChangeText={setName}
-                />
-              </View>
+          <View style={[styles.inputRow, groupedCorners("middle"), focusedField === "phone" && styles.inputFocused]}>
+            <MaterialCommunityIcons
+              name="phone"
+              size={20}
+              color={Colors.text.secondary}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Phone (optional)"
+              placeholderTextColor={Colors.text.muted}
+              value={phone}
+              accessibilityLabel="Phone (optional)"
+              editable={!busy}
+              underlineColorAndroid="transparent"
+              onFocus={() => setFocusedField("phone")}
+              onBlur={() => setFocusedField(undefined)}
+              onChangeText={setPhone}
+              keyboardType="phone-pad"
+            />
+          </View>
 
-              <View style={[styles.inputRow, groupedCorners("middle")]}>
-                <MaterialCommunityIcons
-                  name="phone"
-                  size={20}
-                  color={Colors.text.secondary}
-                />
-                <TextInput
-                  style={styles.input}
-                  placeholder="Phone (optional)"
-                  placeholderTextColor={Colors.text.muted}
-                  value={phone}
-                  onChangeText={setPhone}
-                  keyboardType="phone-pad"
-                />
-              </View>
-
-              <View style={[styles.inputRow, groupedCorners("last")]}>
-                <MaterialCommunityIcons
-                  name="email-outline"
-                  size={20}
-                  color={Colors.text.secondary}
-                />
-                <TextInput
-                  style={styles.input}
-                  placeholder="Email (optional)"
-                  placeholderTextColor={Colors.text.muted}
-                  value={email}
-                  onChangeText={setEmail}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                />
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={[
-                styles.addContactSubmit,
-                (loading || !name.trim()) && { opacity: 0.38 },
-              ]}
-              disabled={loading || !name.trim()}
-              onPress={handleAdd}
-            >
-              <MaterialCommunityIcons
-                name="check"
-                size={20}
-                color={Colors.primary.onMain}
-              />
-              <Text style={styles.addContactSubmitText}>
-                {loading ? "Adding…" : "Add Contact"}
-              </Text>
-            </TouchableOpacity>
+          <View style={[styles.inputRow, groupedCorners("last"), focusedField === "email" && styles.inputFocused]}>
+            <MaterialCommunityIcons
+              name="email-outline"
+              size={20}
+              color={Colors.text.secondary}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Email (optional)"
+              placeholderTextColor={Colors.text.muted}
+              value={email}
+              accessibilityLabel="Email (optional)"
+              editable={!busy}
+              underlineColorAndroid="transparent"
+              onFocus={() => setFocusedField("email")}
+              onBlur={() => setFocusedField(undefined)}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
           </View>
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+        {!!issue && <Text accessibilityRole="alert" style={styles.contactError}>{issue}</Text>}
+      </View>
+    </OptionSheet>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
+  contactForm: { gap: Spacing.md },
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
   },
   header: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    gap: Spacing.md,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
   },
   title: {
     ...Typography.pageTitle,
     color: Colors.text.primary,
+    flex: 1,
   },
   // Selection mode styles
   selectionHeader: {
@@ -846,7 +836,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
-    backgroundColor: Colors.surface.container,
   },
   cancelBtn: {
     padding: Spacing.xs,
@@ -890,52 +879,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     height: 52,
   },
-  // M3E connected group — solid tonal segments, 3px seams, big outer corners
-  tabGroup: {
-    flexDirection: "row",
-    gap: 3,
-  },
-  tab: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: Spacing.md,
-    backgroundColor: Colors.surface.container,
-    gap: Spacing.xs,
-    height: 44,
-  },
-  tabActive: {
-    backgroundColor: Colors.secondary.container,
-  },
-  tabText: {
-    ...Typography.labelMedium,
-    color: Colors.text.secondary,
-  },
-  tabTextActive: {
-    color: Colors.secondary.onContainer,
-    fontWeight: "700",
-  },
-  badge: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: Colors.expense,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 6,
-  },
-  badgeText: {
-    ...Typography.labelSmall,
-    color: Colors.primary.onMain,
-    fontWeight: "700",
-    fontSize: 10,
-  },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
     paddingHorizontal: Spacing.lg,
-    paddingBottom: 120,
+    paddingBottom: Spacing.xl,
   },
   section: {
     marginBottom: Spacing.lg,
@@ -944,6 +893,11 @@ const styles = StyleSheet.create({
     ...Typography.titleLarge,
     fontWeight: "700",
     color: Colors.text.primary,
+    marginBottom: Spacing.sm,
+  },
+  requestError: {
+    ...Typography.bodyMedium,
+    color: Colors.error,
     marginBottom: Spacing.sm,
   },
   loader: {
@@ -986,11 +940,6 @@ const styles = StyleSheet.create({
     color: Colors.text.primary,
     fontWeight: "700",
   },
-  personMetaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-  },
   personHandle: {
     ...Typography.bodySmall,
     color: Colors.text.muted,
@@ -1027,30 +976,9 @@ const styles = StyleSheet.create({
     ...Typography.bodySmall,
     color: Colors.text.muted,
   },
-  typeBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Shape.full,
-    borderWidth: 1,
-    borderColor: Colors.outline,
-    backgroundColor: 'transparent',
-  },
-  typeDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  typeText: {
-    ...Typography.labelSmall,
-    fontSize: 10,
-    fontWeight: "600",
-    color: Colors.text.muted,
-  },
   balanceContainer: {
     alignItems: "flex-end",
+    maxWidth: "42%",
     gap: 2,
   },
   balanceAmount: {
@@ -1060,6 +988,7 @@ const styles = StyleSheet.create({
   balanceLabel: {
     ...Typography.labelSmall,
     opacity: 0.8,
+    textAlign: "right",
   },
   actionBtn: {
     backgroundColor: Colors.primary.main,
@@ -1129,47 +1058,8 @@ const styles = StyleSheet.create({
     ...Typography.labelSmall,
     color: Colors.warning,
   },
-  // Modal styles
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.7)",
-    justifyContent: "flex-end",
-  },
-  modalTitle: {
-    ...Typography.titleLarge,
-    color: Colors.text.primary,
-    fontWeight: "700",
-  },
+  contactError: { ...Typography.bodyMedium, color: Colors.error },
   // Add Contact Modal — M3E bottom sheet
-  addContactModal: {
-    backgroundColor: Colors.surface.containerHigh,
-    borderTopLeftRadius: Shape.xxl,
-    borderTopRightRadius: Shape.xxl,
-    padding: Spacing.xl,
-    paddingBottom: Spacing.xxl,
-  },
-  modalHandle: {
-    width: 32,
-    height: 4,
-    backgroundColor: Colors.outlineVariant,
-    borderRadius: Shape.full,
-    alignSelf: "center",
-    marginBottom: Spacing.md,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.lg,
-  },
-  modalCloseBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: Shape.full,
-    backgroundColor: Colors.surface.containerHighest,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   addContactHero: {
     flexDirection: "row",
     alignItems: "center",
@@ -1203,12 +1093,17 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     backgroundColor: Colors.surface.container,
     paddingHorizontal: Spacing.lg,
+    borderWidth: 2,
+    borderColor: "transparent",
   },
+  inputFocused: { borderColor: Colors.primary.main },
   input: {
     flex: 1,
     ...Typography.bodyLarge,
     color: Colors.text.primary,
     paddingVertical: Spacing.lg,
+    outlineWidth: 0,
+    outlineColor: "transparent",
   },
   addContactSubmit: {
     flexDirection: "row",
@@ -1225,4 +1120,4 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontSize: 16,
   },
-});
+}));

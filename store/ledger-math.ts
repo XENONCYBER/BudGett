@@ -49,3 +49,18 @@ export function requireMoney(value: number, positive = false): number {
     }
     return value;
 }
+
+export function parseMoneyInput(text: string): number | undefined {
+    const amount = text.trim();
+    if (!/^(?:\d+(?:[.,]\d{0,2})?|[.,]\d{1,2})$/.test(amount)) return undefined;
+    const value = Number(amount.replace(",", "."));
+    try {
+        return requireMoney(value);
+    } catch {
+        return undefined;
+    }
+}
+
+export function remainingSplitAmount(total: number, shares: readonly number[]) {
+    return (Math.round(total * 100) - shares.reduce((sum, value) => sum + Math.round(value * 100), 0)) / 100;
+}

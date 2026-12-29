@@ -1,4 +1,5 @@
-import { Colors, Shape, Spacing } from '@/constants/theme';
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
+import { Shape, Spacing } from '@/constants/theme';
 import React from 'react';
 import { StyleSheet, View, ViewProps } from 'react-native';
 
@@ -13,6 +14,7 @@ export function Card({
   style,
   ...props 
 }: CardProps) {
+  const styles = useStyles();
   // Map old variants to new ones
   const actualVariant = variant === 'default' ? 'filled' 
     : variant === 'bordered' ? 'outlined' 
@@ -49,6 +51,7 @@ export function GradientCard({
   style,
   ...props 
 }: GradientCardProps) {
+  const styles = useStyles();
   // Use primary container color instead of gradient
   return (
     <View style={[styles.base, styles.gradientCard, style]} {...props}>
@@ -69,6 +72,8 @@ export function Surface({
   style,
   ...props 
 }: SurfaceProps) {
+  const Colors = useColors();
+  const styles = useStyles();
   const levelColors = {
     background: Colors.surface.background,
     container: Colors.surface.container,
@@ -86,7 +91,7 @@ export function Surface({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
   base: {
     // M3 Expressive: large friendly corners, tonal (not glassy) surfaces
     borderRadius: Shape.xl,
@@ -114,4 +119,4 @@ const styles = StyleSheet.create({
   surface: {
     borderRadius: Shape.xl,
   },
-});
+}));

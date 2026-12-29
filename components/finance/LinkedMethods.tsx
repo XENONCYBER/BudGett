@@ -1,6 +1,6 @@
 import { GradientButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { settingsPageStyles as styles } from "@/components/ui/SettingsPage";
+import { useSettingsPageStyles } from "@/components/ui/SettingsPage";
 import { WalletPicker } from "@/components/ui/WalletPicker";
 import { type Account } from "@/store/account-store";
 import type { CurrencyCode } from "@/store/currency";
@@ -12,6 +12,7 @@ import { useFinanceAction } from "./useFinanceAction";
 export function LinkedMethods({ uid, wallets, methods, currency, initialWallet }: {
     uid: string; wallets: Account[]; methods?: PaymentMethod[]; currency: CurrencyCode; initialWallet?: string;
 }) {
+    const styles = useSettingsPageStyles();
     const eligible = wallets.filter(canLinkMethod);
     const [form, setForm] = useState(false);
     const [editing, setEditing] = useState<PaymentMethod>();

@@ -1,8 +1,9 @@
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import {
     Categories,
     CategoryKey,
-    Colors,
+    foregroundOnTint,
     Group,
     GroupPosition,
     Shape,
@@ -17,9 +18,9 @@ import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 // Pastel avatar palette (matches the theme's tone-80 set)
 const avatarColorPalette = [
-  Colors.primary.main,
-  Colors.secondary.main,
-  Colors.tertiary.main,
+  "#D0BCFF",
+  "#CBDD87",
+  "#FFB68F",
   "#8FCDE6", // Sky
   "#A6D48E", // Green
   "#F5B7CE", // Pink
@@ -64,6 +65,8 @@ export const TransactionCard = React.memo(function TransactionCard({
   formatCurrency,
   groupPosition = "single",
 }: TransactionCardProps) {
+  const Colors = useColors();
+  const styles = useStyles();
   const { width, fontScale } = useWindowDimensions();
   const stacked = width < 360 || fontScale > 1.3;
   const getCategoryById = useCategoryStore((s) => s.getCategoryById);
@@ -95,7 +98,7 @@ export const TransactionCard = React.memo(function TransactionCard({
 
   return (
     <View style={[styles.card, groupedCorners(groupPosition)]}>
-      <View style={[styles.cardContent, stacked && styles.stacked]}>
+      <View style={styles.cardContent}>
         {/* Left: Icon */}
         <CategoryIcon
           name={ionIconName || "dots-hexagon"}
@@ -105,85 +108,85 @@ export const TransactionCard = React.memo(function TransactionCard({
           style={styles.iconContainer}
         />
 
-        {/* Middle: Info */}
-        <View style={styles.infoSection}>
-          <Text style={styles.title}>
-            {title}
-          </Text>
-          <View style={styles.subtitleRow}>
-            <Text style={styles.category}>{categoryLabel}</Text>
-            <Text style={styles.timeDot}>•</Text>
-            <Text style={styles.time}>{timeString}</Text>
-            {/* Split participants — subtle avatar stack in the meta row */}
-            {hasParticipants && (
-              <View style={styles.participantsRow}>
-                {visibleParticipants.map((p, index) => {
-                  const bgColor =
-                    p.avatarColor || getColorFromName(p.displayName);
-                  return (
+        <View style={[styles.columns, stacked && styles.stacked]}>
+          <View style={[styles.infoSection, !stacked && styles.grow]}>
+            <Text style={styles.title}>
+              {title}
+            </Text>
+            <View style={styles.subtitleRow}>
+              <Text style={styles.category}>{categoryLabel}</Text>
+              <Text style={styles.timeDot}>•</Text>
+              <Text style={styles.time}>{timeString}</Text>
+              {/* Split participants — subtle avatar stack in the meta row */}
+              {hasParticipants && (
+                <View style={styles.participantsRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  {visibleParticipants.map((p, index) => {
+                    const bgColor =
+                      p.avatarColor || getColorFromName(p.displayName);
+                    return (
+                      <View
+                        key={p.uid}
+                        style={[
+                          styles.participantAvatar,
+                          {
+                            marginLeft: index > 0 ? -8 : 0,
+                            zIndex: 10 - index,
+                            backgroundColor: bgColor,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.participantInitial, { color: foregroundOnTint(bgColor, Colors.text.primary) }]}>
+                          {p.displayName?.charAt(0).toUpperCase() || "?"}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                  {extraCount > 0 && (
                     <View
-                      key={p.uid}
                       style={[
                         styles.participantAvatar,
-                        {
-                          marginLeft: index > 0 ? -8 : 0,
-                          zIndex: 10 - index,
-                          backgroundColor: bgColor,
-                        },
+                        styles.extraCount,
+                        { marginLeft: -8 },
                       ]}
                     >
-                      <Text style={styles.participantInitial}>
-                        {p.displayName?.charAt(0).toUpperCase() || "?"}
-                      </Text>
+                      <Text style={styles.extraCountText}>+{extraCount}</Text>
                     </View>
-                  );
-                })}
-                {extraCount > 0 && (
-                  <View
-                    style={[
-                      styles.participantAvatar,
-                      styles.extraCount,
-                      { marginLeft: -8 },
-                    ]}
-                  >
-                    <Text style={styles.extraCountText}>+{extraCount}</Text>
-                  </View>
-                )}
-              </View>
-            )}
+                  )}
+                </View>
+              )}
+            </View>
+            {context ? <Text style={styles.context}>{context}</Text> : null}
           </View>
-          {context ? <Text style={styles.context}>{context}</Text> : null}
-        </View>
 
-        {/* Right: [note icon] | amount — note badge is unmissable */}
-        <View style={styles.rightSection}>
-          {note ? (
-            <>
-              <View style={styles.noteBadge}>
-                <MaterialCommunityIcons
-                  name="note-edit-outline"
-                  size={16}
-                  color={Colors.text.secondary}
-                />
-              </View>
-              <View style={styles.noteDivider} />
-            </>
-          ) : null}
-          <Text
-            style={[
-              styles.amount,
-              { color: isExpense ? Colors.expense : Colors.income },
-            ]}
-          >
-            {isExpense ? "−" : "+"}{formatCurrency(Math.abs(amount))}
-          </Text>
+          {/* Right: [note icon] | amount — note badge is unmissable */}
+          <View style={[styles.rightSection, stacked && styles.stackedAmount]}>
+            {note ? (
+              <>
+                <View style={styles.noteBadge}>
+                  <MaterialCommunityIcons
+                    name="note-edit-outline"
+                    size={16}
+                    color={Colors.text.secondary}
+                  />
+                </View>
+              </>
+            ) : null}
+            <Text
+              style={[
+                styles.amount,
+                { color: isExpense ? Colors.expense : Colors.income },
+              ]}
+            >
+              {isExpense ? "−" : "+"}{formatCurrency(Math.abs(amount))}
+            </Text>
+          </View>
         </View>
       </View>
     </View>
   );
 });
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
   card: {
     marginBottom: Group.gap,
     paddingVertical: Spacing.md,
@@ -192,10 +195,13 @@ const styles = StyleSheet.create({
   },
   cardContent: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: Spacing.md,
   },
-  stacked: { flexWrap: "wrap" },
+  columns: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: Spacing.sm },
+  stacked: { flexDirection: "column", alignItems: "stretch", gap: Spacing.xs },
+  grow: { flex: 1 },
+  stackedAmount: { alignSelf: "flex-start", maxWidth: "100%" },
   iconContainer: {
     width: 44,
     height: 44,
@@ -204,7 +210,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   infoSection: {
-    flex: 1,
+    minWidth: 0,
     justifyContent: "center",
   },
   title: {
@@ -249,7 +255,6 @@ const styles = StyleSheet.create({
   participantInitial: {
     fontSize: 10,
     fontWeight: "700",
-    color: Colors.surface.background,
   },
   extraCount: {
     backgroundColor: Colors.surface.containerHighest,
@@ -263,7 +268,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
-    maxWidth: "100%",
+    maxWidth: "58%",
     flexShrink: 1,
     gap: Spacing.sm,
   },
@@ -275,14 +280,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  noteDivider: {
-    width: 1,
-    height: 20,
-    backgroundColor: Colors.outline,
-  },
   amount: {
     ...Typography.financialValue,
     flexShrink: 1,
     textAlign: "right",
   },
-});
+}));

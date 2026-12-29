@@ -11,20 +11,21 @@ export function useCompleteHistory(from?: Date, to?: Date) {
     const uid = useAuthStore(s => s.user?.uid);
     const recent = useTransactionStore(s => s.transactions);
     const [result, setResult] = useState<{ uid: string; key: string; entries: Transaction[] } | null>(null);
-    const [error, setError] = useState(false);
+    const [failure, setFailure] = useState<{ uid: string; key: string }>();
+    const [attempt, setAttempt] = useState(0);
     useFocusEffect(useCallback(() => {
         let active = true;
-        setResult(null);
-        setError(false);
+        setFailure(undefined);
         if (uid) {
             loadCompleteTransactionHistory(uid, () => active, start, end).then(entries => {
                 if (active) setResult({ uid, key, entries });
             }).catch(() => {
-                if (active) setError(true);
+                if (active) setFailure({ uid, key });
             });
         }
         return () => { active = false; };
-    }, [uid, key, start, end]));
-    const complete = !!uid && result?.uid === uid && result.key === key;
-    return { transactions: complete ? result.entries : recent, complete, error };
+    }, [uid, key, start, end, attempt]));
+    const saved = result?.uid === uid && result?.key === key ? result : undefined;
+    const error = failure?.uid === uid && failure?.key === key;
+    return { transactions: saved?.entries ?? recent, complete: !!saved && !error, error, retry: () => setAttempt(count => count + 1) };
 }

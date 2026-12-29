@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountDeltas, contactContribution, equalShares, requireAmount, requireMoney, uniqueIds } from "../store/ledger-math.ts";
+import { accountDeltas, contactContribution, equalShares, parseMoneyInput, remainingSplitAmount,
+    requireAmount, requireMoney, uniqueIds } from "../store/ledger-math.ts";
 
 test("account edits reverse the old account and apply the new one", () => {
     assert.deepEqual([...accountDeltas({ accountId: "a", amount: -100 }, { accountId: "b", amount: -120 })],
@@ -15,6 +16,21 @@ test("contact contributions account for direction and settled state", () => {
     assert.equal(contactContribution({ type: "received", amount: 50 }), -50);
     assert.equal(contactContribution({ type: "gave", amount: 50, settled: true }), 0);
     assert.equal(contactContribution({ amount: -20 }), -20);
+});
+
+test("capture accepts decimal comma and rejects empty, negative, or imprecise amounts", () => {
+    assert.equal(parseMoneyInput("0"), 0);
+    assert.equal(parseMoneyInput("15,27"), 15.27);
+    assert.equal(parseMoneyInput(".25"), 0.25);
+    for (const value of ["", "  ", ".", "-5", "1.005", "1e5", "90071992547410"]) {
+        assert.equal(parseMoneyInput(value), undefined);
+    }
+});
+
+test("the split remainder uses cents for exact allocations, including an over-allocation", () => {
+    assert.equal(remainingSplitAmount(30.01, [10, 10]), 10.01);
+    assert.equal(remainingSplitAmount(0.3, [0.1, 0.2]), 0);
+    assert.equal(remainingSplitAmount(0.3, [0.1, 0.21]), -0.01);
 });
 
 test("equal splits distribute all minor units deterministically", () => {

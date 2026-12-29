@@ -1,5 +1,5 @@
 import { auth, db } from "@/config/firebase";
-import { collection, deleteDoc, doc, increment, onSnapshot, runTransaction, setDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDocsFromServer, increment, onSnapshot, query, runTransaction, setDoc, where, writeBatch } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { requireMoney } from "./ledger-math";
 import { dateForDay, dayKey, nextOccurrence, type Frequency } from "./planner-dates";
@@ -31,12 +31,13 @@ function assertUser(uid: string) {
 }
 
 export function usePlanner<T extends object>(uid: string | undefined, section: PlannerSection) {
-    const [result, setResult] = useState<{ uid: string; entries: (T & { id: string })[]; error?: string }>();
+    const [result, setResult] = useState<{ uid: string; entries: (T & { id: string })[]; fromCache: boolean; error?: string }>();
     useEffect(() => {
         if (!uid) return;
-        return onSnapshot(plannerCollection(uid, section), snapshot => {
-            setResult({ uid, entries: snapshot.docs.map(row => ({ ...row.data() as T, id: row.id })) });
-        }, () => setResult({ uid, entries: [], error: "Could not load this list. Check your connection." }));
+        return onSnapshot(plannerCollection(uid, section), { includeMetadataChanges: true }, snapshot => {
+            setResult({ uid, entries: snapshot.docs.map(row => ({ ...row.data() as T, id: row.id })),
+                fromCache: snapshot.metadata.fromCache });
+        }, () => setResult({ uid, entries: [], fromCache: true, error: "Could not load this list. Check your connection." }));
     }, [uid, section]);
 
     return result?.uid === uid ? result : undefined;
@@ -67,7 +68,9 @@ export async function saveRecurrence(uid: string, item: Omit<Recurrence, "id" | 
     });
 }
 
-export async function changeRecurrenceWallet(uid: string, id: string, walletId: string) {
+export async function changeRecurrenceWallet(uid: string, id: string, walletId: string, adjustment?: {
+    amount: number; currency: CurrencyCode; expectedWalletId: string; expectedDue: string;
+}) {
     assertUser(uid);
     const ref = doc(plannerCollection(uid, "recurrences"), id);
     const fallback = useSettingsStore.getState().currency;
@@ -80,25 +83,33 @@ export async function changeRecurrenceWallet(uid: string, id: string, walletId: 
         const source = entry.currency ? undefined : (await transaction.get(doc(db, "accounts", entry.walletId))).data();
         const currency = walletCurrency(destination, fallback);
         if (walletCurrency(entry, walletCurrency(source, fallback)) !== currency) {
-            throw new Error("Edit this recurring entry to set a new amount before changing currencies.");
+            if (!adjustment || adjustment.currency !== currency) throw new Error("Enter an amount in the destination account’s currency.");
+            if (adjustment.expectedWalletId !== entry.walletId || adjustment.expectedDue !== entry.nextDue) {
+                throw new Error("The schedule changed. Review the entry and try again.");
+            }
+            transaction.update(ref, { walletId, currency, amount: requireMoney(adjustment.amount, true) });
+            return;
         }
         transaction.update(ref, { walletId, currency });
     });
 }
 
-export async function advanceRecurrence(uid: string, id: string, due: string, post: boolean) {
+export async function advanceRecurrence(uid: string, id: string, due: string, post: boolean,
+    expected?: Pick<Recurrence, "walletId" | "amount" | "type" | "currency">) {
     assertUser(uid);
     const rule = doc(plannerCollection(uid, "recurrences"), id);
     const fallback = useSettingsStore.getState().currency;
-    await runTransaction(db, async transaction => {
+    return runTransaction(db, async transaction => {
         const snapshot = await transaction.get(rule);
         if (!snapshot.exists()) throw new Error("This entry no longer exists.");
         const item = snapshot.data() as Omit<Recurrence, "id">;
         if (item.nextDue !== due) {
-            if (item.nextDue > due) return;
+            if (item.nextDue > due) return "already-advanced" as const;
             throw new Error("The due date changed.");
         }
         if (due > dayKey(new Date())) throw new Error("This entry is not due yet.");
+        if (expected && (item.walletId !== expected.walletId || item.amount !== expected.amount || item.type !== expected.type ||
+            item.currency !== expected.currency)) throw new Error("The account or amount changed. Review the entry before recording it.");
         const following = nextOccurrence(due, item.frequency, item.anchorDay);
         if (post) {
             const wallet = doc(db, "accounts", item.walletId);
@@ -122,6 +133,7 @@ export async function advanceRecurrence(uid: string, id: string, due: string, po
             }
         }
         transaction.update(rule, { nextDue: following });
+        return post ? "recorded" as const : "skipped" as const;
     });
 }
 
@@ -130,8 +142,19 @@ export async function saveBudget(uid: string, item: CategoryBudget, latestId?: s
     requireMoney(item.amount, true);
     if (!/^[A-Za-z0-9_-]{1,100}$/.test(item.category)) throw new Error("Choose a valid category.");
     const currency = walletCurrency(item, useSettingsStore.getState().currency);
-    const id = latestId === item.category ? latestId : currency + "_" + item.category;
+    const id = latestId ?? currency + "_" + item.category;
     await setDoc(doc(plannerCollection(uid, "categoryBudgets"), id), { ...item, currency }, { merge: true });
+}
+
+export async function removeBudget(uid: string, category: string, currency: CurrencyCode) {
+    assertUser(uid);
+    const fallback = useSettingsStore.getState().currency;
+    const budgets = await getDocsFromServer(query(plannerCollection(uid, "categoryBudgets"), where("category", "==", category)));
+    const changes = writeBatch(db);
+    for (const budget of budgets.docs) {
+        if (walletCurrency(budget.data(), fallback) === currency) changes.delete(budget.ref);
+    }
+    await changes.commit();
 }
 
 export async function removePlannerEntry(uid: string, section: PlannerSection, id: string) {

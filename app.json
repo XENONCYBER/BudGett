@@ -6,9 +6,7 @@
         "orientation": "portrait",
         "icon": "./assets/icon.png",
         "scheme": "budgett",
-        "userInterfaceStyle": "dark",
-        "newArchEnabled": true,
-        "jsEngine": "hermes",
+        "userInterfaceStyle": "automatic",
         "ios": {
             "supportsTablet": true,
             "bundleIdentifier": "com.budgett.app"
@@ -19,11 +17,9 @@
                 "backgroundColor": "#ffde59",
                 "foregroundImage": "./assets/adaptive-icon.png"
             },
-            "edgeToEdgeEnabled": true,
             "predictiveBackGestureEnabled": false,
             "package": "com.budgett.app",
             "permissions": ["android.permission.VIBRATE"],
-            "jsEngine": "hermes",
             "icon": "./assets/icon.png",
             "googleServicesFile": "./google-services.json"
         },
@@ -38,7 +34,11 @@
                     "image": "./assets/icon.png",
                     "imageWidth": 200,
                     "resizeMode": "contain",
-                    "backgroundColor": "#0A0A0B"
+                    "backgroundColor": "#F7F5EE",
+                    "dark": {
+                        "image": "./assets/icon.png",
+                        "backgroundColor": "#121916"
+                    }
                 }
             ],
             [
@@ -50,7 +50,7 @@
                         "useLegacyPackaging": false
                     },
                     "ios": {
-                        "deploymentTarget": "15.1"
+                        "deploymentTarget": "16.4"
                     }
                 }
             ],

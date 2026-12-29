@@ -28,9 +28,8 @@ export const defaultActivityFilters: ActivityFilters = {
   maxAmount: null,
 };
 
-export function getDateRange(period: TimePeriod, customRange: DateRange): DateRange {
-  const now = new Date();
-  const start = new Date();
+export function getDateRange(period: TimePeriod, customRange: DateRange, now = new Date()): DateRange {
+  const start = new Date(now);
 
   switch (period) {
     case "today":
@@ -53,7 +52,8 @@ export function getDateRange(period: TimePeriod, customRange: DateRange): DateRa
 }
 
 export function filterActivity(transactions: Transaction[], settlements: Settlement[], filters: ActivityFilters,
-  searchQuery: string, categoryNames: ReadonlyMap<string, string>, month?: Date) {
+  searchQuery: string, categoryNames: ReadonlyMap<string, string>, month?: Date,
+  options: { uid?: string; now?: Date } = {}) {
   // Combine transactions and settlements
   let allActivity = [
     ...transactions.map((t) => ({
@@ -65,7 +65,7 @@ export function filterActivity(transactions: Transaction[], settlements: Settlem
       ...s,
       activityType: "settlement" as const,
       date: s.timestamp,
-      title: `Settlement with ${s.receiverName || "friend"}`,
+      title: `Settlement with ${(options.uid === s.receiverId ? s.payerName : s.receiverName) || "friend"}`,
       category: "other",
       isExpense: false,
     })),
@@ -91,7 +91,7 @@ export function filterActivity(transactions: Transaction[], settlements: Settlem
   }
 
   // Relative and custom filters apply to both export scopes.
-  const dateRange = getDateRange(filters.timePeriod, filters.dateRange);
+  const dateRange = getDateRange(filters.timePeriod, filters.dateRange, options.now);
   if (dateRange.start || dateRange.end) {
     allActivity = allActivity.filter((item) => {
       const itemDate = new Date(item.date);
@@ -103,10 +103,8 @@ export function filterActivity(transactions: Transaction[], settlements: Settlem
 
   // Filter by categories
   if (filters.categories.length > 0) {
-    allActivity = allActivity.filter((item) => {
-      if (item.activityType === "settlement") return true;
-      return filters.categories.includes(item.category);
-    });
+    allActivity = allActivity.filter(item =>
+      item.activityType === "transaction" && filters.categories.includes(item.category));
   }
 
   if (filters.accountId) {
@@ -144,3 +142,23 @@ export function filterActivity(transactions: Transaction[], settlements: Settlem
   );
 }
 
+export function encodeActivityCsv(items: ReturnType<typeof filterActivity>, describe: (item: ReturnType<typeof filterActivity>[number]) => {
+  date: string;
+  category: string;
+  currency: string;
+}) {
+  const headers = ["Date", "Title", "Category", "Type", "Amount", "Currency"];
+  const quote = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+  const safeText = (value: string) => value.replace(/^([\s]*[=+@-])/, "'$1");
+  const rows = items.map(item => {
+    const { date, category, currency } = describe(item);
+    const type = item.activityType === "settlement" ? "Settlement" : item.isExpense ? "Expense" : "Income";
+    return [date, safeText(item.title || ""), safeText(category), type, Math.abs(item.amount).toFixed(2), currency]
+      .map(quote).join(",");
+  });
+  return [headers.join(","), ...rows].join("\r\n");
+}
+
+export function monthIndexAtOffset(offset: number, itemWidth: number, monthCount: number) {
+  return Math.max(0, Math.min(monthCount - 1, Math.round(offset / itemWidth)));
+}

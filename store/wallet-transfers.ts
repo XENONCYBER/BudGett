@@ -1,9 +1,10 @@
 import { auth, db } from "@/config/firebase";
-import { collection, doc, getDocFromServer, increment, limit, onSnapshot, orderBy, query, runTransaction } from "firebase/firestore";
+import { collection, doc, getDocFromServer, increment, limit, onSnapshot, orderBy, query, runTransaction, where } from "firebase/firestore";
 import { walletCurrency, type CurrencyCode } from "./currency";
 import { requireMoney } from "./ledger-math";
 import { useSettingsStore } from "./settings-store";
 import { financeCollection } from "./finance-accounts";
+import { dateForDay, dayKey } from "./planner-dates";
 
 export interface Transfer {
     id: string;
@@ -21,15 +22,20 @@ export interface Transfer {
     statementId?: string;
 }
 
-type NewTransfer = Pick<Transfer, "sourceId" | "destinationId" | "sent" | "received" | "sourceCurrency" | "destinationCurrency" | "note" | "statementId">;
+export type NewTransfer = Pick<Transfer, "sourceId" | "destinationId" | "sent" | "received" | "sourceCurrency" |
+    "destinationCurrency" | "note" | "statementId"> & { day?: string };
 
 export function transfersCollection(uid: string) {
     return collection(db, "users", uid, "walletTransfers");
 }
 
-export function subscribeTransfers(uid: string, onData: (rows: Transfer[]) => void, onError: () => void) {
-    return onSnapshot(query(transfersCollection(uid), orderBy("postedAt", "desc"), limit(50)),
-        snap => onData(snap.docs.map(item => ({ ...item.data() as Omit<Transfer, "id">, id: item.id }))), onError);
+export function subscribeTransfers(uid: string, onData: (rows: Transfer[], fromCache: boolean) => void, onError: () => void, destinationId?: string) {
+    const ref = transfersCollection(uid);
+    const source = destinationId ? query(ref, where("destinationId", "==", destinationId))
+        : query(ref, orderBy("postedAt", "desc"), limit(50));
+    return onSnapshot(source, { includeMetadataChanges: true }, snap => onData(snap.docs
+        .map(item => ({ ...item.data() as Omit<Transfer, "id">, id: item.id }))
+        .sort((a, b) => (b.postedAt ?? "").localeCompare(a.postedAt ?? "")), snap.metadata.fromCache), onError);
 }
 
 export function newTransferId(uid: string) {
@@ -50,12 +56,15 @@ export async function postTransfer(uid: string, id: string, input: NewTransfer) 
     const note = input.note.trim();
     if (note.length > 200) throw new Error("Use a note of up to 200 characters.");
     const fallback = useSettingsStore.getState().currency;
-    const postedAt = new Date().toISOString();
+    const now = new Date();
+    if (input.day && input.day > dayKey(now)) throw new Error("Choose the date the transfer took place.");
+    const postedAt = input.day ? dateForDay(input.day).toISOString() : now.toISOString();
     const transferRef = doc(transfersCollection(uid), id);
     const sameTransfer = (record: Partial<Transfer> | undefined) =>
         record?.sourceId === input.sourceId && record.destinationId === input.destinationId &&
         record.sent === sent && record.received === received && record.sourceCurrency === input.sourceCurrency &&
-        record.destinationCurrency === input.destinationCurrency && record.note === note && record.statementId === input.statementId;
+        record.destinationCurrency === input.destinationCurrency && record.note === note && record.statementId === input.statementId &&
+        (!input.day || record.postedAt === postedAt);
     try {
         await runTransaction(db, async transaction => {
             const sourceRef = doc(db, "accounts", input.sourceId);

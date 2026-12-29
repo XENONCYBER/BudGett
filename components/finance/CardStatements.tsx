@@ -1,20 +1,33 @@
 import { GradientButton } from "@/components/ui/Button";
+import { cardBalanceLabel, statementStatus } from "@/components/finance/AccountStrip";
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
+import { FinanceRow } from "@/components/ui/FinanceRow";
+import { OptionSheet } from "@/components/ui/OptionSheet";
+import { WalletArtwork } from "@/components/ui/WalletCard";
+import { expressiveColor, Group, groupedCorners, Shape, Spacing, Typography } from "@/constants/theme";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Input } from "@/components/ui/Input";
-import { settingsPageStyles as styles } from "@/components/ui/SettingsPage";
+import { useSettingsPageStyles } from "@/components/ui/SettingsPage";
 import { WalletPicker } from "@/components/ui/WalletPicker";
 import { type Account } from "@/store/account-store";
 import { formatMoney, walletCurrency, type CurrencyCode } from "@/store/currency";
 import { remainingStatement, removeCardStatement, saveCardStatement, type CardStatement } from "@/store/finance-accounts";
 import { dateForDay, dayKey, formatDay } from "@/store/planner-dates";
+import { parseMoneyInput } from "@/store/ledger-math";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, StyleSheet, Text, View } from "react-native";
 import { useFinanceAction } from "./useFinanceAction";
 
-export function CardStatements({ uid, accounts, statements, currency, initialWallet }: {
-    uid: string; accounts: Account[]; statements?: CardStatement[]; currency: CurrencyCode; initialWallet?: string;
+export function CardStatements({ uid, accounts, statements, currency, initialWallet, initialStatement, cached }: {
+    uid: string; accounts: Account[]; statements?: CardStatement[]; currency: CurrencyCode; initialWallet?: string; initialStatement?: string;
+    cached?: boolean;
 }) {
-    const cards = accounts.filter(account => account.type === "credit");
+    const styles = useSettingsPageStyles();
+    const design = useCardStyles();
+    const colors = useColors();
+    const cards = accounts.filter(account => account.type === "credit")
+        .sort((a, b) => Number(b.id === initialWallet) - Number(a.id === initialWallet));
     const [form, setForm] = useState(false);
     const [editing, setEditing] = useState<CardStatement>();
     const [walletId, setWalletId] = useState(initialWallet ?? "");
@@ -45,11 +58,11 @@ export function CardStatements({ uid, accounts, statements, currency, initialWal
     }
 
     return <>
-        <Text style={styles.detail}>Purchases record spending and increase card debt. Repayments record a transfer from your chosen account. Apply an existing transfer to a statement without moving balances again.</Text>
+
         <GradientButton title="Add credit card" variant={cards.length ? "secondary" : "primary"} onPress={() => router.push({
             pathname: "/settings/accounts/[id]", params: { id: "new", kind: "credit" },
         })} />
-        {form && <View style={styles.card}>
+        <OptionSheet visible={form} title={editing ? "Edit statement" : "Add statement"} onClose={() => { if (!busy) setForm(false); }}>
             <WalletPicker label="Credit card" value={walletId} wallets={cards} currency={currency}
                 disabled={busy || !!editing} onChange={id => { setWalletId(id); setStartsOn(""); }} />
             <Input label="Billing period start (optional, YYYY-MM-DD)" value={startsOn} onChangeText={setStartsOn} editable={!busy} maxLength={10} />
@@ -61,43 +74,65 @@ export function CardStatements({ uid, accounts, statements, currency, initialWal
                 <GradientButton title="Cancel" variant="secondary" size="sm" disabled={busy} onPress={() => setForm(false)} />
                 <GradientButton title="Save statement" size="sm" loading={busy} disabled={!wallet || !amount.trim() || !dueDate}
                     onPress={() => void run(async () => {
+                        const total = parseMoneyInput(amount);
+                        const minimumDue = minimum.trim() ? parseMoneyInput(minimum) : 0;
+                        if (!total || minimumDue === undefined) throw new Error("Enter a positive statement balance and a valid minimum due.");
                         await saveCardStatement(uid, { walletId, opensOn: startsOn, closedOn: closeDate, dueOn: dueDate,
-                            amount: Number(amount), ...(minimum.trim() ? { minimum: Number(minimum) } : {}) }, editing);
+                            amount: total, minimum: minimumDue }, editing);
                         setForm(false);
                     })} />
             </View>
-        </View>}
-        {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+          {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        </OptionSheet>
+        {error && !form && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {cards.map(card => {
             const unit = walletCurrency(card, currency);
             const outstanding = Math.max(0, -card.balance);
-            const cardStatements = statements?.filter(item => item.walletId === card.id).sort((a, b) => b.closedOn.localeCompare(a.closedOn));
-            return <View key={card.id} style={styles.card}>
-                <Text style={styles.label}>{card.name}</Text>
-                <Text style={styles.detail}>{card.balance > 0
-                    ? `${formatMoney(card.balance, unit)} credit` : `${formatMoney(outstanding, unit)} currently owed`}</Text>
-                {!!card.creditLimit && <Text style={styles.detail}>{formatMoney(card.creditLimit, unit)} limit · {Math.round(outstanding / card.creditLimit * 100)}% used</Text>}
-                <View style={styles.row}>
+            const cardStatements = statements?.filter(item => item.walletId === card.id).sort((a, b) =>
+                Number(b.id === initialStatement) - Number(a.id === initialStatement) || b.closedOn.localeCompare(a.closedOn));
+            return <View key={card.id} style={styles.section}>
+                <View style={design.cardGroup}>
+                  <View style={[design.hero, groupedCorners("first", Shape.xxl)]}>
+                    <WalletArtwork tint={colors.primary.onContainer} variant="credit" />
+                    <MaterialCommunityIcons name="credit-card-outline" size={28} color={colors.primary.onContainer} />
+                    <Text accessibilityRole="header" style={design.cardName}>{card.name}</Text>
+                    <Text style={design.cardAmount}>{formatMoney(Math.abs(card.balance), unit)}</Text>
+                    <Text style={design.cardDetail}>{cardBalanceLabel(card.balance)} · {unit}</Text>
+                    {!!card.creditLimit && <Text style={design.cardDetail}>
+                      {Math.round(outstanding / card.creditLimit * 100)}% used · {formatMoney(card.creditLimit, unit)} limit
+                    </Text>}
+                  </View>
+                  <View style={[design.actions, groupedCorners("last", Shape.xxl)]}>
                     <GradientButton title="Add statement" size="sm" variant="secondary" disabled={busy} onPress={() => openForm(undefined, card.id)} />
-                    <GradientButton title="Record card payment" size="sm" onPress={() => router.push({
+                    <GradientButton title="Record repayment" size="sm" disabled={busy} onPress={() => router.push({
                         pathname: "/settings/accounts/transfers", params: { to: card.id },
                     })} />
+                  </View>
                 </View>
+                {!!cardStatements?.length && <Text accessibilityRole="header" style={styles.label}>Statements</Text>}
                 {cardStatements?.map(statement => {
                     const due = remainingStatement(statement);
                     const fmt = (value: number) => formatMoney(value, statement.currency);
-                    return <View key={statement.id} style={{ gap: 6, paddingTop: 10 }}>
-                        <Text style={styles.label}>Statement closed {formatDay(statement.closedOn)}</Text>
-                        {!!statement.opensOn && <Text style={styles.detail}>Billing period {statement.opensOn} through {statement.closedOn}</Text>}
-                        <Text style={due && statement.dueOn < today ? styles.error : styles.detail}>
-                            {due > 0 ? `${fmt(due)} ${statement.dueOn < today ? "overdue" : "due"} · ${formatDay(statement.dueOn)}${statement.paidMinor ? " · Partially paid" : ""}` : "Paid in full"}
-                        </Text>
-                        <Text style={styles.detail}>{fmt(statement.amount)} statement · {fmt(statement.paidMinor / 100)} applied</Text>
+                    const tone = expressiveColor(colors, !due ? "green" : statement.dueOn < today ? "red" : "yellow");
+                    return <View key={statement.id} style={design.statement}>
+                        <View style={[design.due, { backgroundColor: tone.background }]}>
+                            <MaterialCommunityIcons name={due ? "calendar-clock-outline" : "check-circle-outline"} color={tone.ink} size={23} />
+                            <View style={design.dueInfo}>
+                                <Text style={[Typography.labelLarge, { color: tone.ink }]}>{due > 0 ? statementStatus(statement, today) : "Paid in full"}</Text>
+                                <Text style={[Typography.headlineMedium, { color: tone.ink }]}>{fmt(due)} remaining</Text>
+                            </View>
+                        </View>
+                        <FinanceRow title={`Closed ${formatDay(statement.closedOn)}`} icon="receipt-text-outline"
+                            detail={`${fmt(statement.amount)} billed · ${fmt((statement.paidMinor || 0) / 100)} applied`} />
+                        {!!statement.opensOn && <Text style={styles.detail}>Billing period {formatDay(statement.opensOn)} – {formatDay(statement.closedOn)}</Text>}
                         {!!statement.minimum && due > 0 && <Text style={styles.detail}>Minimum still due {fmt(Math.max(0, statement.minimum - statement.paidMinor / 100))}</Text>}
                         <View style={styles.row}>
-                            {due > 0 && <GradientButton title="Record statement payment" size="sm" onPress={() => router.push({
+                            {due > 0 && <GradientButton title="Record new payment" size="sm" disabled={busy} onPress={() => router.push({
                                 pathname: "/settings/accounts/transfers", params: { to: card.id, statement: statement.id },
                             })} />}
+                            {due > 0 && <GradientButton title="Apply existing payment" size="sm" variant="secondary" disabled={busy}
+                                onPress={() => router.push({ pathname: "/settings/accounts/transfers",
+                                    params: { to: card.id, statement: statement.id, mode: "allocate" } })} />}
                             <GradientButton title="Edit" size="sm" variant="secondary" disabled={busy} onPress={() => openForm(statement)} />
                             {!statement.paidMinor && <GradientButton title="Remove" size="sm" variant="secondary" disabled={busy}
                                 onPress={() => Alert.alert("Remove this statement?", "Card transactions and balances will stay in your history.",
@@ -105,8 +140,22 @@ export function CardStatements({ uid, accounts, statements, currency, initialWal
                         </View>
                     </View>;
                 })}
-                {!statements && <Text style={styles.detail}>Loading statements…</Text>}
+                {cached && <Text style={styles.detail}>Checking for updated statements…</Text>}
+                {!statements && <Text style={styles.detail}>Statements unavailable or still loading.</Text>}
+                {statements && !cached && !cardStatements?.length && <Text style={styles.detail}>No statements recorded for this card.</Text>}
             </View>;
         })}
     </>;
 }
+
+const useCardStyles = createThemedStyles(colors => StyleSheet.create({
+    cardGroup: { gap: Group.gap },
+    hero: { backgroundColor: colors.primary.container, padding: Spacing.lg, gap: Spacing.xs, overflow: "hidden" },
+    cardName: { ...Typography.titleMedium, color: colors.primary.onContainer },
+    cardAmount: { ...Typography.financialTotal, color: colors.primary.onContainer },
+    cardDetail: { ...Typography.labelMedium, color: colors.primary.onContainer },
+    actions: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm, backgroundColor: colors.surface.container, padding: Spacing.md },
+    statement: { backgroundColor: colors.surface.container, padding: Spacing.md, borderRadius: Shape.xxl, gap: Spacing.sm },
+    due: { padding: Spacing.md, borderRadius: Shape.lg, flexDirection: "row", gap: Spacing.sm, alignItems: "center" },
+    dueInfo: { flex: 1, minWidth: 0 },
+}));

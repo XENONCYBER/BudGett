@@ -1,15 +1,17 @@
+import { ConnectedSegments } from "@/components/ui/ConnectedSegments";
 import { GradientButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { OptionSheet } from "@/components/ui/OptionSheet";
-import { settingsPageStyles as styles } from "@/components/ui/SettingsPage";
+import { useSettingsPageStyles } from "@/components/ui/SettingsPage";
 import { useContactsStore } from "@/store/contacts-store";
 import { formatMoney, type CurrencyCode } from "@/store/currency";
 import { useFriendsStore } from "@/store/friends-store";
-import { equalShares } from "@/store/ledger-math";
+import { equalShares, parseMoneyInput, remainingSplitAmount } from "@/store/ledger-math";
 import { useState } from "react";
 import { Keyboard, Text, View } from "react-native";
 
 export type SplitMode = "equal" | "exact";
+export const splitPersonKey = (kind: "friend" | "contact", id: string) => `${kind}:${id}`;
 
 export function SplitOptionModal({
   visible, onClose, onConfirm, totalAmount, selectedFriendIds, selectedContactIds, currentMode, currentAmounts, currency,
@@ -24,6 +26,7 @@ export function SplitOptionModal({
   currentAmounts: Record<string, number>;
   currency: CurrencyCode;
 }) {
+  const styles = useSettingsPageStyles();
   const friends = useFriendsStore(state => state.friends);
   const contacts = useContactsStore(state => state.contacts);
   const [mode, setMode] = useState(currentMode);
@@ -32,28 +35,29 @@ export function SplitOptionModal({
   );
 
   const people = [
-    ...selectedFriendIds.map(id => ({ id, name: friends.find(item => item.uid === id)?.displayName ?? "Friend" })),
-    ...selectedContactIds.map(id => ({ id, name: contacts.find(item => item.id === id)?.name ?? "Private contact" })),
+    ...selectedFriendIds.map(id => ({ id: splitPersonKey("friend", id), name: friends.find(item => item.uid === id)?.displayName ?? "Friend" })),
+    ...selectedContactIds.map(id => ({ id: splitPersonKey("contact", id), name: contacts.find(item => item.id === id)?.name ?? "Private contact" })),
   ];
   const equality = equalShares(totalAmount, people.length + 1);
-  const parse = (value: string) => Number(value.replace(",", "."));
   const values = people.map((person, index) => [
     person.id,
-    mode === "equal" ? equality[index + 1] : parse(draft[person.id] ?? ""),
+    mode === "equal" ? equality[index + 1] : parseMoneyInput(draft[person.id] ?? "") ?? 0,
   ] as const);
-  const valid = values.every(([, value]) => Number.isFinite(value) && value >= 0);
-  const remaining = (Math.round(totalAmount * 100) - values.reduce((sum, [, value]) => sum + Math.round(value * 100), 0)) / 100;
+  const valid = values.every(([, value]) => value > 0);
+  const remaining = remainingSplitAmount(totalAmount, values.map(([, value]) => value));
   const fmt = (value: number) => `${formatMoney(value, currency)} ${currency}`;
 
-  return <OptionSheet visible={visible} title="Split the expense" onClose={onClose}>
+  return <OptionSheet visible={visible} title="Split the expense" onClose={onClose} footer={
+    <GradientButton title="Apply split" disabled={!valid || remaining < 0} onPress={() => {
+      Keyboard.dismiss();
+      onConfirm(mode, Object.fromEntries(values));
+      onClose();
+    }} />
+  }>
     <View style={styles.card}>
       <Text style={styles.label}>Total paid by you · {fmt(totalAmount)}</Text>
-      <View style={styles.row}>
-        <GradientButton title="Equal shares" size="sm" variant={mode === "equal" ? "primary" : "secondary"}
-          accessibilityState={{ selected: mode === "equal" }} onPress={() => setMode("equal")} />
-        <GradientButton title="Exact amounts" size="sm" variant={mode === "exact" ? "primary" : "secondary"}
-          accessibilityState={{ selected: mode === "exact" }} onPress={() => setMode("exact")} />
-      </View>
+      <ConnectedSegments items={[{ value: "equal", label: "Equal shares" }, { value: "exact", label: "Exact amounts" }]}
+        value={mode} onChange={setMode} fill />
       {people.map((person, index) => mode === "equal"
         ? <Text style={styles.detail} key={person.id}>{person.name} · {fmt(equality[index + 1])}</Text>
         : <Input key={person.id} label={`${person.name} (${currency})`} value={draft[person.id] ?? ""} placeholder="0.00"
@@ -61,13 +65,9 @@ export function SplitOptionModal({
             if (/^\d*(?:[.,]\d{0,2})?$/.test(text)) setDraft(previous => ({ ...previous, [person.id]: text }));
           }} />)}
       <Text accessibilityLiveRegion="polite" style={remaining < 0 || !valid ? styles.error : styles.detail}>
-        {!valid ? "Enter valid share amounts." : remaining < 0 ? `Shares exceed the expense by ${fmt(-remaining)}.` : `Your share · ${fmt(remaining)}`}
+        {remaining < 0 ? `Shares exceed the expense by ${fmt(-remaining)}.` : `Remaining · Your share · ${fmt(remaining)}`}
       </Text>
-      <GradientButton title="Apply split" disabled={!valid || remaining < 0} onPress={() => {
-        Keyboard.dismiss();
-        onConfirm(mode, Object.fromEntries(values));
-        onClose();
-      }} />
+      {!valid && <Text style={styles.error}>Each selected person needs an amount greater than zero.</Text>}
     </View>
   </OptionSheet>;
 }

@@ -1,6 +1,7 @@
+import { createThemedStyles } from "@/components/ui/BudgettTheme";
 import { GradientButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import { Shape, Spacing, Typography } from "@/constants/theme";
 import { emailError } from "@/store/auth-email";
 import { useAuthStore } from "@/store/auth-store";
 import React, { useRef, useState } from "react";
@@ -10,6 +11,7 @@ export function PasswordResetModal({ initialEmail, onClose }: {
   initialEmail: string;
   onClose: () => void;
 }) {
+  const styles = useStyles();
   const resetPassword = useAuthStore((s) => s.resetPassword);
   const [email, setEmail] = useState(initialEmail.trim());
   const [error, setError] = useState<string>();
@@ -48,7 +50,7 @@ export function PasswordResetModal({ initialEmail, onClose }: {
               <>
                 <Text style={styles.body} accessibilityLiveRegion="polite">
                   If a reset is available for {requestedEmail}, you’ll receive a link. Check your spam folder
-                  if it doesn’t arrive. If you use Google to sign in, you can continue with Google.
+                  if it doesn’t arrive. Open the link to choose a password, then return here to sign in.
                 </Text>
                 <GradientButton title="Back to sign in" onPress={onClose} />
                 <GradientButton title="Try another email" variant="secondary" onPress={() => {
@@ -58,7 +60,7 @@ export function PasswordResetModal({ initialEmail, onClose }: {
               </>
             ) : (
               <>
-                <Text style={styles.body}>Enter your account email to request a password reset link.</Text>
+                <Text style={styles.body}>Enter the email address for your Budgett account. You’ll need access to that inbox to open the reset link.</Text>
                 <Input
                   label="Email"
                   value={email}
@@ -88,7 +90,7 @@ export function PasswordResetModal({ initialEmail, onClose }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "#000A" },
   content: { flexGrow: 1, justifyContent: "center", padding: Spacing.lg },
   card: {
@@ -103,4 +105,4 @@ const styles = StyleSheet.create({
   title: { ...Typography.headlineSmall, color: Colors.text.primary },
   body: { ...Typography.bodyMedium, color: Colors.text.secondary },
   error: { ...Typography.bodyMedium, color: Colors.error },
-});
+}));

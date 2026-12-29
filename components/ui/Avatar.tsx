@@ -1,4 +1,5 @@
-import { Colors } from "@/constants/theme";
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
+import { foregroundOnTint } from "@/constants/theme";
 import React from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 
@@ -21,9 +22,9 @@ const sizeMap = {
 
 // Material Expressive color palette
 const colorPalette = [
-  Colors.primary.main,
-  Colors.secondary.main,
-  Colors.tertiary.main,
+  "#D0BCFF",
+  "#CBDD87",
+  "#FFB68F",
   "#F97316", // Orange
   "#10B981", // Green
   "#3B82F6", // Blue
@@ -47,9 +48,12 @@ export function Avatar({
   imageUrl,
   size = "md",
   showBadge = false,
-  badgeColor = Colors.success,
+  badgeColor: suppliedBadgeColor,
   color,
 }: AvatarProps) {
+  const Colors = useColors();
+  const badgeColor = suppliedBadgeColor ?? Colors.success;
+  const styles = useStyles();
   const dimensions = sizeMap[size];
   // Use provided color, or fall back to name-based color
   const backgroundColor = color || getColorFromName(name);
@@ -78,7 +82,8 @@ export function Avatar({
             }}
           />
         ) : (
-          <Text style={[styles.initials, { fontSize: dimensions.text }]}>
+          <Text style={[styles.initials, { fontSize: dimensions.text,
+            color: foregroundOnTint(backgroundColor, Colors.primary.onContainer) }]}>
             {initials}
           </Text>
         )}
@@ -100,7 +105,7 @@ export function Avatar({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
   container: {
     position: "relative",
   },
@@ -109,7 +114,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   initials: {
-    color: "#FFFFFF",
     fontWeight: "600",
   },
   badge: {
@@ -119,4 +123,4 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: Colors.surface.background,
   },
-});
+}));

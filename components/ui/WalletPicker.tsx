@@ -1,5 +1,5 @@
 import { GradientButton } from "@/components/ui/Button";
-import { settingsPageStyles as styles } from "@/components/ui/SettingsPage";
+import { useSettingsPageStyles } from "@/components/ui/SettingsPage";
 import { WalletCard } from "@/components/ui/WalletCard";
 import type { Account } from "@/store/account-store";
 import { walletCurrency, type CurrencyCode } from "@/store/currency";
@@ -17,6 +17,7 @@ export function WalletPicker({ label, value, wallets, currency, exclude, disable
     allOption?: string;
     onChange: (id: string) => void;
 }) {
+    const styles = useSettingsPageStyles();
     const [open, setOpen] = useState(initiallyOpen);
     const options = wallets.filter(wallet => wallet.id !== exclude);
     const selected = options.find(wallet => wallet.id === value);

@@ -1,136 +1,203 @@
-/**
- * Budgett — Material 3 Expressive Dark Theme (violet seed #6750A4)
- *
- * Proper M3 dark tonal roles: light pastel accents (tone ~80) with dark
- * on-colors (tone ~20), warm violet-tinted neutral surfaces, expressive
- * shape scale, emphasized type and springy motion tokens.
- */
-
-// Color Palette — M3 Expressive dark scheme
-export const Colors = {
-  // Tonal surfaces (violet-tinted neutrals, M3 surface container system)
-  surface: {
-    background: '#141218',
-    container: '#1D1B22',
-    containerHigh: '#282530',
-    containerHighest: '#332F3C',
-    inverse: '#E6E0E9',
+// Material color roles shared by the Android light and dark appearances.
+const lightRoles = {
+  canvas: "#F7F5EE",
+  surface: "#FFFDF8",
+  tonal: "#E8EDE4",
+  raised: "#DCE6DC",
+  text: "#17231F",
+  supporting: "#485B51",
+  edge: "#78877C",
+  divider: "#CDD7CE",
+  hero: "#163F35",
+  onHero: "#FFF6DF",
+  primary: "#163F35",
+  onPrimary: "#FFF6DF",
+  primaryContainer: "#D6E9DB",
+  onPrimaryContainer: "#163F35",
+  accent: "#824600",
+  accentContainer: "#F7E3CC",
+  onAccentContainer: "#553418",
+  income: "#236B43",
+  incomeContainer: "#DAEFDD",
+  expense: "#99392E",
+  expenseContainer: "#FAE0D9",
+  warning: "#784200",
+  warningContainer: "#F8E8C1",
+  accountTint: { mint: "#DCEBE3", apricot: "#F7E8D7", lilac: "#EEE6F3", stone: "#ECE9DE" },
+  category: {
+    food: "#964622", transport: "#286378", shopping: "#8B3F69", education: "#644A86", entertainment: "#754680",
+    utilities: "#23675F", rent: "#775716", travel: "#375A89", health: "#963E45",
+    groceries: "#39652A", subscriptions: "#754680", other: "#53645A",
   },
+};
 
-  // Primary — soft lavender (M3 violet tone 80)
-  primary: {
-    main: '#D0BCFF',
-    light: '#EADDFF',
-    dark: '#B69DF8',
-    onMain: '#381E72',
-    container: '#4F378B',
-    onContainer: '#EADDFF',
-    fixed: '#EADDFF',
-    fixedDim: '#D0BCFF',
+const darkRoles: typeof lightRoles = {
+  canvas: "#141218",
+  surface: "#1D1B22",
+  tonal: "#282530",
+  raised: "#332F3C",
+  text: "#F1EDF5",
+  supporting: "#CAC4D0",
+  edge: "#938F99",
+  divider: "#484451",
+  hero: "#D0BCFF",
+  onHero: "#281552",
+  primary: "#D0BCFF",
+  onPrimary: "#381E72",
+  primaryContainer: "#4F378B",
+  onPrimaryContainer: "#EADDFF",
+  accent: "#FFB68F",
+  accentContainer: "#63371F",
+  onAccentContainer: "#FFE1CA",
+  income: "#BAE59C",
+  incomeContainer: "#2E4522",
+  expense: "#FFB4AB",
+  expenseContainer: "#573632",
+  warning: "#FFD28F",
+  warningContainer: "#503B20",
+  accountTint: { mint: "#283E33", apricot: "#46372F", lilac: "#393442", stone: "#383541" },
+  category: {
+    food: "#FFB68F", transport: "#8FCDE6", shopping: "#F5B7CE", education: "#D0BCFF", entertainment: "#DFB8E8",
+    utilities: "#8CD5C3", rent: "#E7C449", travel: "#A9C7FF", health: "#FFB4AB",
+    groceries: "#A6D48E", subscriptions: "#DFB8E8", other: "#BDCEC2",
   },
+};
 
-  // Secondary — fresh lime green (expressive accent)
-  secondary: {
-    main: '#CBDD87',
-    light: '#E2F3A2',
-    onMain: '#2C3400',
-    container: '#414B14',
-    onContainer: '#E2F3A2',
-  },
+function createPalette(roles: typeof lightRoles) {
+  return {
+    surface: {
+      background: roles.canvas,
+      container: roles.surface,
+      containerHigh: roles.tonal,
+      containerHighest: roles.raised,
+    },
+    primary: {
+      main: roles.primary,
+      onMain: roles.onPrimary,
+      container: roles.primaryContainer,
+      onContainer: roles.onPrimaryContainer,
+    },
+    secondary: {
+      main: roles.income,
+      container: roles.incomeContainer,
+      onContainer: roles.income,
+    },
+    tertiary: {
+      main: roles.accent,
+      container: roles.accentContainer,
+      onContainer: roles.onAccentContainer,
+    },
+    hero: { background: roles.hero, text: roles.onHero },
+    add: { background: roles.primary, text: roles.onPrimary },
+    text: { primary: roles.text, secondary: roles.supporting, muted: roles.supporting },
+    outline: roles.divider,
+    outlineInteractive: roles.edge,
+    outlineVariant: roles.divider,
+    income: roles.income,
+    success: roles.income,
+    onSuccess: roles.canvas,
+    successContainer: roles.incomeContainer,
+    expense: roles.expense,
+    error: roles.expense,
+    onError: roles.canvas,
+    errorContainer: roles.expenseContainer,
+    warning: roles.warning,
+    warningContainer: roles.warningContainer,
+    accountTints: roles.accountTint,
+    categoryColors: roles.category,
+  };
+}
 
-  // Tertiary — warm peach
-  tertiary: {
-    main: '#FFB68F',
-    onMain: '#522300',
-    container: '#6F3812',
-    onContainer: '#FFDBC8',
-  },
+export const BudgettPalettes = {
+  light: createPalette(lightRoles),
+  dark: createPalette(darkRoles),
+  amoled: createPalette({
+    ...darkRoles, canvas: "#000000", surface: "#151419", tonal: "#1E1C24", raised: "#292631",
+  }),
+};
 
-  // Status colors
-  income: '#A6D48E',
-  expense: '#FFB4AB',
-  success: '#A6D48E',
-  successContainer: '#2E4B22',
-  error: '#FFB4AB',
-  errorContainer: '#8C1D18',
-  warning: '#E7C449',
-  warningContainer: '#574400',
-  danger: '#FFB4AB',
+export type BudgettColors = ReturnType<typeof createPalette>;
 
-  // Text colors
-  text: {
-    primary: '#E6E0E9',
-    secondary: '#CAC4D0',
-    muted: '#A09BA7',
-    inverse: '#322F35',
-  },
-
-  // Border/outline
-  outline: '#49454F',
-  outlineInteractive: '#827B8A',
-  outlineVariant: '#332F3C',
-
-  // Gradient presets
-  gradients: {
-    primary: ['#D0BCFF', '#B69DF8'] as const,
-    accent: ['#D0BCFF', '#FFB68F'] as const,
-    income: ['#A6D48E', '#7AB56A'] as const,
-    expense: ['#FFB4AB', '#E58E85'] as const,
-    card: ['#1D1B22', '#282530'] as const,
-    danger: ['#FFB4AB', '#E58E85'] as const,
-    success: ['#A6D48E', '#7AB56A'] as const,
-    wallet: ['#4F378B', '#6F3812'] as const,
-  },
-
-  // Account type colors
-  accountColors: {
-    upi: '#D0BCFF',
-    cash: '#A6D48E',
-    bank: '#8FCDE6',
-    custom: '#FFB68F',
-  },
-
-  // Category colors — pastel tone-80 set, cohesive on dark surfaces
-  categoryColors: {
-    food: '#FFB68F',
-    transport: '#8FCDE6',
-    shopping: '#F5B7CE',
-    entertainment: '#D0BCFF',
-    utilities: '#8CD5C3',
-    rent: '#E7C449',
-    travel: '#A9C7FF',
-    health: '#FFB4AB',
-    groceries: '#A6D48E',
-    subscriptions: '#DFB8E8',
-    other: '#938F99',
-  },
-
-  // Backward compatibility
-  accent: {
-    purple: '#D0BCFF',
-    cyan: '#8FCDE6',
-    blue: '#A9C7FF',
-    pink: '#F5B7CE',
-  },
-
-  background: {
-    primary: '#141218',
-    secondary: '#1D1B22',
-    tertiary: '#282530',
-    card: '#1D1B22',
-    elevated: '#282530',
-  },
-
-  border: {
-    default: '#49454F',
-    focus: '#D0BCFF',
-  },
+export const themeColors = {
+  lavender: { label: "Lavender", light: ["#62489E", "#FFFFFF", "#EBDCFF", "#2B145D"], dark: ["#D0BCFF", "#381E72", "#4F378B", "#EADDFF"] },
+  blue: { label: "Ocean blue", light: ["#275D8E", "#FFFFFF", "#D1E5FF", "#0B3458"], dark: ["#9DCBFA", "#0B3458", "#174872", "#D1E5FF"] },
+  green: { label: "Forest green", light: ["#266448", "#FFFFFF", "#CDEDD9", "#103C29"], dark: ["#9DD7B6", "#103C29", "#1B5038", "#CDEDD9"] },
+  amber: { label: "Golden amber", light: ["#795500", "#FFFFFF", "#FFE5A1", "#422D00"], dark: ["#FFCF66", "#422D00", "#5E4200", "#FFE5A1"] },
+  red: { label: "Red", light: ["#A52C28", "#FFFFFF", "#FFDBD6", "#671410"], dark: ["#FFB4A9", "#671410", "#85201D", "#FFDBD6"] },
+  rose: { label: "Rose", light: ["#8D3E60", "#FFFFFF", "#FFD9E7", "#54182F"], dark: ["#F7B2CE", "#54182F", "#702C47", "#FFD9E7"] },
+  teal: { label: "Deep teal", light: ["#14666A", "#FFFFFF", "#BFEFF2", "#003639"], dark: ["#8ED5D9", "#003639", "#084F53", "#BFEFF2"] },
+  indigo: { label: "Midnight indigo", light: ["#3F519E", "#FFFFFF", "#DCE2FF", "#162564"], dark: ["#B6C4FF", "#162564", "#283A82", "#DCE2FF"] },
+  terracotta: { label: "Terracotta", light: ["#9A4628", "#FFFFFF", "#FFDBCE", "#5B1E09"], dark: ["#FFB59B", "#5B1E09", "#7B3117", "#FFDBCE"] },
+  olive: { label: "Sage olive", light: ["#4B6524", "#FFFFFF", "#D4F0A8", "#233607"], dark: ["#B4D28A", "#233607", "#364D14", "#D4F0A8"] },
+  plum: { label: "Royal plum", light: ["#7E3B8A", "#FFFFFF", "#F8D8FF", "#471152"], dark: ["#EBB2F6", "#471152", "#63256F", "#F8D8FF"] },
+  slate: { label: "Cool slate", light: ["#465A6E", "#FFFFFF", "#D3E4F7", "#1C2E3F"], dark: ["#B2C9E0", "#1C2E3F", "#304356", "#D3E4F7"] },
 } as const;
+
+export type ThemeColor = keyof typeof themeColors;
+
+export function applyThemeColor(colors: BudgettColors, color: ThemeColor, light: boolean): BudgettColors {
+  const [main, onMain, container, onContainer] = (themeColors[color] ?? themeColors.lavender)[light ? "light" : "dark"];
+  return {
+    ...colors, primary: { main, onMain, container, onContainer },
+    add: { background: main, text: onMain }, hero: { background: main, text: onMain },
+  };
+}
+
+const expressivePalettes = {
+  light: {
+    blue: { background: "#DCE7FF", ink: "#234B88" },
+    green: { background: "#D2EDDC", ink: "#205E42" },
+    red: { background: "#FFDCD7", ink: "#8E302A" },
+    yellow: { background: "#FFE7A9", ink: "#684405" },
+    violet: { background: "#E9DFFF", ink: "#553984" },
+  },
+  dark: {
+    blue: { background: "#273C60", ink: "#C3D8FF" },
+    green: { background: "#244736", ink: "#B6E6C9" },
+    red: { background: "#573331", ink: "#FFC7BF" },
+    yellow: { background: "#503A20", ink: "#FFE098" },
+    violet: { background: "#423358", ink: "#E4D1FF" },
+  },
+};
+
+export type ExpressiveTone = keyof typeof expressivePalettes.light;
+
+export function expressiveColor(colors: BudgettColors, tone: ExpressiveTone) {
+  return (colors.surface.background === BudgettPalettes.light.surface.background ? expressivePalettes.light : expressivePalettes.dark)[tone];
+}
+
+function tintLuminance(color: string) {
+  const hex = /^#([\da-f]{6})$/i.exec(color)?.[1];
+  if (!hex) return undefined;
+  const [red, green, blue] = [0, 2, 4].map(offset => {
+    const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+export function foregroundOnTint(color: string, fallback: string) {
+  const luminance = tintLuminance(color);
+  return luminance === undefined ? fallback : luminance > 0.179 ? "#000000" : "#FFFFFF";
+}
+
+export function chartCategoryColor(colors: BudgettColors, key: string, customTint?: string) {
+  const palette = colors.categoryColors;
+  if (Object.hasOwn(palette, key)) return palette[key as keyof typeof palette];
+  const tint = customTint ? tintLuminance(customTint) : undefined;
+  const background = tintLuminance(colors.surface.container);
+  if (customTint && tint !== undefined && background !== undefined &&
+      (Math.max(tint, background) + 0.05) / (Math.min(tint, background) + 0.05) >= 3) return customTint;
+  if (!customTint) return palette.other;
+  const accents = Object.values(palette);
+  const index = Array.from(key).reduce((sum, char) => sum + char.charCodeAt(0), 0) % accents.length;
+  return accents[index];
+}
 
 // Typography Scale — M3 Expressive emphasized type (bigger, bolder display)
 export const Typography = {
-  pageTitle: { fontSize: 28, lineHeight: 36, fontWeight: '700' as const },
-  financialTotal: { fontSize: 38, lineHeight: 46, fontWeight: '700' as const, fontVariant: ['tabular-nums'] as 'tabular-nums'[] },
+  pageTitle: { fontSize: 30, lineHeight: 38, fontWeight: '700' as const },
+  financialTotal: { fontSize: 44, lineHeight: 52, fontWeight: '700' as const, fontVariant: ['tabular-nums'] as 'tabular-nums'[] },
   financialValue: { fontSize: 16, lineHeight: 22, fontWeight: '600' as const, fontVariant: ['tabular-nums'] as 'tabular-nums'[] },
   displayLarge: { fontSize: 52, lineHeight: 60, fontWeight: '800' as const, letterSpacing: -1 },
   displayMedium: { fontSize: 40, lineHeight: 48, fontWeight: '700' as const, letterSpacing: -0.5 },
@@ -165,6 +232,8 @@ export const Shape = {
   xl: 28,
   xxl: 32,
   full: 9999,
+  dock: 32,
+  account: 18,
   // M3E shape-morph pairs: rest → pressed corner radius for interactive surfaces
   morph: {
     button: { rest: 9999, pressed: 16 },
@@ -270,6 +339,9 @@ export const Spacing = {
 
 // Motion tokens — M3 Expressive springy motion (use with reanimated withSpring)
 export const Motion = {
+  selectionDuration: 180,
+  addPressDuration: 110,
+  addTransitionDuration: 220,
   // Snappy spatial spring for press/selection feedback
   springFast: { damping: 18, stiffness: 320, mass: 0.7 },
   // Default expressive spring for layout/entrance

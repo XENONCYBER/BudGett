@@ -1,9 +1,12 @@
+import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { TransactionCard } from "@/components/transaction/TransactionCard";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
+import { GradientButton } from "@/components/ui/Button";
 import {
     Categories,
     CategoryKey,
-    Colors,
+    chartCategoryColor,
     Group,
     Shape,
     Spacing,
@@ -13,13 +16,14 @@ import {
 import { useAuthStore } from "@/store/auth-store";
 import { useCategoryStore } from "@/store/category-store";
 import { useAccountStore } from "@/store/account-store";
-import { entryCurrency, formatMoney, isCurrency } from "@/store/currency";
+import { formatMoney, isCurrency } from "@/store/currency";
 import { useSettingsStore } from "@/store/settings-store";
 import { dayKey, formatDay } from "@/store/planner-dates";
+import { categoryBreakdown, reportCategory, reportEntries, type ReportFlow } from "@/store/spending-report";
 import { useCompleteHistory } from "@/store/use-complete-history";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { router, useLocalSearchParams } from "expo-router";
-import React, { useMemo, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import React, { useCallback, useMemo, useState } from "react";
 import {
     ScrollView,
     StyleSheet,
@@ -28,19 +32,26 @@ import {
     View,
 } from "react-native";
 
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-type FlowType = "outgoing" | "incoming";
+type CategoryScope = { key: string; flow?: string; currency?: string; from?: string; to?: string; owned?: string };
 
-export default function CategoryDetailScreen() {
-  const insets = useSafeAreaInsets();
-  const { key, flow, currency: requestedCurrency, from, to, owned } =
-    useLocalSearchParams<{ key: string; flow?: string; currency?: string; from?: string; to?: string; owned?: string }>();
+export default function CategoryRoute() {
+  const scope = useLocalSearchParams<CategoryScope>();
+  const screen = [scope.key, scope.flow, scope.currency, scope.from, scope.to, scope.owned].join("|");
+  return <CategoryDetailScreen key={screen} scope={scope} />;
+}
+
+function CategoryDetailScreen({ scope }: { scope: CategoryScope }) {
+  const Colors = useColors();
+  const styles = useStyles();
+  const chrome = useScrollChrome(true);
+  const { key, flow, currency: requestedCurrency, from, to, owned } = scope;
   const uid = useAuthStore(state => state.user?.uid);
-  const rangeStart = from && Number.isFinite(Date.parse(from)) ? new Date(from) : undefined;
-  const rangeEnd = to && Number.isFinite(Date.parse(to)) ? new Date(to) : undefined;
-  const { transactions, complete, error: historyError } = useCompleteHistory(rangeStart, rangeEnd);
-  const period = rangeStart && rangeEnd ? `${formatDay(dayKey(rangeStart))} to ${formatDay(dayKey(rangeEnd))}` : "All history";
+  const rangeStart = useMemo(() => from && Number.isFinite(Date.parse(from)) ? new Date(from) : undefined, [from]);
+  const rangeEnd = useMemo(() => to && Number.isFinite(Date.parse(to)) ? new Date(to) : undefined, [to]);
+  const { transactions, complete, error: historyError, retry } = useCompleteHistory(rangeStart, rangeEnd);
+  const period = rangeStart && rangeEnd ? `${formatDay(dayKey(rangeStart))} to ${formatDay(dayKey(rangeEnd))}`
+    : rangeEnd ? `Through ${formatDay(dayKey(rangeEnd))}` : rangeStart ? `From ${formatDay(dayKey(rangeStart))}` : "All history";
   const fallback = useSettingsStore(state => state.currency);
   const accounts = useAccountStore(state => state.accounts);
   const walletMap = useMemo(() => new Map(accounts.map(wallet => [wallet.id, wallet])), [accounts]);
@@ -48,37 +59,29 @@ export default function CategoryDetailScreen() {
   const formatCurrency = (value: number) => formatMoney(value, currency);
   const getCategoryById = useCategoryStore((s) => s.getCategoryById);
 
-  const [flowType, setFlowType] = useState<FlowType>(
+  const [flowType, setFlowType] = useState<ReportFlow>(
     flow === "incoming" ? "incoming" : "outgoing"
   );
+  const [calendarDate, setCalendarDate] = useState(() => new Date());
+  useFocusEffect(useCallback(() => {
+    setCalendarDate(new Date());
+  }, []));
 
   // Resolve category (built-in or custom)
   const isCustom = typeof key === "string" && key.startsWith("custom_");
   const customCat = isCustom ? getCategoryById(key) : null;
   const builtInCat = !isCustom ? Categories[key as CategoryKey] : null;
   const catIcon = customCat?.icon || builtInCat?.ionIcon || "dots-hexagon";
-  const catColor = customCat?.color || builtInCat?.color || Colors.text.muted;
+  const catColor = chartCategoryColor(Colors, key, customCat?.color);
   const catLabel = customCat?.name || builtInCat?.label || "Other";
 
-  // All transactions for this category & flow, newest first
-  const categoryTransactions = useMemo(() => {
-    return transactions
-      .filter((t) => {
-        if ((t.category || "other") !== key || entryCurrency(t, walletMap, fallback) !== currency) return false;
-        if (owned === "1" && t.createdBy !== uid) return false;
-        const timestamp = new Date(t.date).getTime();
-        if ((from && Number.isFinite(Date.parse(from)) && timestamp < Date.parse(from)) ||
-            (to && Number.isFinite(Date.parse(to)) && timestamp > Date.parse(to))) return false;
-        const isExpense = owned === "1" ? t.type === "expense" : t.amount < 0;
-        return flowType === "outgoing" ? isExpense : !isExpense;
-      })
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [transactions, key, flowType, currency, fallback, walletMap, from, to, owned, uid]);
-
-  const total = useMemo(
-    () => categoryTransactions.reduce((sum, t) => sum + Math.abs(t.amount), 0),
-    [categoryTransactions]
-  );
+  const scopedEntries = useMemo(() => reportEntries(transactions, {
+    start: rangeStart, end: rangeEnd, flow: flowType, currency, fallback, wallets: walletMap, owner: owned === "1" ? uid : undefined,
+  }), [transactions, flowType, currency, fallback, walletMap, rangeStart, rangeEnd, owned, uid]);
+  const categoryTransactions = useMemo(() => scopedEntries.filter(entry => reportCategory(entry) === key)
+    .sort((a, b) => b.date.getTime() - a.date.getTime()), [scopedEntries, key]);
+  const summary = useMemo(() => categoryBreakdown(scopedEntries).categories.find(item => item.key === key), [scopedEntries, key]);
+  const total = summary?.amount ?? 0;
 
   // Group by date — same-date cards share M3E connected seams
   const groupedByDate = useMemo(() => {
@@ -86,8 +89,10 @@ export default function CategoryDetailScreen() {
       label: string;
       items: typeof categoryTransactions;
     }[] = [];
-    const today = new Date().toDateString();
-    const yesterday = new Date(Date.now() - 86400000).toDateString();
+    const today = calendarDate.toDateString();
+    const previousDate = new Date(calendarDate);
+    previousDate.setDate(previousDate.getDate() - 1);
+    const yesterday = previousDate.toDateString();
 
     categoryTransactions.forEach((t) => {
       const d = new Date(t.date);
@@ -102,7 +107,7 @@ export default function CategoryDetailScreen() {
               month: "long",
               day: "numeric",
               year:
-                d.getFullYear() !== new Date().getFullYear()
+                d.getFullYear() !== calendarDate.getFullYear()
                   ? "numeric"
                   : undefined,
             });
@@ -115,29 +120,21 @@ export default function CategoryDetailScreen() {
       }
     });
     return groups;
-  }, [categoryTransactions]);
+  }, [calendarDate, categoryTransactions]);
 
   const isOutgoing = flowType === "outgoing";
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back"
-          onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/stats")} style={styles.backBtn}>
-          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
-        </TouchableOpacity>
-        <Text accessibilityRole="header" style={styles.headerTitle}>{catLabel}</Text>
-        <View style={styles.backBtn} />
-      </View>
-
-      {!complete && <Text style={{ color: Colors.text.secondary, paddingHorizontal: 16 }}>
-        {historyError ? "Full history unavailable. Showing recent data only." : "Loading complete history…"}
-      </Text>}
-      <ScrollView
-        contentContainerStyle={styles.content}
+    <View style={styles.container}>
+      <ChromeContent chrome={chrome}>
+      <ScrollView onScroll={chrome.onScroll} scrollEventThrottle={32}
+        contentContainerStyle={[styles.content, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}
         showsVerticalScrollIndicator={false}
       >
+        {!complete && <Text accessibilityLiveRegion="polite" style={styles.share}>
+          {historyError ? "Complete history unavailable. Showing records already loaded." : "Loading complete history…"}
+        </Text>}
+        {historyError && <GradientButton title="Retry history" size="sm" variant="secondary" onPress={retry} />}
         {/* Hero — M3E connected group: identity strip + total block */}
         <View style={styles.heroGroup}
         >
@@ -156,6 +153,12 @@ export default function CategoryDetailScreen() {
               </Text>
             </View>
           </View>
+          {complete && summary && <View style={styles.sharePill}>
+            <MaterialCommunityIcons name="chart-donut" size={17} color={Colors.primary.onContainer} />
+            <Text style={styles.share}>
+              {(summary.share * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })}% of {isOutgoing ? "spending" : "income"} in this period
+            </Text>
+          </View>}
 
           <View
             style={[
@@ -187,6 +190,8 @@ export default function CategoryDetailScreen() {
         <View style={styles.flowToggleContainer}
         >
           <TouchableOpacity
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isOutgoing }}
             style={[styles.flowTab, isOutgoing && styles.flowTabActiveExpense]}
             onPress={() => setFlowType("outgoing")}
           >
@@ -201,10 +206,12 @@ export default function CategoryDetailScreen() {
                 isOutgoing && { color: Colors.expense, fontWeight: "700" },
               ]}
             >
-              Outgoing
+              Spending
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
+            accessibilityRole="tab"
+            accessibilityState={{ selected: !isOutgoing }}
             style={[styles.flowTab, !isOutgoing && styles.flowTabActiveIncome]}
             onPress={() => setFlowType("incoming")}
           >
@@ -219,7 +226,7 @@ export default function CategoryDetailScreen() {
                 !isOutgoing && { color: Colors.income, fontWeight: "700" },
               ]}
             >
-              Incoming
+              Income
             </Text>
           </TouchableOpacity>
         </View>
@@ -267,11 +274,24 @@ export default function CategoryDetailScreen() {
           ))
         )}
       </ScrollView>
+      </ChromeContent>
+      <ScrollHeader chrome={chrome}>
+        <View style={styles.header}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back"
+            onPress={() => router.canGoBack() ? router.back() : router.replace(owned === "1" ? "/(tabs)/budgets" : "/(tabs)/stats")} style={styles.backBtn}>
+            <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
+          </TouchableOpacity>
+          <Text accessibilityRole="header" style={styles.headerTitle}>{catLabel}</Text>
+        </View>
+      </ScrollHeader>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
+  sharePill: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: Spacing.xs,
+    borderRadius: Shape.full, backgroundColor: Colors.primary.container, paddingVertical: Spacing.xs, paddingHorizontal: Spacing.md },
+  share: { ...Typography.labelLarge, color: Colors.primary.onContainer, flexShrink: 1 },
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
@@ -298,7 +318,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: Spacing.lg,
-    paddingBottom: 100,
+    paddingBottom: Spacing.lg,
   },
   // Hero — connected group
   heroGroup: {
@@ -390,4 +410,4 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
     textAlign: "center",
   },
-});
+}));

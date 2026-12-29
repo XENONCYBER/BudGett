@@ -5,6 +5,11 @@ import { isCurrency, type CurrencyCode } from "./currency";
 export type CsvEntry = { day: string; title: string; amount: number; category: string; currency?: CurrencyCode };
 export type DateOrder = "MDY" | "DMY";
 
+export function isSharedBackupTransaction(data: { participants?: unknown; users?: unknown; createdBy?: unknown }) {
+    return (Array.isArray(data.participants) && data.participants.length > 0) ||
+        (Array.isArray(data.users) && data.users.some(user => user !== data.createdBy));
+}
+
 export function readCsv(text: string): string[][] {
     const input = text.replace(/^\uFEFF/, "");
     const rows: string[][] = [];

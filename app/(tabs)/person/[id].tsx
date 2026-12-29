@@ -1,7 +1,11 @@
+import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
+import { FinanceRow } from "@/components/ui/FinanceRow";
+import { OptionSheet } from "@/components/ui/OptionSheet";
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { Toast } from "@/components/ui/Toast";
-import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import { Group, Shape, Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
 import { ContactTransaction, useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
@@ -16,9 +20,7 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
-    KeyboardAvoidingView,
     Modal,
-    Platform,
     ScrollView,
     StyleSheet,
     Text,
@@ -59,7 +61,10 @@ interface EntryVM {
 }
 
 export default function PersonDetailScreen() {
+  const Colors = useColors();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const chrome = useScrollChrome(true);
   const currencyCode = useSettingsStore(state => state.currency);
   const { id, type } = useLocalSearchParams<{ id: string; type?: string }>();
 
@@ -270,7 +275,7 @@ export default function PersonDetailScreen() {
     );
   }
 
-  const balance = personData.balance;
+  const balance = Math.round(personData.balance * 100) / 100;
   const youOwe = balance < 0;
   const isSettled = balance === 0;
   const isFriend = personData.type === "friend";
@@ -619,7 +624,7 @@ export default function PersonDetailScreen() {
             </View>
           </View>
 
-          {/* Right: [note icon] | amount */}
+          {/* Note and amount */}
           <View style={styles.entryRight}>
             {entry.note ? (
               <>
@@ -630,7 +635,6 @@ export default function PersonDetailScreen() {
                     color={Colors.tertiary.onContainer}
                   />
                 </View>
-                <View style={styles.noteDivider} />
               </>
             ) : null}
             <Text
@@ -649,7 +653,7 @@ export default function PersonDetailScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <View style={styles.container} aria-hidden={!chrome.focused}>
       {/* Settle-all confirm */}
       <ConfirmDialog
         visible={showSettleConfirm}
@@ -695,292 +699,305 @@ export default function PersonDetailScreen() {
         onDismiss={() => setToast({ ...toast, visible: false })}
       />
 
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn}
-          onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/friends")}>
-          <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
-        </TouchableOpacity>
-        <Text accessibilityRole="header" style={styles.headerTitle}>
-          {personData.name}
-        </Text>
-        <View style={{ width: 44 }} />
-      </View>
-
-      {/* Contextual selection bar — M3E contextual top bar */}
-      {selectionMode && (
-        <Animated.View entering={FadeIn.duration(150)} style={styles.selectionBar}>
-          <TouchableOpacity
-            onPress={cancelSelectionMode}
-            style={styles.selectionCloseBtn}
+      <ChromeContent chrome={chrome}>
+        <ScrollView onScroll={chrome.onScroll} scrollEventThrottle={32}
+          style={styles.scrollView}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}
+        >
+          {/* Hero — M3E connected group: identity block + balance block.
+              Constant subtle surfaces; only the balance text carries state color */}
+          <Animated.View
+            entering={FadeInDown.delay(50).springify()}
+            style={styles.heroGroup}
           >
-            <MaterialCommunityIcons name="close" size={20} color={Colors.text.primary} />
-          </TouchableOpacity>
-          <Text style={styles.selectionCount}>
-            {selectedIds.length} selected
-          </Text>
-          <View style={styles.selectionActions}>
-            {/* Edit — enabled only when exactly 1 editable entry is selected */}
+            <View style={styles.heroIdentity}>
+              <Avatar
+                name={personData.name}
+                imageUrl={personData.photoURL}
+                size="lg"
+              />
+              <View style={styles.heroIdentityText}>
+                <Text style={styles.heroName} numberOfLines={1}>
+                  {personData.name}
+                </Text>
+                <View style={styles.heroMetaRow}>
+                  <View style={styles.typeChip}>
+                    <MaterialCommunityIcons
+                      name={isFriend ? "account-check" : "notebook-outline"}
+                      size={12}
+                      color={Colors.text.secondary}
+                    />
+                    <Text style={styles.typeChipText}>
+                      {isFriend ? "Friend" : "Private contact"}
+                    </Text>
+                  </View>
+                </View>
+                {personData.type === "contact" &&
+                  (personData.phone || personData.email) && (
+                    <Text style={styles.heroContactInfo} numberOfLines={1}>
+                      {[personData.phone, personData.email]
+                        .filter(Boolean)
+                        .join("  •  ")}
+                    </Text>
+                  )}
+              </View>
+            </View>
+
+            <View style={styles.heroBalanceBlock}>
+              <Text style={styles.heroBalanceLabel}>
+                {isSettled ? "Settled up" : youOwe ? `You owe ${personData.name}` : `${personData.name} owes you`}
+              </Text>
+              {isSettled ? (
+                <MaterialCommunityIcons
+                  name="check-decagram"
+                  size={36}
+                  color={Colors.secondary.main}
+                  style={{ marginTop: Spacing.xs }}
+                />
+              ) : (
+                <Text
+                  style={[
+                    styles.heroBalance,
+                    { color: youOwe ? Colors.tertiary.main : Colors.income },
+                  ]}
+                >
+                  {formatMoney(Math.abs(balance), currencyCode)} {currencyCode}
+                </Text>
+              )}
+            </View>
+          </Animated.View>
+
+          {/* Actions — connected button group */}
+          <Animated.View
+            entering={FadeInDown.delay(150).springify()}
+            style={styles.actionGroup}
+          >
             <TouchableOpacity
-              style={[
-                styles.selectionActionBtn,
-                styles.selectionActionEdit,
-                (selectedIds.length !== 1 ||
-                  !activeEntries.find(
-                    (e) => e.id === selectedIds[0] && e.canEdit
-                  )) &&
-                  styles.actionDisabled,
-              ]}
-              disabled={
-                selectedIds.length !== 1 ||
-                !activeEntries.find(
-                  (e) => e.id === selectedIds[0] && e.canEdit
-                )
-              }
-              onPress={() => {
-                const entry = activeEntries.find(
-                  (e) => e.id === selectedIds[0]
-                );
-                if (entry) {
-                  cancelSelectionMode();
-                  openEditModal(entry);
-                }
-              }}
+              style={[styles.segment, styles.segmentLeft]}
+              accessibilityRole="button"
+              accessibilityLabel="Add"
+              activeOpacity={0.7}
+              onPress={() => setShowAddModal(true)}
             >
               <MaterialCommunityIcons
-                name="pencil-outline"
-                size={18}
+                name="plus"
+                size={22}
                 color={Colors.primary.onContainer}
               />
               <Text
-                style={[
-                  styles.selectionActionText,
-                  { color: Colors.primary.onContainer },
-                ]}
+                style={[styles.segmentLabel, { color: Colors.primary.onContainer }]}
               >
-                Edit
+                Add
               </Text>
             </TouchableOpacity>
+
             <TouchableOpacity
               style={[
-                styles.selectionActionBtn,
-                styles.selectionActionSettle,
-                selectedIds.length === 0 && styles.actionDisabled,
+                styles.segment,
+                styles.segmentMiddle,
+                isSettled && styles.actionDisabled,
               ]}
-              disabled={selectedIds.length === 0}
-              onPress={handleMarkSelectedAsSettled}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isSettled }}
+              disabled={isSettled}
+              onPress={() => isFriend
+                ? router.push({ pathname: "/settle/[friendId]", params: { friendId: id } })
+                : setShowSettleConfirm(true)}
             >
               <MaterialCommunityIcons
-                name="swap-horizontal"
-                size={18}
-                color={Colors.income}
-              />
-              <Text style={[styles.selectionActionText, { color: Colors.income }]}>
-                Settle
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.selectionActionBtn,
-                styles.selectionActionDelete,
-                deletableSelectedCount === 0 && styles.actionDisabled,
-              ]}
-              disabled={deletableSelectedCount === 0}
-              onPress={() => setShowDeleteConfirm(true)}
-            >
-              <MaterialCommunityIcons
-                name="trash-can-outline"
-                size={18}
-                color={Colors.expense}
+                name="cash-check"
+                size={22}
+                color={Colors.secondary.onContainer}
               />
               <Text
-                style={[styles.selectionActionText, { color: Colors.expense }]}
+                style={[
+                  styles.segmentLabel,
+                  { color: Colors.secondary.onContainer },
+                ]}
               >
-                Delete
+                {isFriend ? "Settle up" : "Mark settled"}
               </Text>
             </TouchableOpacity>
-          </View>
-        </Animated.View>
-      )}
 
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-      >
-        {/* Hero — M3E connected group: identity block + balance block.
-            Constant subtle surfaces; only the balance text carries state color */}
-        <Animated.View
-          entering={FadeInDown.delay(50).springify()}
-          style={styles.heroGroup}
-        >
-          <View style={styles.heroIdentity}>
-            <Avatar
-              name={personData.name}
-              imageUrl={personData.photoURL}
-              size="lg"
-            />
-            <View style={styles.heroIdentityText}>
-              <Text style={styles.heroName} numberOfLines={1}>
-                {personData.name}
+            <TouchableOpacity
+              style={[styles.segment, styles.segmentRight]}
+              accessibilityRole="button"
+              activeOpacity={0.7}
+              onPress={() => {
+                setSelectedFromHistory([]);
+                setShowHistoryPage(true);
+              }}
+            >
+              <MaterialCommunityIcons
+                name="history"
+                size={22}
+                color={Colors.tertiary.onContainer}
+              />
+              <Text
+                style={[styles.segmentLabel, { color: Colors.tertiary.onContainer }]}
+              >
+                History
+                {settledEntries.length > 0 ? ` (${settledEntries.length})` : ""}
               </Text>
-              <View style={styles.heroMetaRow}>
-                <View style={styles.typeChip}>
-                  <MaterialCommunityIcons
-                    name={isFriend ? "account-check" : "notebook-outline"}
-                    size={12}
-                    color={Colors.text.secondary}
-                  />
-                  <Text style={styles.typeChipText}>
-                    {isFriend ? "Friend" : "Local contact"}
-                  </Text>
-                </View>
-              </View>
-              {personData.type === "contact" &&
-                (personData.phone || personData.email) && (
-                  <Text style={styles.heroContactInfo} numberOfLines={1}>
-                    {[personData.phone, personData.email]
-                      .filter(Boolean)
-                      .join("  •  ")}
-                  </Text>
-                )}
+            </TouchableOpacity>
+          </Animated.View>
+
+          {/* Active entries */}
+          <Animated.View entering={FadeInDown.delay(250).springify()}>
+            <View style={styles.sectionHeader}>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>Open entries</Text>
+              {activeEntries.length > 0 && !selectionMode && (
+                <Text style={styles.sectionHint}>Long-press to select</Text>
+              )}
             </View>
-          </View>
 
-          <View style={styles.heroBalanceBlock}>
-            <Text style={styles.heroBalanceLabel}>
-              {isSettled ? "Settled up" : youOwe ? `You owe ${personData.name}` : `${personData.name} owes you`}
-            </Text>
-            {isSettled ? (
-              <MaterialCommunityIcons
-                name="check-decagram"
-                size={36}
-                color={Colors.secondary.main}
-                style={{ marginTop: Spacing.xs }}
-              />
-            ) : (
-              <Text
-                style={[
-                  styles.heroBalance,
-                  { color: youOwe ? Colors.tertiary.main : Colors.income },
-                ]}
-              >
-                {formatMoney(Math.abs(balance), currencyCode)} {currencyCode}
-              </Text>
-            )}
-          </View>
-        </Animated.View>
-
-        {/* Actions — connected button group */}
-        <Animated.View
-          entering={FadeInDown.delay(150).springify()}
-          style={styles.actionGroup}
-        >
-          <TouchableOpacity
-            style={[styles.segment, styles.segmentLeft]}
-            activeOpacity={0.7}
-            onPress={() => setShowAddModal(true)}
-          >
-            <MaterialCommunityIcons
-              name="plus"
-              size={22}
-              color={Colors.primary.onContainer}
-            />
-            <Text
-              style={[styles.segmentLabel, { color: Colors.primary.onContainer }]}
-            >
-              Add
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.segment,
-              styles.segmentMiddle,
-              isSettled && styles.actionDisabled,
-            ]}
-            activeOpacity={0.7}
-            disabled={isSettled}
-            onPress={() => setShowSettleConfirm(true)}
-          >
-            <MaterialCommunityIcons
-              name="cash-check"
-              size={22}
-              color={Colors.secondary.onContainer}
-            />
-            <Text
-              style={[
-                styles.segmentLabel,
-                { color: Colors.secondary.onContainer },
-              ]}
-            >
-              Mark settled
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.segment, styles.segmentRight]}
-            activeOpacity={0.7}
-            onPress={() => {
-              setSelectedFromHistory([]);
-              setShowHistoryPage(true);
-            }}
-          >
-            <MaterialCommunityIcons
-              name="history"
-              size={22}
-              color={Colors.tertiary.onContainer}
-            />
-            <Text
-              style={[styles.segmentLabel, { color: Colors.tertiary.onContainer }]}
-            >
-              History
-              {settledEntries.length > 0 ? ` (${settledEntries.length})` : ""}
-            </Text>
-          </TouchableOpacity>
-        </Animated.View>
-
-        {/* Active entries */}
-        <Animated.View entering={FadeInDown.delay(250).springify()}>
-          <View style={styles.sectionHeader}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>Open entries</Text>
-            {activeEntries.length > 0 && !selectionMode && (
-              <Text style={styles.sectionHint}>Long-press to select</Text>
-            )}
-          </View>
-
-          {activeEntries.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <View style={styles.emptyIconHolder}>
-                <MaterialCommunityIcons
-                  name="receipt-text-outline"
-                  size={44}
-                  color={Colors.text.muted}
-                />
+            {isFriend && activeEntries.length > 0 && <TouchableOpacity style={styles.showMoreBtn}
+              accessibilityRole="button" onPress={() => setShowSettleConfirm(true)}>
+              <Text style={styles.showMoreText}>Mark all entries as settled</Text>
+            </TouchableOpacity>}
+            {activeEntries.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <View style={styles.emptyIconHolder}>
+                  <MaterialCommunityIcons
+                    name="receipt-text-outline"
+                    size={44}
+                    color={Colors.text.muted}
+                  />
+                </View>
+                <Text style={styles.emptyText}>No active entries</Text>
+                <TouchableOpacity
+                  style={styles.emptyCta}
+                  onPress={() => setShowAddModal(true)}
+                >
+                  <Text style={styles.emptyCtaText}>Add your first entry</Text>
+                </TouchableOpacity>
               </View>
-              <Text style={styles.emptyText}>No active entries</Text>
+            ) : (
+              activeEntries.slice(0, visibleCount).map(renderEntryRow)
+            )}
+
+            {activeEntries.length > visibleCount && (
               <TouchableOpacity
-                style={styles.emptyCta}
-                onPress={() => setShowAddModal(true)}
+                style={styles.showMoreBtn}
+                onPress={() => setVisibleCount((prev) => prev + 30)}
               >
-                <Text style={styles.emptyCtaText}>Add your first entry</Text>
+                <Text style={styles.showMoreText}>
+                  Show more ({activeEntries.length - visibleCount} remaining)
+                </Text>
+              </TouchableOpacity>
+            )}
+          </Animated.View>
+        </ScrollView>
+      </ChromeContent>
+      <ScrollHeader chrome={chrome}>
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn}
+            onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/friends")}>
+            <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
+          </TouchableOpacity>
+          <Text accessibilityRole="header" style={styles.headerTitle}>
+            {personData.name}
+          </Text>
+        </View>
+
+        {/* Contextual selection bar — M3E contextual top bar */}
+        {selectionMode && (
+          <Animated.View entering={FadeIn.duration(150)} style={styles.selectionBar}>
+            <TouchableOpacity
+              onPress={cancelSelectionMode}
+              style={styles.selectionCloseBtn}
+            >
+              <MaterialCommunityIcons name="close" size={20} color={Colors.text.primary} />
+            </TouchableOpacity>
+            <Text style={styles.selectionCount}>
+              {selectedIds.length} selected
+            </Text>
+            <View style={styles.selectionActions}>
+              {/* Edit — enabled only when exactly 1 editable entry is selected */}
+              <TouchableOpacity
+                style={[
+                  styles.selectionActionBtn,
+                  styles.selectionActionEdit,
+                  (selectedIds.length !== 1 ||
+                    !activeEntries.find(
+                      (e) => e.id === selectedIds[0] && e.canEdit
+                    )) &&
+                    styles.actionDisabled,
+                ]}
+                disabled={
+                  selectedIds.length !== 1 ||
+                  !activeEntries.find(
+                    (e) => e.id === selectedIds[0] && e.canEdit
+                  )
+                }
+                onPress={() => {
+                  const entry = activeEntries.find(
+                    (e) => e.id === selectedIds[0]
+                  );
+                  if (entry) {
+                    cancelSelectionMode();
+                    openEditModal(entry);
+                  }
+                }}
+              >
+                <MaterialCommunityIcons
+                  name="pencil-outline"
+                  size={18}
+                  color={Colors.primary.onContainer}
+                />
+                <Text
+                  style={[
+                    styles.selectionActionText,
+                    { color: Colors.primary.onContainer },
+                  ]}
+                >
+                  Edit
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.selectionActionBtn,
+                  styles.selectionActionSettle,
+                  selectedIds.length === 0 && styles.actionDisabled,
+                ]}
+                disabled={selectedIds.length === 0}
+                onPress={handleMarkSelectedAsSettled}
+              >
+                <MaterialCommunityIcons
+                  name="swap-horizontal"
+                  size={18}
+                  color={Colors.income}
+                />
+                <Text style={[styles.selectionActionText, { color: Colors.income }]}>
+                  Settle
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.selectionActionBtn,
+                  styles.selectionActionDelete,
+                  deletableSelectedCount === 0 && styles.actionDisabled,
+                ]}
+                disabled={deletableSelectedCount === 0}
+                onPress={() => setShowDeleteConfirm(true)}
+              >
+                <MaterialCommunityIcons
+                  name="trash-can-outline"
+                  size={18}
+                  color={Colors.expense}
+                />
+                <Text
+                  style={[styles.selectionActionText, { color: Colors.expense }]}
+                >
+                  Delete
+                </Text>
               </TouchableOpacity>
             </View>
-          ) : (
-            activeEntries.slice(0, visibleCount).map(renderEntryRow)
-          )}
-
-          {activeEntries.length > visibleCount && (
-            <TouchableOpacity
-              style={styles.showMoreBtn}
-              onPress={() => setVisibleCount((prev) => prev + 30)}
-            >
-              <Text style={styles.showMoreText}>
-                Show more ({activeEntries.length - visibleCount} remaining)
-              </Text>
-            </TouchableOpacity>
-          )}
-        </Animated.View>
-      </ScrollView>
+          </Animated.View>
+        )}
+      </ScrollHeader>
 
       {/* ——— History (full-screen page) ——— */}
       <Modal
@@ -1151,138 +1168,120 @@ export default function PersonDetailScreen() {
       </Modal>
 
       {/* ——— Add Entry (bottom sheet) ——— */}
-      <Modal visible={showAddModal} transparent animationType="slide">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
+      <OptionSheet visible={showAddModal} title={editingEntry ? "Edit entry" : "Add entry"} onClose={closeAddModal} footer={
+        <TouchableOpacity
+          style={[
+            styles.sheetSubmit,
+            (loading || !amount || !description.trim()) &&
+              styles.actionDisabled,
+          ]}
+          disabled={loading || !amount || !description.trim()}
+          onPress={handleAddTransaction}
         >
-          <TouchableOpacity
-            style={styles.sheetOverlay}
-            activeOpacity={1}
-            onPress={closeAddModal}
-          >
+          <Text style={styles.sheetSubmitText}>
+            {loading
+              ? editingEntry
+                ? "Saving…"
+                : "Adding…"
+              : editingEntry
+              ? "Save Changes"
+              : "Add Entry"}
+          </Text>
+        </TouchableOpacity>
+      }>
+        <View style={styles.entryForm}>
+          {/* Gave / Received — M3 segmented */}
+          <View style={styles.segmentedTrack}>
             <TouchableOpacity
-              activeOpacity={1}
-              style={styles.sheet}
-              onPress={() => {}}
+              style={[
+                styles.segmentedBtn,
+                transactionType === "gave" && {
+                  backgroundColor: Colors.successContainer,
+                },
+              ]}
+              onPress={() => setTransactionType("gave")}
             >
-              <View style={styles.sheetHandle} />
-              <Text style={styles.sheetTitle}>
-                {editingEntry ? "Edit Entry" : "Add Entry"}
-              </Text>
-
-              {/* Gave / Received — M3 segmented */}
-              <View style={styles.segmentedTrack}>
-                <TouchableOpacity
-                  style={[
-                    styles.segmentedBtn,
-                    transactionType === "gave" && {
-                      backgroundColor: Colors.successContainer,
-                    },
-                  ]}
-                  onPress={() => setTransactionType("gave")}
-                >
-                  {transactionType === "gave" && (
-                    <MaterialCommunityIcons
-                      name="check"
-                      size={16}
-                      color={Colors.income}
-                    />
-                  )}
-                  <Text
-                    style={[
-                      styles.segmentedText,
-                      transactionType === "gave" && {
-                        color: Colors.income,
-                        fontWeight: "700",
-                      },
-                    ]}
-                  >
-                    I gave
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.segmentedBtn,
-                    transactionType === "received" && {
-                      backgroundColor: Colors.errorContainer,
-                    },
-                  ]}
-                  onPress={() => setTransactionType("received")}
-                >
-                  {transactionType === "received" && (
-                    <MaterialCommunityIcons
-                      name="check"
-                      size={16}
-                      color={Colors.expense}
-                    />
-                  )}
-                  <Text
-                    style={[
-                      styles.segmentedText,
-                      transactionType === "received" && {
-                        color: Colors.expense,
-                        fontWeight: "700",
-                      },
-                    ]}
-                  >
-                    I received
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Amount */}
-              <View style={styles.amountBlock}>
-                <Text style={styles.amountPrefix}>{symbol}</Text>
-                <TextInput
-                  style={styles.amountInput}
-                  placeholder="0"
-                  placeholderTextColor={Colors.primary.onContainer + "66"}
-                  value={amount}
-                  onChangeText={setAmount}
-                  keyboardType="decimal-pad"
-                  autoFocus
+              {transactionType === "gave" && (
+                <MaterialCommunityIcons
+                  name="check"
+                  size={16}
+                  color={Colors.income}
                 />
-              </View>
-
-              <TextInput
-                style={styles.sheetInput}
-                placeholder="What's this for? *"
-                placeholderTextColor={Colors.text.muted}
-                value={description}
-                onChangeText={setDescription}
-              />
-              <TextInput
-                style={styles.sheetInput}
-                placeholder="Note (optional)"
-                placeholderTextColor={Colors.text.muted}
-                value={note}
-                onChangeText={setNote}
-              />
-
-              <TouchableOpacity
+              )}
+              <Text
                 style={[
-                  styles.sheetSubmit,
-                  (loading || !amount || !description.trim()) &&
-                    styles.actionDisabled,
+                  styles.segmentedText,
+                  transactionType === "gave" && {
+                    color: Colors.income,
+                    fontWeight: "700",
+                  },
                 ]}
-                disabled={loading || !amount || !description.trim()}
-                onPress={handleAddTransaction}
               >
-                <Text style={styles.sheetSubmitText}>
-                  {loading
-                    ? editingEntry
-                      ? "Saving…"
-                      : "Adding…"
-                    : editingEntry
-                    ? "Save Changes"
-                    : "Add Entry"}
-                </Text>
-              </TouchableOpacity>
+                I gave
+              </Text>
             </TouchableOpacity>
-          </TouchableOpacity>
-        </KeyboardAvoidingView>
-      </Modal>
+            <TouchableOpacity
+              style={[
+                styles.segmentedBtn,
+                transactionType === "received" && {
+                  backgroundColor: Colors.errorContainer,
+                },
+              ]}
+              onPress={() => setTransactionType("received")}
+            >
+              {transactionType === "received" && (
+                <MaterialCommunityIcons
+                  name="check"
+                  size={16}
+                  color={Colors.expense}
+                />
+              )}
+              <Text
+                style={[
+                  styles.segmentedText,
+                  transactionType === "received" && {
+                    color: Colors.expense,
+                    fontWeight: "700",
+                  },
+                ]}
+              >
+                I received
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Amount */}
+          <View style={styles.amountBlock}>
+            <Text style={styles.amountPrefix}>{symbol}</Text>
+            <TextInput
+              style={styles.amountInput}
+              placeholder="0"
+              placeholderTextColor={Colors.primary.onContainer + "66"}
+              value={amount}
+              onChangeText={setAmount}
+              keyboardType="decimal-pad"
+              autoFocus
+            />
+          </View>
+
+          <TextInput
+            style={styles.sheetInput}
+            accessibilityLabel="Description"
+            placeholder="What's this for? *"
+            placeholderTextColor={Colors.text.muted}
+            value={description}
+            onChangeText={setDescription}
+          />
+          <TextInput
+            style={styles.sheetInput}
+            accessibilityLabel="Note (optional)"
+            placeholder="Note (optional)"
+            placeholderTextColor={Colors.text.muted}
+            value={note}
+            onChangeText={setNote}
+          />
+        </View>
+      </OptionSheet>
 
       {/* ——— Entry detail (bottom sheet) ——— */}
       <Modal visible={showDetailSheet} transparent animationType="slide">
@@ -1335,71 +1334,13 @@ export default function PersonDetailScreen() {
                 </View>
 
                 <View style={styles.detailList}>
-                  <View style={styles.detailRow}>
-                    <MaterialCommunityIcons
-                      name="text-short"
-                      size={20}
-                      color={Colors.text.muted}
-                    />
-                    <View style={styles.detailTextContainer}>
-                      <Text style={styles.detailLabel}>Description</Text>
-                      <Text style={styles.detailValue}>
-                        {selectedEntry.title}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.detailRow}>
-                    <MaterialCommunityIcons
-                      name="calendar-month"
-                      size={20}
-                      color={Colors.text.muted}
-                    />
-                    <View style={styles.detailTextContainer}>
-                      <Text style={styles.detailLabel}>Date & Time</Text>
-                      <Text style={styles.detailValue}>
-                        {selectedEntry.date.toLocaleString("en-US", {
-                          month: "long",
-                          day: "numeric",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {selectedEntry.note && (
-                    <View style={styles.detailRow}>
-                      <MaterialCommunityIcons
-                        name="note-text-outline"
-                        size={20}
-                        color={Colors.text.muted}
-                      />
-                      <View style={styles.detailTextContainer}>
-                        <Text style={styles.detailLabel}>Note</Text>
-                        <Text style={styles.detailValue}>
-                          {selectedEntry.note}
-                        </Text>
-                      </View>
-                    </View>
-                  )}
-
-                  {selectedEntry.pending && (
-                    <View style={styles.detailRow}>
-                      <MaterialCommunityIcons
-                        name="clock-outline"
-                        size={20}
-                        color={Colors.warning}
-                      />
-                      <View style={styles.detailTextContainer}>
-                        <Text style={styles.detailLabel}>Status</Text>
-                        <Text style={[styles.detailValue, { color: Colors.warning }]}>
-                          Waiting for approval
-                        </Text>
-                      </View>
-                    </View>
-                  )}
+                  <FinanceRow title="Description" detail={selectedEntry.title} icon="text-short" />
+                  <FinanceRow title="Date & time" icon="calendar-month"
+                    detail={selectedEntry.date.toLocaleString("en-US", {
+                      month: "long", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit",
+                    })} />
+                  {!!selectedEntry.note && <FinanceRow title="Note" detail={selectedEntry.note} icon="note-text-outline" />}
+                  {selectedEntry.pending && <FinanceRow title="Status" detail="Waiting for approval" icon="clock-outline" tone="yellow" />}
                 </View>
 
                 {/* Sheet actions — M3E connected group: Edit | Settle | Delete */}
@@ -1508,7 +1449,8 @@ export default function PersonDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
+  entryForm: { gap: Spacing.sm },
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
@@ -1540,7 +1482,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: Spacing.lg,
-    paddingBottom: 60,
+    paddingBottom: Spacing.xl,
   },
 
   // Selection contextual bar — M3E contextual top bar
@@ -1781,11 +1723,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  noteDivider: {
-    width: 1,
-    height: 18,
-    backgroundColor: Colors.outline,
-  },
   entryAmount: {
     ...Typography.titleMedium,
     fontWeight: "700",
@@ -1958,7 +1895,8 @@ const styles = StyleSheet.create({
     padding: 0,
   },
   sheetInput: {
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHigh,
+    minHeight: 54,
     borderRadius: Shape.lg,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
@@ -1996,27 +1934,7 @@ const styles = StyleSheet.create({
     color: Colors.text.secondary,
     marginTop: 2,
   },
-  detailList: {
-    gap: Spacing.lg,
-    marginBottom: Spacing.xl,
-  },
-  detailRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: Spacing.md,
-  },
-  detailTextContainer: {
-    flex: 1,
-  },
-  detailLabel: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-  },
-  detailValue: {
-    ...Typography.bodyLarge,
-    color: Colors.text.primary,
-    marginTop: 1,
-  },
+  detailList: { gap: Group.gap, marginBottom: Spacing.xl },
   // Actions — M3E connected button group (Edit | Settle | Delete)
   detailActions: {
     flexDirection: "row",
@@ -2054,4 +1972,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: Spacing.sm,
   },
-});
+}));

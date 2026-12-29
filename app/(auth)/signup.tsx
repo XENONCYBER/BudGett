@@ -1,7 +1,8 @@
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { GradientButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Colors, Shape, Spacing, Typography } from "@/constants/theme";
+import { Shape, Spacing, Typography } from "@/constants/theme";
 import { emailError } from "@/store/auth-email";
 import { useAuthStore } from "@/store/auth-store";
 import { router } from "expo-router";
@@ -19,6 +20,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 export default function SignUpScreen() {
+  const Colors = useColors();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [formError, setFormError] = useState("");
   const [email, setEmail] = useState("");
@@ -160,7 +163,7 @@ export default function SignUpScreen() {
             {/* Sign Up Button */}
             {!!formError && <Text accessibilityLiveRegion="polite" style={styles.formError}>{formError}</Text>}
             <GradientButton
-              title="Create account"
+              title="Create account with email"
               size="lg"
               loading={loading}
               disabled={googleLoading}
@@ -182,7 +185,7 @@ export default function SignUpScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(Colors => StyleSheet.create({
   formError: { ...Typography.bodyMedium, color: Colors.error, marginBottom: Spacing.sm },
   container: {
     flex: 1,
@@ -241,4 +244,4 @@ const styles = StyleSheet.create({
     color: Colors.primary.main,
     fontWeight: "700",
   },
-});
+}));

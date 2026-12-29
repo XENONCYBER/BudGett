@@ -93,7 +93,7 @@ export const useSharedTransactionStore = create<SharedTransactionState>((set, ge
                 type: "transaction", title: "Split Created",
                 message: `You split "${data.title}" with ${data.participantName}`,
                 data: { sharedTransactionId: id, amount: data.participantAmount, creatorUid: data.creatorUid },
-                relatedTransactionId: id, fromUid: data.creatorUid,
+                relatedTransactionId: id, fromUid: data.creatorUid, ownerUid: data.creatorUid,
             });
             return id;
         } catch (error: any) {
