@@ -1,6 +1,6 @@
 import { GradientButton } from "@/components/ui/Button";
 import { FinanceRow } from "@/components/ui/FinanceRow";
-import { WalletPicker } from "@/components/ui/WalletPicker";
+import { AccountDropdown } from "@/components/ui/AccountDropdown";
 import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPage";
 import { useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
@@ -123,7 +123,7 @@ function BackupTools({ uid }: { uid: string }) {
         <View style={styles.card}>
             <Text accessibilityRole="header" style={styles.label}>Import transactions from CSV</Text>
             <Text style={styles.detail}>Import adds income and expenses to one account and updates its balance. Choose a CSV with Date, Title, Category, Type, and Amount columns.</Text>
-            <WalletPicker label="Import into" value={walletId} wallets={eligible} currency={fallback} disabled={busy}
+            <AccountDropdown label="Import into" value={walletId} wallets={eligible} currency={fallback} disabled={busy}
                 onChange={id => { setWalletId(id); setCsv(undefined); }} />
             <Text style={styles.detail}>For dates such as 12/5/2026, choose the order used in the file.</Text>
             <View style={styles.row}>

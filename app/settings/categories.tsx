@@ -1,3 +1,4 @@
+import { BrowseBackButton, SubpageHeader } from "@/components/ui/SettingsPage";
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
@@ -17,7 +18,6 @@ import {
   useCategoryStore,
 } from "@/store/category-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   Alert,
@@ -54,7 +54,7 @@ export default function CustomCategoriesScreen() {
     <View style={styles.container}>
       <ChromeContent chrome={chrome}>
         <ScrollView onScroll={chrome.onScroll} scrollEventThrottle={32}
-          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.topPadding, paddingBottom: chrome.bottomPadding }]}
           showsVerticalScrollIndicator={false}
         >
           {customCategories.length === 0 ? (
@@ -125,20 +125,15 @@ export default function CustomCategoriesScreen() {
       </ChromeContent>
       <ScrollHeader chrome={chrome}>
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn}
-            onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/profile")}>
-            <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
-          </TouchableOpacity>
-          <Text accessibilityRole="header" style={styles.title}>Categories</Text>
-          <TouchableOpacity
+        <SubpageHeader title="Categories"
+          leading={<BrowseBackButton fallback="/(tabs)/profile" />}
+          trailing={<TouchableOpacity
             accessibilityRole="button" accessibilityLabel="Add category"
             onPress={() => setShowAddModal(true)}
             style={styles.addBtn}
           >
             <MaterialCommunityIcons name="plus" size={24} color={Colors.primary.main} />
-          </TouchableOpacity>
-        </View>
+          </TouchableOpacity>} />
       </ScrollHeader>
 
       {/* Add/Edit Modal */}
@@ -294,27 +289,6 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-  },
-  backBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: Shape.md,
-    backgroundColor: Colors.surface.containerHigh,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: {
-    flex: 1,
-    ...Typography.titleLarge,
-    fontWeight: "700",
-    color: Colors.text.primary,
   },
   addBtn: {
     width: 48,

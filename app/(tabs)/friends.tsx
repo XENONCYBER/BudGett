@@ -253,7 +253,7 @@ export default function PeopleScreen() {
         <FlatList
           onScroll={chrome.onScroll} scrollEventThrottle={32}
           style={styles.scrollView}
-          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.topPadding, paddingBottom: chrome.bottomPadding }]}
           data={activeTab === "requests" ? [] : displayPeople}
           keyExtractor={(person) => `${person.type}-${person.id}`}
           extraData={currency}
@@ -646,12 +646,9 @@ function PersonCard({
         </View>
 
         <View style={styles.balanceContainer}>
-          {balance !== 0 && <Text style={[styles.balanceAmount, { color: balanceColor }]}>
+          {balance !== 0 ? <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.balanceAmount, { color: balanceColor }]}>
             {formatCurrency(Math.abs(balance))}
-          </Text>}
-          <Text style={[styles.balanceLabel, { color: balanceColor }]} numberOfLines={2}>
-            {balanceLabel}
-          </Text>
+          </Text> : <Text style={[styles.balanceLabel, { color: balanceColor }]}>Settled up</Text>}
         </View>
       </View>
     </TouchableOpacity>
@@ -982,7 +979,7 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
     gap: 2,
   },
   balanceAmount: {
-    ...Typography.titleMedium,
+    ...Typography.headlineMedium,
     fontWeight: "800",
   },
   balanceLabel: {

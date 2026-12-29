@@ -52,22 +52,29 @@ export default function BudgetsScreen() {
   const { transactions, complete, error: historyError } = useMonthTransactions(month);
   useFocusEffect(useCallback(() => { setNow(new Date()); }, []));
 
-  const categories = [
+  const categories = useMemo(() => [
     ...Object.entries(Categories).map(([id, item]) => ({ id, name: item.label, icon: item.ionIcon, color: undefined })),
     ...custom.map(item => ({ id: item.id, name: item.name, icon: item.icon, color: item.color })),
-  ];
-  const byCategory = new Map<string, CategoryBudget & { id: string }>();
-  for (const item of saved?.entries ?? []) {
-    if (walletCurrency(item, fallback) !== currency || !Number.isFinite(item.amount) || item.amount <= 0) continue;
-    if (!byCategory.has(item.category) || item.id === currency + "_" + item.category) byCategory.set(item.category, item);
-  }
-  const limits = [...byCategory.values()];
-  const entries = reportEntries(transactions ?? [], { flow: "outgoing", wallets, currency, fallback, owner: uid });
-  const report = budgetReport(limits, entries, month, now);
+  ], [custom]);
+  const byCategory = useMemo(() => {
+    const result = new Map<string, CategoryBudget & { id: string }>();
+    for (const item of saved?.entries ?? []) {
+      if (walletCurrency(item, fallback) !== currency || !Number.isFinite(item.amount) || item.amount <= 0) continue;
+      if (!result.has(item.category) || item.id === currency + "_" + item.category) result.set(item.category, item);
+    }
+    return result;
+  }, [saved?.entries, fallback, currency]);
+  const limits = useMemo(() => [...byCategory.values()], [byCategory]);
+  const report = useMemo(() => {
+    const entries = reportEntries(transactions ?? [], { flow: "outgoing", wallets, currency, fallback, owner: uid });
+    return budgetReport(limits, entries, month, now);
+  }, [transactions, wallets, currency, fallback, uid, limits, month, now]);
   const limitsKnown = !!saved && !saved.fromCache && !saved.error;
   const spendingKnown = complete && !historyError;
   const ready = limitsKnown && spendingKnown;
   const current = byCategory.get(category);
+  const paceValues = useMemo(() => report.pace.map(item => item.amount), [report.pace]);
+  const paceLabels = useMemo(() => report.pace.map(item => String(item.day)), [report.pace]);
   const point = report.pace.find(item => item.day === day) ?? report.pace.at(-1);
   const format = (value: number) => formatMoney(value, currency);
   const moveMonth = (offset: number) => {
@@ -179,7 +186,7 @@ export default function BudgetsScreen() {
         <Text style={styles.periodTag}>{new Date(month.getFullYear(), month.getMonth(), point.day).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</Text>
       </View>
       <SpendingChart mode="line" color={colors.primary.main} height={150} target={limitsKnown ? report.planned : undefined}
-        data={report.pace.map(item => item.amount)} labels={report.pace.map(item => String(item.day))}
+        data={paceValues} labels={paceLabels}
         selectedIndex={point.day - 1} onSelect={index => setDay(index + 1)} />
     </View>}
 

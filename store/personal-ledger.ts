@@ -2,7 +2,6 @@ import { db } from "@/config/firebase";
 import {
     collection, doc, getDoc, getDocs, increment, query, runTransaction, where,
 } from "firebase/firestore";
-import { useNotificationStore } from "./notification-store";
 import { walletCurrency } from "./currency";
 import { canLinkMethod, financeCollection } from "./finance-accounts";
 import { useSettingsStore } from "./settings-store";
@@ -87,14 +86,6 @@ export async function createPersonal(input: NewPersonal, splits?: SplitTargets, 
             });
         });
     });
-    for (const friend of friends) {
-        useNotificationStore.getState().addNotification({
-            type: "transaction", title: "Split Created",
-            message: `You split "${input.title}" with ${friend.name}`,
-            data: { linkedTransactionId: ref.id, amount: friend.amount },
-            relatedTransactionId: ref.id, fromUid: input.createdBy, ownerUid: input.createdBy,
-        });
-    }
     return ref.id;
 }
 
@@ -104,7 +95,7 @@ export async function editPersonal(id: string, updates: Partial<PersonalTransact
     if (!initial.exists()) throw new Error("Transaction no longer exists");
     const creator = initial.data().createdBy as string;
     const syncLinks = (initial.data().participants?.length ?? 0) > 0 &&
-        (updates.title !== undefined || updates.note !== undefined || updates.category !== undefined);
+        (updates.title !== undefined || updates.note !== undefined || updates.category !== undefined || updates.amount !== undefined);
     const links = syncLinks ? await Promise.all([
         getDocs(query(collection(db, "contactTransactions"), where("userId", "==", creator), where("linkedTransactionId", "==", id))),
         linkedSharedEntries(creator, id),
@@ -126,23 +117,30 @@ export async function editPersonal(id: string, updates: Partial<PersonalTransact
         if (!after.accountId) throw new Error("Transaction account is missing");
         if (updates.amount !== undefined && updates.amount !== old.amount) requireMoney(after.amount);
         else requireAmount(after.amount);
-        if ((old.participants?.length ?? 0) > 0 &&
-            (after.amount !== old.amount || after.accountId !== old.accountId)) {
-            throw new Error("Split transaction amounts and accounts cannot be changed here");
+        const amountChanged = after.amount !== old.amount;
+        const participants = (old.participants ?? []) as PersonalTransaction["participants"];
+        const payerShare = amountChanged && participants.length
+            ? remainingSplitAmount(Math.abs(after.amount), participants.map(person => requireAmount(person.amount)))
+            : undefined;
+        if (payerShare !== undefined && (after.amount >= 0 || payerShare < 0)) {
+            throw new Error("The total must cover everyone’s existing shares.");
         }
         let currency = old.currency;
         if (after.accountId !== old.accountId) {
-            const tag = await tx.get(doc(financeCollection(creator, "paymentTags"), id));
-            if (tag.exists()) throw new Error("This transaction has a payment method linked to its current wallet.");
-            const [source, target] = await Promise.all([
+            const tagRef = doc(financeCollection(creator, "paymentTags"), id);
+            const [source, target, tag] = await Promise.all([
                 tx.get(doc(db, "accounts", old.accountId)),
                 tx.get(doc(db, "accounts", after.accountId)),
+                tx.get(tagRef),
             ]);
-            if (!source.exists() || target.data()?.userId !== creator) throw new Error("Wallet unavailable.");
+            if (source.data()?.userId !== creator || target.data()?.userId !== creator || target.data()?.type === "broker") {
+                throw new Error("Wallet unavailable.");
+            }
             currency = walletCurrency(old, walletCurrency(source.data(), fallback));
             if (walletCurrency(target.data(), fallback) !== currency) {
                 throw new Error("Move transactions only between wallets in the same currency.");
             }
+            if (tag.exists()) tx.delete(tagRef);
         }
         const allowed: Record<string, unknown> = currency ? { currency } : {};
         for (const key of ["title", "amount", "category", "note", "type", "accountId"] as const) {
@@ -156,6 +154,10 @@ export async function editPersonal(id: string, updates: Partial<PersonalTransact
             if (updates.title !== undefined) metadata[entry.ref.parent.id === "contactTransactions" ? "description" : "title"] = updates.title;
             if (updates.note !== undefined) metadata.note = updates.note ?? "";
             if (updates.category !== undefined && entry.ref.parent.id === "sharedTransactions") metadata.category = updates.category;
+            if (payerShare !== undefined && entry.ref.parent.id === "sharedTransactions") {
+                metadata.amount = Math.abs(after.amount);
+                metadata.creatorAmount = payerShare;
+            }
             if (Object.keys(metadata).length) tx.update(linkedRefs[index], metadata);
         });
         for (const [accountId, delta] of accountDeltas(

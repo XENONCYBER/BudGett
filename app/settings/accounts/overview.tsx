@@ -36,8 +36,8 @@ export default function AccountsOverviewScreen() {
     const statements = useFinanceRecords<CardStatement>(panel === "overview" || panel === "cards" ? uid : undefined, "cardStatements");
     const methods = useFinanceRecords<PaymentMethod>(panel === "methods" ? uid : undefined, "paymentMethods");
 
-    return <SettingsPage title={panel === "overview" ? "Balances and net worth" : panels[panel]}
-        backFallback="/(tabs)/accounts" browseAdd={panel === "overview"}>
+    return <SettingsPage title={panel === "overview" ? "Net worth" : panels[panel]}
+        backFallback="/(tabs)/accounts">
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <ConnectedSegments items={(Object.keys(panels) as Panel[]).map(value => ({ value, label: panels[value] }))}
                 value={panel} onChange={setPanel} />

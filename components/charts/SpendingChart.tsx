@@ -1,8 +1,32 @@
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
-import { Spacing, Typography } from "@/constants/theme";
-import React, { useId, useMemo, useState } from "react";
+import { Motion, Spacing, Typography } from "@/constants/theme";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, { Easing, ReduceMotion, useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+
+const AnimatedLine = Animated.createAnimatedComponent(Line);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const markerMotion = { duration: 140, easing: Easing.bezier(...Motion.effectEasing), reduceMotion: ReduceMotion.System };
+
+function PaceMarker({ x, y, bottom, color, fill }: {
+  x: number; y: number; bottom: number; color: string; fill: string;
+}) {
+  const positionX = useSharedValue(x);
+  const positionY = useSharedValue(y);
+
+  useEffect(() => {
+    positionX.set(withTiming(x, markerMotion));
+    positionY.set(withTiming(y, markerMotion));
+  }, [x, y, positionX, positionY]);
+
+  const dot = useAnimatedProps(() => ({ cx: positionX.get(), cy: positionY.get() }));
+  const line = useAnimatedProps(() => ({ x1: positionX.get(), x2: positionX.get(), y1: positionY.get() }));
+  return <>
+    <AnimatedLine animatedProps={line} y2={bottom} stroke={color} opacity={0.65} strokeDasharray="4 4" />
+    <AnimatedCircle animatedProps={dot} r={6} fill={fill} stroke={color} strokeWidth={3} />
+  </>;
+}
 
 interface SpendingChartProps {
   data: number[];
@@ -41,20 +65,19 @@ export const SpendingChart = React.memo(function SpendingChart({
   })), [bottom, data, peak, span, step]);
   const marker = selectedIndex === undefined ? undefined : points[selectedIndex];
   const barWidth = Math.min(28, Math.max(2, step * 0.68));
-  let line = "";
-  let area = "";
-  if (mode === "line" && points.length) {
+  const { line, area } = useMemo(() => {
+    if (mode !== "line" || !points.length) return { line: "", area: "" };
     const first = points[0];
     const last = points[points.length - 1];
-    line = "M " + first.x + " " + first.y;
+    let line = "M " + first.x + " " + first.y;
     for (let index = 1; index < points.length; index++) {
       const from = points[index - 1];
       const to = points[index];
       const middle = (from.x + to.x) / 2;
       line += ` C ${middle} ${from.y} ${middle} ${to.y} ${to.x} ${to.y}`;
     }
-    area = line + ` L ${last.x} ${bottom} L ${first.x} ${bottom} Z`;
-  }
+    return { line, area: line + ` L ${last.x} ${bottom} L ${first.x} ${bottom} Z` };
+  }, [mode, points, bottom]);
   const grid = [...new Set(Array.from({ length: Math.min(4, labels.length) }, (_, index) =>
     Math.round(index * (labels.length - 1) / Math.max(1, Math.min(4, labels.length) - 1))))];
 
@@ -74,10 +97,8 @@ export const SpendingChart = React.memo(function SpendingChart({
         stroke={colors.expense} strokeWidth={1} strokeDasharray="5 5" />}
       {!!area && <Path d={area} fill={`url(#${gradient})`} />}
       {!!line && <Path d={line} stroke={tone} strokeWidth={3} fill="none" strokeLinecap="round" />}
-      {marker && <>
-        <Line x1={marker.x} x2={marker.x} y1={marker.y} y2={bottom} stroke={tone} opacity={0.65} strokeDasharray="4 4" />
-        <Circle cx={marker.x} cy={marker.y} r={6} fill={colors.surface.container} stroke={tone} strokeWidth={3} />
-      </>}
+      {marker && <PaceMarker key={`${width}:${height}`} x={marker.x} y={marker.y} bottom={bottom}
+        color={tone} fill={colors.surface.container} />}
     </> : points.map((point, index) => {
       const selected = selectedIndex === index;
       const amountHeight = data[index] > 0 ? Math.max(5, bottom - point.y) : 0;

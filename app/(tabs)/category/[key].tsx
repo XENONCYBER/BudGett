@@ -1,3 +1,4 @@
+import { BrowseBackButton, SubpageHeader } from "@/components/ui/SettingsPage";
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { TransactionCard } from "@/components/transaction/TransactionCard";
@@ -25,7 +26,7 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
-    ScrollView,
+    SectionList,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -122,15 +123,32 @@ function CategoryDetailScreen({ scope }: { scope: CategoryScope }) {
     return groups;
   }, [calendarDate, categoryTransactions]);
 
+  const sections = useMemo(() => groupedByDate.map(group => ({ title: group.label, data: group.items })), [groupedByDate]);
   const isOutgoing = flowType === "outgoing";
 
   return (
     <View style={styles.container}>
       <ChromeContent chrome={chrome}>
-      <ScrollView onScroll={chrome.onScroll} scrollEventThrottle={32}
-        contentContainerStyle={[styles.content, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}
+      <SectionList
+        sections={sections}
+        keyExtractor={item => item.id}
+        onScroll={chrome.onScroll}
+        scrollEventThrottle={32}
+        stickySectionHeadersEnabled={false}
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={9}
+        contentContainerStyle={[styles.content, { paddingTop: chrome.topPadding, paddingBottom: chrome.bottomPadding }]}
         showsVerticalScrollIndicator={false}
-      >
+        renderSectionHeader={({ section }) => <Text style={styles.dateLabel}>{section.title}</Text>}
+        renderItem={({ item, index, section }) => <TouchableOpacity
+          style={styles.entrySpacing}
+          onPress={() => router.push({ pathname: "/transaction/[id]", params: { id: item.id } })}>
+          <TransactionCard title={item.title} amount={item.amount} category={item.category} date={item.date}
+            isExpense={item.amount < 0 || item.type === "expense"} note={item.note} participants={item.participants || []}
+            formatCurrency={formatCurrency} groupPosition={groupPositionFor(index, section.data.length)} />
+        </TouchableOpacity>}
+        ListHeaderComponent={<>
         {!complete && <Text accessibilityLiveRegion="polite" style={styles.share}>
           {historyError ? "Complete history unavailable. Showing records already loaded." : "Loading complete history…"}
         </Text>}
@@ -231,58 +249,18 @@ function CategoryDetailScreen({ scope }: { scope: CategoryScope }) {
           </TouchableOpacity>
         </View>
 
-        {/* Transactions grouped by date */}
-        {groupedByDate.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <MaterialCommunityIcons
-              name="receipt-text-outline"
-              size={48}
-              color={Colors.text.muted}
-            />
-            <Text style={styles.emptyText}>
-              {complete ? `No ${flowType === "outgoing" ? "expenses" : "income"} in this category for the selected period` : "Category history is still incomplete."}
-            </Text>
-          </View>
-        ) : (
-          groupedByDate.map(group => (
-            <View key={group.label} style={styles.dateGroup}>
-              <Text style={styles.dateLabel}>{group.label}</Text>
-              {group.items.map((t, i) => (
-                <TouchableOpacity
-                  key={t.id}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/transaction/[id]",
-                      params: { id: t.id },
-                    })
-                  }
-                >
-                  <TransactionCard
-                    title={t.title}
-                    amount={t.amount}
-                    category={t.category}
-                    date={t.date}
-                    isExpense={t.amount < 0 || t.type === "expense"}
-                    note={t.note}
-                    participants={t.participants || []}
-                    formatCurrency={formatCurrency}
-                    groupPosition={groupPositionFor(i, group.items.length)}
-                  />
-                </TouchableOpacity>
-              ))}
-            </View>
-          ))
-        )}
-      </ScrollView>
+        </>}
+        ListEmptyComponent={<View style={styles.emptyCard}>
+          <MaterialCommunityIcons name="receipt-text-outline" size={48} color={Colors.text.muted} />
+          <Text style={styles.emptyText}>
+            {complete ? `No ${isOutgoing ? "expenses" : "income"} in this category for the selected period` : "Category history is still incomplete."}
+          </Text>
+        </View>}
+      />
       </ChromeContent>
       <ScrollHeader chrome={chrome}>
-        <View style={styles.header}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back"
-            onPress={() => router.canGoBack() ? router.back() : router.replace(owned === "1" ? "/(tabs)/budgets" : "/(tabs)/stats")} style={styles.backBtn}>
-            <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
-          </TouchableOpacity>
-          <Text accessibilityRole="header" style={styles.headerTitle}>{catLabel}</Text>
-        </View>
+        <SubpageHeader title={catLabel}
+          leading={<BrowseBackButton fallback={owned === "1" ? "/(tabs)/budgets" : "/(tabs)/stats"} />} />
       </ScrollHeader>
     </View>
   );
@@ -295,26 +273,6 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-  },
-  backBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: Shape.md,
-    backgroundColor: Colors.surface.containerHigh,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    ...Typography.titleLarge,
-    color: Colors.text.primary,
-    fontWeight: "700",
   },
   content: {
     paddingHorizontal: Spacing.lg,
@@ -388,9 +346,7 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
     ...Typography.labelMedium,
     color: Colors.text.muted,
   },
-  dateGroup: {
-    marginBottom: Spacing.lg,
-  },
+  entrySpacing: { marginBottom: Group.gap },
   dateLabel: {
     ...Typography.titleSmall,
     color: Colors.text.secondary,

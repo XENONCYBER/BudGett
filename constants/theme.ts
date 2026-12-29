@@ -340,6 +340,11 @@ export const Spacing = {
 // Motion tokens — M3 Expressive springy motion (use with reanimated withSpring)
 export const Motion = {
   selectionDuration: 180,
+  surfaceOpenDuration: 220,
+  surfaceCloseDuration: 150,
+  surfaceSettleDuration: 200,
+  surfaceEasing: [0.32, 0.72, 0, 1],
+  effectEasing: [0.23, 1, 0.32, 1],
   addPressDuration: 110,
   addTransitionDuration: 220,
   // Snappy spatial spring for press/selection feedback
@@ -351,7 +356,7 @@ export const Motion = {
   // Expressive bouncy spring — visible overshoot, for hero moments (FAB, morphs)
   springBouncy: { damping: 12, stiffness: 260, mass: 0.8 },
   // Press-scale targets
-  pressScale: 0.96,
+  pressScale: 0.97,
   pressScaleSmall: 0.92,
 } as const;
 

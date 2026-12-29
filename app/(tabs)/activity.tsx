@@ -7,7 +7,7 @@ import { GradientButton } from "@/components/ui/Button";
 import { SearchInput } from "@/components/ui/Input";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { BrowseBackButton } from "@/components/ui/SettingsPage";
-import { WalletPicker } from "@/components/ui/WalletPicker";
+import { AccountDropdown } from "@/components/ui/AccountDropdown";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { Card } from "@/components/ui/GlassCard";
 import {
@@ -350,7 +350,7 @@ export default function ActivityScreen() {
           ListHeaderComponent={listHeader}
           keyboardShouldPersistTaps="handled"
           style={styles.scrollView}
-          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.topPadding, paddingBottom: chrome.bottomPadding }]}
           sections={sections}
           extraData={currency}
           keyExtractor={(item) => `${item.activityType}:${item.id}`}
@@ -565,7 +565,7 @@ function FilterModal({
         }))} value={localFilters.timePeriod} onChange={timePeriod => setLocalFilters(current => ({ ...current, timePeriod }))} />
       </ScrollView>
 
-      <WalletPicker label="Account" value={localFilters.accountId} wallets={wallets}
+      <AccountDropdown label="Account" value={localFilters.accountId} wallets={wallets}
         currency={currency} allOption="All accounts" onChange={accountId => setLocalFilters(state => ({ ...state, accountId }))} />
 
       {/* Categories */}

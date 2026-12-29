@@ -14,7 +14,7 @@ export default function ProfileScreen() {
   return <View style={styles.screen}>
     <ChromeContent chrome={chrome}>
       <ScrollView onScroll={chrome.onScroll} scrollEventThrottle={32}
-        contentContainerStyle={[styles.content, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}>
+        contentContainerStyle={[styles.content, { paddingTop: chrome.topPadding, paddingBottom: chrome.bottomPadding }]}>
         {profile && <View style={styles.identity}>
           <Avatar name={profile.displayName} imageUrl={profile.avatarUrl || undefined} color={profile.avatarColor} size="lg" />
           <View style={styles.identityText}>

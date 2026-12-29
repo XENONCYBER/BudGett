@@ -1,7 +1,11 @@
 import { cardBalanceLabel, holdingsNote, MethodStrip, statementNote } from "@/components/finance/AccountStrip";
-import { BalanceHero } from "@/components/finance/BalanceHero";
+import { WalletArtwork } from "@/components/ui/WalletCard";
+import { HeaderAction } from "@/components/ui/HeaderAction";
 import { useFinanceAction } from "@/components/finance/useFinanceAction";
-import { useColors } from "@/components/ui/BudgettTheme";
+import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
+import { ChoiceTiles } from "@/components/ui/ChoiceTiles";
+import { CategoryIcon } from "@/components/ui/CategoryIcon";
+import { expressiveColor, foregroundOnTint, Group, Shape, Spacing, Typography } from "@/constants/theme";
 import { GradientButton } from "@/components/ui/Button";
 import { FinanceRow } from "@/components/ui/FinanceRow";
 import { OptionSheet } from "@/components/ui/OptionSheet";
@@ -18,13 +22,14 @@ import { useSettingsStore } from "@/store/settings-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, Text, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, StyleSheet, Text, View } from "react-native";
 
 const types = Object.entries(accountTypeLabels) as [Account["type"], string][];
 
-const colors = [
+const accountColors = [
     ["Lavender", "#D0BCFF"], ["Green", "#A6D48E"], ["Blue", "#A9C7FF"],
     ["Peach", "#FFB68F"], ["Pink", "#F5B7CE"], ["Sky", "#8FCDE6"],
+    ["Amber", "#FFC653"], ["Coral", "#FF9A93"], ["Teal", "#81D7BF"], ["Plum", "#C59ADE"],
 ] as const;
 
 
@@ -45,7 +50,7 @@ export default function AccountScreen() {
     }
     if (uid && snapshot?.uid === uid && account) return <AccountDetail key={account.id} account={account} uid={uid} />;
 
-    return <SettingsPage title="Account" backFallback="/(tabs)/accounts" browseAdd>
+    return <SettingsPage title="Account" backFallback="/(tabs)/accounts">
         {!snapshot ? <ActivityIndicator accessibilityLabel="Loading account" color={Colors.primary.main} /> :
             <Text style={styles.detail}>{snapshot.fromCache
                 ? "Could not confirm this account. Check your connection and try again."
@@ -56,6 +61,7 @@ export default function AccountScreen() {
 
 function AccountDetail({ account, uid }: { account: Account; uid: string }) {
     const colors = useColors();
+    const design = useAccountDetailStyles();
     const styles = useSettingsPageStyles();
     const focused = useIsFocused();
     const fallback = useSettingsStore(state => state.currency);
@@ -99,39 +105,68 @@ function AccountDetail({ account, uid }: { account: Account; uid: string }) {
     }, [busy]));
     if (editing) return <AccountForm account={account} onDone={closeEditor} />;
 
-    return <SettingsPage title={account.name} subtitle={[accountTypeLabels[account.type], account.purpose?.trim()].filter(Boolean).join(" · ")}
-        backFallback="/(tabs)/accounts" onBack={busy ? () => {} : undefined} browseAdd={!busy}>
-        <BalanceHero title={credit ? cardBalanceLabel(account.balance) : broker ? "Broker cash" : "Recorded balance"}
-            balances={[{ code, amount: Number.isFinite(account.balance)
-                ? formatMoney(credit ? Math.abs(account.balance) : account.balance, code) : "—" }]}
-            status={broker ? valuations ?? (holdings?.error ? "Holdings unavailable."
-                : holdings && !holdings.fromCache ? "No holdings recorded." : "Checking holdings…") : undefined}>
-            {isDefault && !broker && <Text style={styles.detail}>Default for new transactions</Text>}
-            {credit && !!account.creditLimit && <Text style={styles.detail}>Credit limit · {formatMoney(account.creditLimit, code)} {code}</Text>}
-        </BalanceHero>
+    const tint = /^#[\da-f]{6}$/i.test(account.color) ? account.color : colors.primary.container;
+    const ink = foregroundOnTint(tint, colors.primary.onContainer);
+    const dueTone = expressiveColor(colors, due ? "yellow" : "blue");
+    const balance = Number.isFinite(account.balance)
+        ? formatMoney(credit ? Math.abs(account.balance) : account.balance, code) : "—";
 
-        {credit && <View style={styles.card}>
-            <Text accessibilityRole="header" style={styles.label}>Next statement</Text>
-            <Text style={styles.detail}>{due ? statementNote(due, dayKey(new Date())) : statements?.error ? "Statements unavailable."
+    return <SettingsPage title={Array.from(account.name).length > 22 ? "Account details" : account.name}
+        backFallback="/(tabs)/accounts" onBack={busy ? () => {} : undefined}
+        headerAction={<HeaderAction label="Edit account" icon="pencil-outline" disabled={busy} onPress={() => setEditing(true)} />}>
+        <View style={[design.balanceCard, { backgroundColor: tint }]}>
+            <WalletArtwork tint={ink} variant={account.type} />
+            <View style={design.cardHeading}>
+                <View style={[design.cardIcon, { backgroundColor: ink }]}>
+                    <MaterialCommunityIcons name={getValidAccountIcon(account.icon) as keyof typeof MaterialCommunityIcons.glyphMap} size={26} color={tint} />
+                </View>
+                <View style={design.cardIdentity}>
+                    <Text accessibilityRole="header" style={[Typography.titleLarge, { color: ink }]}>{account.name}</Text>
+                    <Text style={[Typography.bodySmall, { color: ink }]}>{accountTypeLabels[account.type]}</Text>
+                </View>
+                <Text style={[design.currency, { color: tint, backgroundColor: ink }]}>{code}</Text>
+            </View>
+            <View>
+                <Text style={[Typography.labelLarge, { color: ink }]}>
+                    {credit ? cardBalanceLabel(account.balance) : broker ? "Broker cash" : "Recorded balance"}
+                </Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={[Typography.financialTotal, { color: ink }]}>{balance}</Text>
+            </View>
+            {!!account.purpose?.trim() && <Text style={[Typography.bodyMedium, { color: ink }]}>{account.purpose.trim()}</Text>}
+            {isDefault && !broker && <View style={[design.badge, { backgroundColor: ink }]}>
+                <MaterialCommunityIcons name="star-outline" size={16} color={tint} />
+                <Text style={[Typography.labelMedium, { color: tint }]}>Default account</Text>
+            </View>}
+        </View>
+
+        {credit && <View style={[design.summary, { backgroundColor: dueTone.background }]}>
+            <MaterialCommunityIcons name="credit-card-clock-outline" size={25} color={dueTone.ink} />
+            <Text accessibilityRole="header" style={[Typography.titleMedium, { color: dueTone.ink }]}>Next statement</Text>
+            <Text style={[Typography.bodyMedium, { color: dueTone.ink }]}>{due ? statementNote(due, dayKey(new Date())) : statements?.error ? "Statements unavailable."
                 : statements && !statements.fromCache ? "No unpaid statement." : "Checking statements…"}</Text>
-            {due && statements?.fromCache && <Text style={styles.detail}>Showing saved statement data.</Text>}
+            {!!account.creditLimit && <Text style={[Typography.labelLarge, { color: dueTone.ink }]}>Credit limit · {formatMoney(account.creditLimit, code)}</Text>}
+            {due && statements?.fromCache && <Text style={[Typography.bodySmall, { color: dueTone.ink }]}>Showing saved statement data.</Text>}
             <GradientButton title="Card statements" size="sm" variant="secondary" disabled={busy} onPress={openStatements} />
         </View>}
+        {broker && <FinanceRow title="Holdings" tone="violet" icon="chart-line" detail={valuations ?? (holdings?.error ? "Holdings unavailable."
+            : holdings && !holdings.fromCache ? "No holdings recorded." : "Checking holdings…")} />}
 
         <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.label}>Account actions</Text>
-            {broker ? <FinanceRow title="Open investments" icon="chart-line" disabled={busy}
-                onPress={() => router.push({ pathname: "/settings/accounts/overview", params: { panel: "portfolio", wallet: account.id } })} />
-                : <FinanceRow title="View transactions" icon="format-list-bulleted" disabled={busy}
-                    onPress={() => router.push({ pathname: "/(tabs)/activity", params: { account: account.id } })} />}
-            {!credit && !broker && <FinanceRow title="Record from this account" icon="plus" disabled={busy}
-                onPress={() => router.push({ pathname: "/transaction/create", params: { account: account.id } })} />}
-            <FinanceRow title={credit ? "Record card repayment" : broker ? "Record broker funding" : "Record transfer"}
-                icon="swap-horizontal" disabled={busy} onPress={() => router.push({
-                    pathname: "/settings/accounts/transfers", params: credit || broker ? { to: account.id } : { from: account.id },
-                })} />
-            {!broker && <FinanceRow title="Reconcile a statement" icon="playlist-check" disabled={busy}
-                onPress={() => router.push({ pathname: "/settings/accounts/reconcile", params: { wallet: account.id } })} />}
+            <View style={design.connected}>
+                {broker ? <FinanceRow groupPosition="first" tone="violet" title="Open investments" icon="chart-line" disabled={busy}
+                    onPress={() => router.push({ pathname: "/settings/accounts/overview", params: { panel: "portfolio", wallet: account.id } })} />
+                    : <FinanceRow groupPosition="first" tone="blue" title="View transactions" icon="format-list-bulleted" disabled={busy}
+                        onPress={() => router.push({ pathname: "/(tabs)/activity", params: { account: account.id } })} />}
+                {!credit && !broker && <FinanceRow groupPosition="middle" tone="green" title="Record transaction" icon="plus" disabled={busy}
+                    onPress={() => router.push({ pathname: "/transaction/create", params: { account: account.id } })} />}
+                <FinanceRow groupPosition={broker ? "last" : "middle"} tone="yellow" title={credit ? "Record card repayment" : broker ? "Record broker funding" : "Record transfer"}
+                    icon="swap-horizontal" disabled={busy} onPress={() => router.push({
+                        pathname: "/settings/accounts/transfers", params: credit || broker ? { to: account.id } : { from: account.id },
+                    })} />
+                {!broker && <FinanceRow groupPosition="last" tone="violet" title="Reconcile a statement" icon="playlist-check" disabled={busy}
+                    onPress={() => router.push({ pathname: "/settings/accounts/reconcile", params: { wallet: account.id } })} />}
+            </View>
         </View>
 
         {linkable && <View style={styles.section}>
@@ -142,21 +177,19 @@ function AccountDetail({ account, uid }: { account: Account; uid: string }) {
             <FinanceRow title="Manage linked methods" icon="contactless-payment" disabled={busy} onPress={openMethods} />
         </View>}
 
-        <View style={styles.section}>
+        {((!broker && !isDefault) || count > 1) && <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.label}>Manage account</Text>
-            <FinanceRow title="Edit account" icon="pencil-outline" disabled={busy} onPress={() => setEditing(true)} />
             {!broker && !isDefault && <FinanceRow title="Use for new transactions" icon="star-outline" disabled={busy}
                 onPress={() => useSettingsStore.getState().setDefaultAccountId(account.id)} />}
             {count > 1 && <FinanceRow title="Remove account" icon="trash-can-outline" iconColor={colors.error}
                 disabled={busy} onPress={remove} />}
-        </View>
+        </View>}
         {busy && <Text accessibilityLiveRegion="polite" style={styles.detail}>Removing account…</Text>}
         {error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
     </SettingsPage>;
 }
 
 function AccountForm({ account, kind, onDone }: { account?: Account; kind?: Account["type"]; onDone?: () => void }) {
-    const Colors = useColors();
     const styles = useSettingsPageStyles();
     const fallback = useSettingsStore(state => state.currency);
     const [name, setName] = useState(account?.name ?? "");
@@ -169,8 +202,7 @@ function AccountForm({ account, kind, onDone }: { account?: Account; kind?: Acco
     const [originalBalance] = useState(account?.balance);
     const [balance, setBalance] = useState(String((originalBalance ?? 0) * (type === "credit" ? -1 : 1)));
     const [limit, setLimit] = useState(account?.creditLimit?.toString() ?? "");
-    const [color, setColor] = useState(account?.color ?? Colors.primary.main);
-    const [showColors, setShowColors] = useState(false);
+    const [color, setColor] = useState<string>(account?.color ?? accountColors[0][1]);
     const [saving, setSaving] = useState(false);
     const [issue, setIssue] = useState<string>();
     const pending = useRef(false);
@@ -226,7 +258,7 @@ function AccountForm({ account, kind, onDone }: { account?: Account; kind?: Acco
         } else commit();
     };
 
-    return <SettingsPage title={account ? "Edit account" : "Add account"} subtitle={account?.name}
+    return <SettingsPage title={account ? "Edit account" : "Add account"}
         backFallback="/(tabs)/accounts" onBack={goBack}>
         <Input label="Account name" placeholder="e.g. Salary account" value={name} onChangeText={setName} editable={!saving} />
         <Input label="Purpose (optional)" placeholder="e.g. Bills or savings" maxLength={40} value={purpose} onChangeText={setPurpose} editable={!saving} />
@@ -259,21 +291,35 @@ function AccountForm({ account, kind, onDone }: { account?: Account; kind?: Acco
         <FinanceRow title="Account icon" detail={ACCOUNT_ICON_CHOICES.find(([, value]) => value === icon)?.[0] ?? "Current icon"}
             icon={icon} disabled={saving} onPress={() => setShowIcons(true)} />
         <OptionSheet visible={showIcons} title="Choose account icon" onClose={() => setShowIcons(false)}>
-            {ACCOUNT_ICON_CHOICES.map(([label, value]) => <FinanceRow key={value} title={label} icon={value}
-                selected={value === icon} onPress={() => { setIcon(value); setShowIcons(false); }} />)}
+            <ChoiceTiles columns={3} value={icon} onChange={value => { setIcon(value); setShowIcons(false); }}
+                items={ACCOUNT_ICON_CHOICES.map(([label, value], index) => ({
+                    value, label, art: <CategoryIcon name={value} size={20} contained
+                        color={value === icon ? color : accountColors[index % accountColors.length][1]} />,
+                }))} />
             <FinanceRow title="Use default for account type" icon={ACCOUNT_ICONS[type] as keyof typeof MaterialCommunityIcons.glyphMap}
                 onPress={() => { setIcon(undefined); setShowIcons(false); }} />
         </OptionSheet>
-        <GradientButton title={showColors ? "Hide account colors" : "Account color"} size="sm" variant="secondary"
-            accessibilityState={{ expanded: showColors }} disabled={saving} onPress={() => setShowColors(value => !value)} />
-        {showColors && <View style={styles.row}>{colors.map(([label, value]) => (
-            <GradientButton key={value} title={label} variant="secondary" size="sm" disabled={saving}
-                accessibilityState={{ selected: color === value }}
-                icon={<MaterialCommunityIcons name={color === value ? "check-circle" : "circle"} size={18} color={value} />}
-                onPress={() => setColor(value)} />
-        ))}</View>}
+        <View style={styles.section}>
+            <Text accessibilityRole="header" style={styles.label}>Account color</Text>
+            <ChoiceTiles value={color} columns={2} onChange={value => { if (!saving) setColor(value); }}
+                items={accountColors.map(([label, value]) => ({
+                    label, value, art: <View style={{ width: 26, height: 26, borderRadius: Shape.full, backgroundColor: value }} />,
+                }))} />
+        </View>
         {issue && <Text accessibilityLiveRegion="polite" style={styles.error}>{issue}</Text>}
         <GradientButton title={account ? "Save account" : "Create account"} loading={saving} onPress={save} />
         <GradientButton title="Cancel" variant="secondary" disabled={saving} onPress={goBack} />
     </SettingsPage>;
 }
+
+const useAccountDetailStyles = createThemedStyles(() => StyleSheet.create({
+    balanceCard: { padding: Spacing.xl, gap: Spacing.lg, overflow: "hidden", borderRadius: Shape.xxl },
+    cardHeading: { flexDirection: "row", alignItems: "center", gap: Spacing.sm },
+    cardIdentity: { flex: 1, minWidth: 0, gap: 2 },
+    cardIcon: { width: 50, height: 50, borderRadius: Shape.md, justifyContent: "center", alignItems: "center" },
+    currency: { ...Typography.labelLarge, borderRadius: Shape.full, paddingVertical: Spacing.xs, paddingHorizontal: Spacing.sm, overflow: "hidden" },
+    badge: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: Spacing.xs,
+        borderRadius: Shape.full, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs },
+    summary: { borderRadius: Shape.xxl, padding: Spacing.lg, gap: Spacing.sm },
+    connected: { gap: Group.gap },
+}));

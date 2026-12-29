@@ -28,6 +28,12 @@
         "BUDGETT_ANDROID_ARM64": "1"
       }
     },
+    "profile-android": {
+      "extends": "preview-arm64",
+      "env": {
+        "BUDGETT_ANDROID_PROFILEABLE": "1"
+      }
+    },
     "production": {
       "android": {
         "buildType": "app-bundle",

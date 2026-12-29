@@ -12,7 +12,6 @@ import { remainingStatement, summarizeBalances, unpaidStatements } from "@/store
 import { useAuthStore } from "@/store/auth-store";
 import { entryCurrency, formatMoney, walletCurrency, type CurrencyCode } from "@/store/currency";
 import { useFinanceRecords, type CardStatement } from "@/store/finance-accounts";
-import { isInboxEventForUser, useNotificationStore } from "@/store/notification-store";
 import { usePlanner, type Recurrence } from "@/store/planner";
 import { dayKey, formatDay } from "@/store/planner-dates";
 import { useQuickTransactionStore, type QuickTransaction } from "@/store/quick-transaction-store";
@@ -21,7 +20,7 @@ import { useMonthTransactions } from "@/store/use-month-transactions";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useIsFocused } from "expo-router";
 import { useMemo, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 function SectionHeading({ title, action }: { title: string; action?: ReactNode }) {
   const styles = useStyles();
@@ -69,7 +68,6 @@ export default function DashboardScreen() {
   const snapshot = useAccountStore(state => state.accountSnapshot);
   const currency = useSettingsStore(state => state.currency);
   const defaultAccountId = useSettingsStore(state => state.defaultAccountId);
-  const unread = useNotificationStore(state => state.notifications.filter(item => !item.read && isInboxEventForUser(item, uid)).length);
   const templates = useQuickTransactionStore(state => state.quickTransactions);
   const [showQuick, setShowQuick] = useState(false);
   const month = new Date();
@@ -89,13 +87,16 @@ export default function DashboardScreen() {
     : [...totalCash.values()].some(total => total.incomplete) ? "Some recorded balances could not be included."
     : !completeCash ? (cashLines.length ? "Showing saved balances while syncing." : "Waiting to sync balances…") : undefined;
 
-  const totals = new Map<CurrencyCode, { income: number; expense: number }>();
-  for (const entry of monthItems ?? []) {
-    const code = entryCurrency(entry, walletMap, currency);
-    const result = totals.get(code) ?? { income: 0, expense: 0 };
-    result[entry.amount < 0 || entry.type === "expense" ? "expense" : "income"] += Math.abs(entry.amount);
-    totals.set(code, result);
-  }
+  const totals = useMemo(() => {
+    const resultByCurrency = new Map<CurrencyCode, { income: number; expense: number }>();
+    for (const entry of monthItems ?? []) {
+      const code = entryCurrency(entry, walletMap, currency);
+      const result = resultByCurrency.get(code) ?? { income: 0, expense: 0 };
+      result[entry.amount < 0 || entry.type === "expense" ? "expense" : "income"] += Math.abs(entry.amount);
+      resultByCurrency.set(code, result);
+    }
+    return resultByCurrency;
+  }, [monthItems, walletMap, currency]);
 
   const today = dayKey(month);
   const dueStatements = unpaidStatements(statements?.items ?? []);
@@ -145,7 +146,7 @@ export default function DashboardScreen() {
     <View style={styles.screen}>
       <ChromeContent chrome={chrome}>
         <ScrollView onScroll={chrome.onScroll} scrollEventThrottle={32}
-          contentContainerStyle={[styles.content, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}>
+          contentContainerStyle={[styles.content, { paddingTop: chrome.topPadding, paddingBottom: chrome.bottomPadding }]}>
           <BalanceHero title="Cash in wallets" balances={balanceLines} status={cashStatus} wallet
             action={<Pressable accessibilityRole="button" accessibilityLabel="Open accounts"
               style={({ pressed }) => [styles.heroAction, pressed && styles.pressed]} onPress={() => router.navigate("/(tabs)/accounts")}>
@@ -156,18 +157,19 @@ export default function DashboardScreen() {
           <View style={styles.section}>
             <SectionHeading title="My Wallets"
               action={<TextAction label="View all" onPress={() => router.navigate("/(tabs)/accounts")} />} />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast"
-              snapToInterval={walletWidth + Spacing.md} contentContainerStyle={styles.walletRail}>
-              {ready && accounts.map(account =>
-                <WalletPreview key={account.id} account={account} currency={currency} width={walletWidth}
-                  onPress={() => router.push({ pathname: "/settings/accounts/[id]", params: { id: account.id } })} />)}
-              <Pressable accessibilityRole="button" accessibilityLabel="Add Wallet"
+            <FlatList horizontal data={ready ? accounts : []} keyExtractor={account => account.id}
+              showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={walletWidth + Spacing.md}
+              initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5}
+              ItemSeparatorComponent={<View style={styles.walletGap} />}
+              getItemLayout={(_, index) => ({ length: walletWidth, offset: index * (walletWidth + Spacing.md), index })}
+              renderItem={({ item: account }) => <WalletPreview account={account} currency={currency} width={walletWidth}
+                onPress={() => router.push({ pathname: "/settings/accounts/[id]", params: { id: account.id } })} />}
+              ListFooterComponent={<Pressable accessibilityRole="button" accessibilityLabel="Add Wallet"
                 onPress={() => router.push({ pathname: "/settings/accounts/[id]", params: { id: "new" } })}
-                style={({ pressed }) => [styles.addWallet, pressed && styles.pressed]}>
+                style={({ pressed }) => [styles.addWallet, ready && accounts.length > 0 && styles.walletFooter, pressed && styles.pressed]}>
                 <MaterialCommunityIcons name="plus" size={32} color={Colors.text.secondary} />
                 <Text style={styles.detail}>Add Wallet</Text>
-              </Pressable>
-            </ScrollView>
+              </Pressable>} />
         </View>
 
         <View style={styles.connectedActions}>
@@ -259,14 +261,7 @@ export default function DashboardScreen() {
       <ScrollHeader chrome={chrome}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.pageTitle}>Budgett</Text>
-          <View style={styles.headerActions}>
-            <Pressable accessibilityRole="button" accessibilityLabel={unread ? `Inbox, ${unread} unread` : "Inbox"}
-              onPress={() => router.push("/notifications")} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-              <MaterialCommunityIcons name="bell-outline" size={23} color={Colors.text.primary} />
-              {unread > 0 && <View style={styles.badge} />}
-            </Pressable>
-            <ProfileShortcut />
-          </View>
+          <ProfileShortcut />
         </View>
       </ScrollHeader>
 
@@ -300,10 +295,7 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   content: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.lg },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm, gap: Spacing.md },
-  headerActions: { flexDirection: "row", gap: Spacing.md },
   pageTitle: { ...Typography.pageTitle, color: Colors.text.primary, letterSpacing: -1, flexShrink: 1 },
-  iconButton: { width: 48, height: 48, borderRadius: Shape.full, alignItems: "center", justifyContent: "center", backgroundColor: Colors.surface.container },
-  badge: { position: "absolute", right: 10, top: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.expense },
   heroAction: { minHeight: 48, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs,
     borderRadius: Shape.full, backgroundColor: Colors.hero.text, flexDirection: "row", alignItems: "center", gap: Spacing.xs },
   heroActionText: { ...Typography.labelLarge, color: Colors.hero.background, flexShrink: 1 },
@@ -323,7 +315,8 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   textAction: { minWidth: 48, minHeight: 48, flexDirection: "row", alignItems: "center", gap: Spacing.xs,
     paddingHorizontal: Spacing.sm, borderRadius: Shape.full },
   upcomingPanel: { gap: Group.gap },
-  walletRail: { gap: Spacing.md },
+  walletGap: { width: Spacing.md },
+  walletFooter: { marginLeft: Spacing.md },
   addWallet: { width: 108, minHeight: 180, borderRadius: Shape.xl, borderStyle: "dashed", borderWidth: 1,
     borderColor: Colors.outlineInteractive, backgroundColor: Colors.surface.container, gap: Spacing.sm,
     alignItems: "center", justifyContent: "center", overflow: "hidden" },

@@ -256,8 +256,9 @@ export const useAccountStore = create<AccountState>((set, get) => ({
         );
 
         if (get().accountSnapshot?.uid !== userId) set({ accounts: [], accountSnapshot: undefined });
+        let accounts: Account[] | undefined;
         return onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
-            const accounts: Account[] = snapshot.docs.map((doc) => {
+            if (!accounts || snapshot.docChanges().length) accounts = snapshot.docs.map((doc) => {
                 const data = doc.data();
                 return {
                     id: doc.id,
@@ -268,7 +269,11 @@ export const useAccountStore = create<AccountState>((set, get) => ({
                 } as Account;
             });
 
-            set({ accounts, accountSnapshot: { uid: userId, fromCache: snapshot.metadata.fromCache } });
+            const previous = get();
+            if (previous.accounts !== accounts || previous.accountSnapshot?.fromCache !== snapshot.metadata.fromCache ||
+                previous.accountSnapshot.failed) {
+                set({ accounts, accountSnapshot: { uid: userId, fromCache: snapshot.metadata.fromCache } });
+            }
         }, (error) => {
             console.error('Accounts subscription error:', error);
             set({ accountSnapshot: { uid: userId, fromCache: true, failed: true }, error: error.message });

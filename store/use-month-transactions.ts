@@ -19,14 +19,25 @@ export function useMonthTransactions(month: Date, includeSettlements = false) {
         if (!uid) return;
         setError(false);
         const onError = () => setError(true);
-        const stopTransactions = watchTransactions(uid, { start, end }, (entries, complete) => setResult({ uid, start, entries, complete }), onError);
+        const stopTransactions = watchTransactions(uid, { start, end }, (entries, complete) => setResult(previous =>
+            previous?.uid === uid && previous.start === start && previous.entries === entries && previous.complete === complete
+                ? previous
+                : { uid, start, entries, complete }), onError);
+        let firstSettlementSnapshot = true;
         const stopSettlements = includeSettlements ? onSnapshot(query(collection(db, "settlements"),
             where("users", "array-contains", uid), where("timestamp", ">=", start),
             where("timestamp", "<", end), orderBy("timestamp", "desc")),
-            { includeMetadataChanges: true }, snapshot => setPayments(previous => ({
-                uid, start, entries: snapshot.docs.map(mapSettlement),
-                complete: !snapshot.metadata.fromCache || (previous?.uid === uid && previous.start === start && previous.complete),
-            })), onError) : undefined;
+            { includeMetadataChanges: true }, snapshot => {
+                const changed = firstSettlementSnapshot || snapshot.docChanges().length > 0;
+                firstSettlementSnapshot = false;
+                const confirmed = !snapshot.metadata.fromCache;
+                setPayments(previous => {
+                    const matching = previous?.uid === uid && previous.start === start ? previous : undefined;
+                    const complete = confirmed || matching?.complete === true;
+                    if (matching && !changed && matching.complete === complete) return matching;
+                    return { uid, start, entries: !changed && matching ? matching.entries : snapshot.docs.map(mapSettlement), complete };
+                });
+            }, onError) : undefined;
         return () => {
             stopTransactions();
             stopSettlements?.();

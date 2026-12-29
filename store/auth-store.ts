@@ -295,7 +295,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 { useFriendsStore },
                 { useContactsStore },
                 { useSharedTransactionStore },
-                { useNotificationStore },
             ] = await Promise.all([
                 import('./user-store'),
                 import('./transaction-store'),
@@ -303,7 +302,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 import('./friends-store'),
                 import('./contacts-store'),
                 import('./shared-transaction-store'),
-                import('./notification-store'),
             ]);
 
             if (auth.currentUser?.providerData.some(provider => provider.providerId === 'google.com')) {
@@ -322,7 +320,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             useFriendsStore.setState({ friends: [], incomingRequests: [], outgoingRequests: [] });
             useContactsStore.setState({ contacts: [], transactions: [] });
             useSharedTransactionStore.setState({ sharedTransactions: [] });
-            useNotificationStore.setState({ notifications: [], unreadCount: 0 });
 
             set({ user: null, loading: false });
         } catch (error: any) {

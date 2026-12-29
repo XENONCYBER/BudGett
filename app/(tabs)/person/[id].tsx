@@ -1,3 +1,4 @@
+import { BrowseBackButton, SubpageHeader } from "@/components/ui/SettingsPage";
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
 import { FinanceRow } from "@/components/ui/FinanceRow";
 import { OptionSheet } from "@/components/ui/OptionSheet";
@@ -28,7 +29,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import Animated, { FadeIn, ReduceMotion, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type PersonType = "friend" | "contact";
@@ -65,10 +66,11 @@ export default function PersonDetailScreen() {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const chrome = useScrollChrome(true);
+  const reduceMotion = useReducedMotion();
   const currencyCode = useSettingsStore(state => state.currency);
   const { id, type } = useLocalSearchParams<{ id: string; type?: string }>();
 
-  const { friends } = useFriendsStore();
+  const friends = useFriendsStore(state => state.friends);
   const {
     contacts,
     addTransaction,
@@ -77,9 +79,9 @@ export default function PersonDetailScreen() {
     deleteMultipleTransactions: deleteContactTransactions,
     transactions: contactTransactions,
   } = useContactsStore();
-  const { getCurrencySymbol, formatCurrency } = useSettingsStore();
-  const { user } = useAuthStore();
-  const { profile } = useUserStore();
+  const { getCurrencySymbol, formatCurrency } = useSettingsStore.getState();
+  const user = useAuthStore(state => state.user);
+  const profile = useUserStore(state => state.profile);
   const {
     sharedTransactions,
     createSharedTransaction,
@@ -247,20 +249,11 @@ export default function PersonDetailScreen() {
     };
   }, [personData, id, contactTransactions, sharedTransactions, user?.uid]);
 
+
   if (!personData) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <View style={styles.header}>
-          <TouchableOpacity
-            accessibilityRole="button" accessibilityLabel="Back"
-            onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/friends")}
-            style={styles.backBtn}
-          >
-            <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Person Not Found</Text>
-          <View style={{ width: 44 }} />
-        </View>
+        <SubpageHeader title="Person not found" leading={<BrowseBackButton fallback="/(tabs)/friends" />} />
         <View style={styles.emptyContainer}>
           <View style={styles.emptyIconHolder}>
             <MaterialCommunityIcons
@@ -538,15 +531,10 @@ export default function PersonDetailScreen() {
     : selectedIds.length;
 
   // ——— Row renderer (shared by contacts and friends) ———
-  const renderEntryRow = (entry: EntryVM, index: number) => {
+  const renderEntryRow = (entry: EntryVM) => {
     const isSelected = selectedIds.includes(entry.id);
     return (
-      <Animated.View
-        key={entry.id}
-        entering={
-          index < 12 ? FadeInDown.delay(index * 40).springify() : undefined
-        }
-      >
+      <View key={entry.id}>
         <TouchableOpacity
           onPress={() => handleEntryPress(entry)}
           onLongPress={() => handleLongPress(entry.id)}
@@ -648,7 +636,7 @@ export default function PersonDetailScreen() {
             </Text>
           </View>
         </TouchableOpacity>
-      </Animated.View>
+      </View>
     );
   };
 
@@ -702,12 +690,11 @@ export default function PersonDetailScreen() {
       <ChromeContent chrome={chrome}>
         <ScrollView onScroll={chrome.onScroll} scrollEventThrottle={32}
           style={styles.scrollView}
-          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.topPadding, paddingBottom: chrome.bottomPadding }]}
         >
           {/* Hero — M3E connected group: identity block + balance block.
               Constant subtle surfaces; only the balance text carries state color */}
-          <Animated.View
-            entering={FadeInDown.delay(50).springify()}
+          <View
             style={styles.heroGroup}
           >
             <View style={styles.heroIdentity}>
@@ -717,21 +704,9 @@ export default function PersonDetailScreen() {
                 size="lg"
               />
               <View style={styles.heroIdentityText}>
-                <Text style={styles.heroName} numberOfLines={1}>
+                <Text accessibilityRole="header" style={styles.heroName} numberOfLines={1}>
                   {personData.name}
                 </Text>
-                <View style={styles.heroMetaRow}>
-                  <View style={styles.typeChip}>
-                    <MaterialCommunityIcons
-                      name={isFriend ? "account-check" : "notebook-outline"}
-                      size={12}
-                      color={Colors.text.secondary}
-                    />
-                    <Text style={styles.typeChipText}>
-                      {isFriend ? "Friend" : "Private contact"}
-                    </Text>
-                  </View>
-                </View>
                 {personData.type === "contact" &&
                   (personData.phone || personData.email) && (
                     <Text style={styles.heroContactInfo} numberOfLines={1}>
@@ -741,12 +716,16 @@ export default function PersonDetailScreen() {
                     </Text>
                   )}
               </View>
+              <View style={[styles.relationshipTag, isFriend ? styles.friendTag : styles.privateTag]}>
+                <Text accessibilityLabel={isFriend ? "Friend" : "Private contact"}
+                  style={[styles.relationshipLabel, isFriend ? styles.friendLabel : styles.privateLabel]}>
+                  {isFriend ? "Friend" : "Private"}
+                </Text>
+              </View>
             </View>
 
             <View style={styles.heroBalanceBlock}>
-              <Text style={styles.heroBalanceLabel}>
-                {isSettled ? "Settled up" : youOwe ? `You owe ${personData.name}` : `${personData.name} owes you`}
-              </Text>
+              {isSettled && <Text style={styles.heroBalanceLabel}>Settled up</Text>}
               {isSettled ? (
                 <MaterialCommunityIcons
                   name="check-decagram"
@@ -755,7 +734,7 @@ export default function PersonDetailScreen() {
                   style={{ marginTop: Spacing.xs }}
                 />
               ) : (
-                <Text
+                <Text accessibilityLabel={`${youOwe ? "You owe" : "Owed to you"}: ${formatMoney(Math.abs(balance), currencyCode)}`}
                   style={[
                     styles.heroBalance,
                     { color: youOwe ? Colors.tertiary.main : Colors.income },
@@ -765,11 +744,10 @@ export default function PersonDetailScreen() {
                 </Text>
               )}
             </View>
-          </Animated.View>
+          </View>
 
           {/* Actions — connected button group */}
-          <Animated.View
-            entering={FadeInDown.delay(150).springify()}
+          <View
             style={styles.actionGroup}
           >
             <TouchableOpacity
@@ -841,10 +819,10 @@ export default function PersonDetailScreen() {
                 {settledEntries.length > 0 ? ` (${settledEntries.length})` : ""}
               </Text>
             </TouchableOpacity>
-          </Animated.View>
+          </View>
 
           {/* Active entries */}
-          <Animated.View entering={FadeInDown.delay(250).springify()}>
+          <View>
             <View style={styles.sectionHeader}>
               <Text accessibilityRole="header" style={styles.sectionTitle}>Open entries</Text>
               {activeEntries.length > 0 && !selectionMode && (
@@ -887,24 +865,17 @@ export default function PersonDetailScreen() {
                 </Text>
               </TouchableOpacity>
             )}
-          </Animated.View>
+          </View>
         </ScrollView>
       </ChromeContent>
       <ScrollHeader chrome={chrome}>
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.backBtn}
-            onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/friends")}>
-            <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
-          </TouchableOpacity>
-          <Text accessibilityRole="header" style={styles.headerTitle}>
-            {personData.name}
-          </Text>
+        <View style={styles.detailBar} pointerEvents="box-none">
+          <BrowseBackButton fallback="/(tabs)/friends" />
         </View>
 
         {/* Contextual selection bar — M3E contextual top bar */}
         {selectionMode && (
-          <Animated.View entering={FadeIn.duration(150)} style={styles.selectionBar}>
+          <Animated.View entering={FadeIn.duration(150).reduceMotion(ReduceMotion.System)} style={styles.selectionBar}>
             <TouchableOpacity
               onPress={cancelSelectionMode}
               style={styles.selectionCloseBtn}
@@ -1002,32 +973,17 @@ export default function PersonDetailScreen() {
       {/* ——— History (full-screen page) ——— */}
       <Modal
         visible={showHistoryPage}
-        animationType="slide"
+        animationType={reduceMotion ? "none" : "fade"}
         onRequestClose={() => setShowHistoryPage(false)}
       >
         <View style={[styles.container, { paddingTop: insets.top }]}>
-          <View style={styles.header}>
-            <TouchableOpacity
-              onPress={() => {
-                setShowHistoryPage(false);
-                setSelectedFromHistory([]);
-              }}
-              style={styles.backBtn}
-            >
-              <MaterialCommunityIcons
-                name="arrow-left"
-                size={24}
-                color={Colors.text.primary}
-              />
-            </TouchableOpacity>
-            <Text style={styles.headerTitle}>History</Text>
-            <View style={{ width: 44 }} />
-          </View>
+          <SubpageHeader title="History" leading={<BrowseBackButton fallback="/(tabs)/friends"
+            onBack={() => { setShowHistoryPage(false); setSelectedFromHistory([]); }} />} />
 
           {/* Restore bar appears with selection */}
           {selectedFromHistory.length > 0 && (
             <Animated.View
-              entering={FadeIn.duration(150)}
+              entering={FadeIn.duration(150).reduceMotion(ReduceMotion.System)}
               style={styles.selectionBar}
             >
               <TouchableOpacity
@@ -1086,17 +1042,10 @@ export default function PersonDetailScreen() {
             ) : (
               settledEntries
                 .slice(0, historyVisibleCount)
-                .map((entry, index) => {
+                .map(entry => {
                   const isSelected = selectedFromHistory.includes(entry.id);
                   return (
-                    <Animated.View
-                      key={entry.id}
-                      entering={
-                        index < 12
-                          ? FadeInDown.delay(index * 40).springify()
-                          : undefined
-                      }
-                    >
+                    <View key={entry.id}>
                       <TouchableOpacity
                         onPress={() => toggleSelectFromHistory(entry.id)}
                         activeOpacity={0.7}
@@ -1147,7 +1096,7 @@ export default function PersonDetailScreen() {
                           {formatCurrency(entry.amount)}
                         </Text>
                       </TouchableOpacity>
-                    </Animated.View>
+                    </View>
                   );
                 })
             )}
@@ -1168,7 +1117,7 @@ export default function PersonDetailScreen() {
       </Modal>
 
       {/* ——— Add Entry (bottom sheet) ——— */}
-      <OptionSheet visible={showAddModal} title={editingEntry ? "Edit entry" : "Add entry"} onClose={closeAddModal} footer={
+      <OptionSheet visible={showAddModal} animateDismissal title={editingEntry ? "Edit entry" : "Add entry"} onClose={closeAddModal} footer={
         <TouchableOpacity
           style={[
             styles.sheetSubmit,
@@ -1284,7 +1233,7 @@ export default function PersonDetailScreen() {
       </OptionSheet>
 
       {/* ——— Entry detail (bottom sheet) ——— */}
-      <Modal visible={showDetailSheet} transparent animationType="slide">
+      <Modal visible={showDetailSheet} transparent animationType={reduceMotion ? "none" : "fade"}>
         <TouchableOpacity
           style={styles.sheetOverlay}
           activeOpacity={1}
@@ -1455,28 +1404,6 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.surface.background,
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-  },
-  backBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: Shape.md,
-    backgroundColor: Colors.surface.containerHigh,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    ...Typography.headlineSmall,
-    color: Colors.text.primary,
-    flex: 1,
-    textAlign: "center",
-    marginHorizontal: Spacing.md,
-  },
   scrollView: {
     flex: 1,
   },
@@ -1564,32 +1491,22 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   },
   heroIdentityText: {
     flex: 1,
+    minWidth: 0,
     gap: Spacing.xs,
   },
+  relationshipTag: { borderRadius: Shape.full, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs },
+  relationshipLabel: Typography.labelMedium,
+  friendTag: { backgroundColor: Colors.primary.container },
+  friendLabel: { color: Colors.primary.onContainer },
+  privateTag: { backgroundColor: Colors.surface.containerHighest },
+  privateLabel: { color: Colors.text.secondary },
   heroName: {
     ...Typography.headlineSmall,
     color: Colors.text.primary,
     fontWeight: "700",
   },
-  heroMetaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-  },
-  typeChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: Colors.surface.containerHighest,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 4,
-    borderRadius: Shape.full,
-    alignSelf: "flex-start",
-  },
-  typeChipText: {
-    ...Typography.labelSmall,
-    color: Colors.text.secondary,
-  },
+  detailBar: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, minHeight: 64,
+    alignItems: "flex-start", justifyContent: "center" },
   heroContactInfo: {
     ...Typography.bodySmall,
     color: Colors.text.muted,

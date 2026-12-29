@@ -3,7 +3,7 @@ import { useFinanceAction } from "@/components/finance/useFinanceAction";
 import { FinanceRow } from "@/components/ui/FinanceRow";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPage";
-import { WalletPicker } from "@/components/ui/WalletPicker";
+import { AccountDropdown } from "@/components/ui/AccountDropdown";
 import { useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
 import type { DateOrder } from "@/store/backup-format";
@@ -20,7 +20,7 @@ import { Alert, Text, View } from "react-native";
 export default function ReconcileScreen() {
     const uid = useAuthStore(state => state.user?.uid);
     const { wallet } = useLocalSearchParams<{ wallet?: string }>();
-    return <SettingsPage title="Reconcile a statement" backFallback="/(tabs)/accounts">{uid && <ReconcileTools key={uid} uid={uid} initialWallet={wallet} />}</SettingsPage>;
+    return <SettingsPage title="Reconcile" backFallback="/(tabs)/accounts">{uid && <ReconcileTools key={uid} uid={uid} initialWallet={wallet} />}</SettingsPage>;
 }
 
 function ReconcileTools({ uid, initialWallet }: { uid: string; initialWallet?: string }) {
@@ -63,7 +63,7 @@ function ReconcileTools({ uid, initialWallet }: { uid: string; initialWallet?: s
     return <>
         <View style={styles.card}>
             <Text style={styles.detail}>Match statement rows to activity already recorded in this account. Suggestions use the same signed amount within three days.</Text>
-            <WalletPicker label="Statement account" wallets={accounts} value={walletId} currency={fallback} disabled={busy}
+            <AccountDropdown label="Statement account" wallets={accounts} value={walletId} currency={fallback} disabled={busy}
                 onChange={id => { setWalletId(id); reset(); }} />
             <Text style={styles.detail}>For dates written as 12/5/2026, select the order your bank uses.</Text>
             <View style={styles.row}>{(["DMY", "MDY"] as const).map(value =>

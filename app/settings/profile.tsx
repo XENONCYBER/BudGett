@@ -1,3 +1,4 @@
+import { BrowseBackButton, SubpageHeader } from "@/components/ui/SettingsPage";
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 // Edit Profile Screen with Firebase backend
@@ -30,7 +31,6 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
 
 export default function EditProfileScreen() {
   const Colors = useColors();
@@ -250,10 +250,10 @@ export default function EditProfileScreen() {
     >
       <ChromeContent chrome={chrome}>
         <ScrollView onScroll={chrome.onScroll} scrollEventThrottle={32}
-          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: chrome.topPadding, paddingBottom: chrome.bottomPadding }]}
           keyboardShouldPersistTaps="handled"
         >
-          <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.content}>
+          <View style={styles.content}>
             {/* Avatar Section */}
             <View style={styles.avatarSection}>
               <Avatar
@@ -558,17 +558,14 @@ export default function EditProfileScreen() {
                 </View>
               </View>
             ))}
-          </Animated.View>
+          </View>
         </ScrollView>
       </ChromeContent>
       <ScrollHeader chrome={chrome}>
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.text.primary} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Edit Profile</Text>
-          <TouchableOpacity
+        <SubpageHeader title="Edit profile"
+          leading={<BrowseBackButton fallback="/(tabs)/profile" />}
+          trailing={<TouchableOpacity
             onPress={handleSave}
             disabled={!canSave}
             style={styles.saveBtn}
@@ -582,8 +579,7 @@ export default function EditProfileScreen() {
                 Save
               </Text>
             )}
-          </TouchableOpacity>
-        </View>
+          </TouchableOpacity>} />
       </ScrollHeader>
     </KeyboardAvoidingView>
   );
@@ -593,27 +589,6 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-  },
-  backBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: Shape.md,
-    backgroundColor: Colors.surface.containerHigh,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: {
-    flexShrink: 1,
-    ...Typography.titleLarge,
-    fontWeight: "700",
-    color: Colors.text.primary,
   },
   saveBtn: {
     paddingHorizontal: Spacing.md,

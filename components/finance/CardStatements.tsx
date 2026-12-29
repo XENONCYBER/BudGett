@@ -8,7 +8,7 @@ import { expressiveColor, Group, groupedCorners, Shape, Spacing, Typography } fr
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Input } from "@/components/ui/Input";
 import { useSettingsPageStyles } from "@/components/ui/SettingsPage";
-import { WalletPicker } from "@/components/ui/WalletPicker";
+import { AccountDropdown } from "@/components/ui/AccountDropdown";
 import { type Account } from "@/store/account-store";
 import { formatMoney, walletCurrency, type CurrencyCode } from "@/store/currency";
 import { remainingStatement, removeCardStatement, saveCardStatement, type CardStatement } from "@/store/finance-accounts";
@@ -63,7 +63,7 @@ export function CardStatements({ uid, accounts, statements, currency, initialWal
             pathname: "/settings/accounts/[id]", params: { id: "new", kind: "credit" },
         })} />
         <OptionSheet visible={form} title={editing ? "Edit statement" : "Add statement"} onClose={() => { if (!busy) setForm(false); }}>
-            <WalletPicker label="Credit card" value={walletId} wallets={cards} currency={currency}
+            <AccountDropdown label="Credit card" value={walletId} wallets={cards} currency={currency}
                 disabled={busy || !!editing} onChange={id => { setWalletId(id); setStartsOn(""); }} />
             <Input label="Billing period start (optional, YYYY-MM-DD)" value={startsOn} onChangeText={setStartsOn} editable={!busy} maxLength={10} />
             <Input label="Statement closing date (YYYY-MM-DD)" value={closeDate} onChangeText={setCloseDate} editable={!editing && !busy} maxLength={10} />

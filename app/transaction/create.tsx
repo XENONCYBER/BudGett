@@ -1,3 +1,4 @@
+import { SubpageHeader } from "@/components/ui/SettingsPage";
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { useBrowseKeyboardVisible } from "@/components/navigation/AddTransactionButton";
@@ -10,7 +11,7 @@ import { Input, SearchInput } from "@/components/ui/Input";
 import { ConnectedGrid } from "@/components/ui/ConnectedGrid";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { WalletCard } from "@/components/ui/WalletCard";
-import { Categories, chartCategoryColor, expressiveColor, Group, groupedCorners, groupedCornersH, Shape, Spacing, Typography, type CategoryKey } from "@/constants/theme";
+import { Categories, chartCategoryColor, expressiveColor, Group, groupPositionFor, groupedCorners, groupedCornersH, Shape, Spacing, Typography, type CategoryKey } from "@/constants/theme";
 import { getValidAccountIcon, useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
 import { useCategoryStore } from "@/store/category-store";
@@ -42,7 +43,9 @@ export default function CreateTransactionScreen() {
   const chrome = useScrollChrome();
   const { account: initialAccount, preset: presetId } = useLocalSearchParams<{ account?: string; preset?: string }>();
   const [preset] = useState(() => useQuickTransactionStore.getState().quickTransactions.find(item => item.id === presetId));
-  const { currency: appCurrency, defaultAccountId, defaultCategoryId } = useSettingsStore();
+  const appCurrency = useSettingsStore(state => state.currency);
+  const defaultAccountId = useSettingsStore(state => state.defaultAccountId);
+  const defaultCategoryId = useSettingsStore(state => state.defaultCategoryId);
   const accounts = useAccountStore(state => state.accounts);
   const snapshot = useAccountStore(state => state.accountSnapshot);
   const uid = useAuthStore(state => state.user?.uid);
@@ -71,7 +74,7 @@ export default function CreateTransactionScreen() {
   const [showPeopleSearch, setShowPeopleSearch] = useState(false);
   const [friendIds, setFriendIds] = useState<string[]>([]);
   const [contactIds, setContactIds] = useState<string[]>([]);
-  const [splitMode, setSplitMode] = useState<SplitMode>("equal");
+  const [splitMode, setSplitMode] = useState<SplitMode>("exact");
   const [splitAmounts, setSplitAmounts] = useState<Record<string, number>>({});
   const [showSplitAmounts, setShowSplitAmounts] = useState(false);
   const [issue, setIssue] = useState<{ field?: "title" | "amount"; message: string }>();
@@ -228,7 +231,7 @@ export default function CreateTransactionScreen() {
       <Stack.Screen options={{ gestureEnabled: !saving }} />
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.flex}>
         <ChromeContent chrome={chrome}>
-          <ScrollView ref={form} onScroll={chrome.onScroll} scrollEventThrottle={32} contentContainerStyle={[styles.form, { paddingTop: chrome.headerHeight }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+          <ScrollView ref={form} onScroll={chrome.onScroll} scrollEventThrottle={32} contentContainerStyle={[styles.form, { paddingTop: chrome.topPadding }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             <View style={styles.heroGroup}><View style={styles.segment}>
               {(["expense", "income"] as const).map(item => {
                 const tint = expressiveColor(Colors, item === "expense" ? "red" : "green");
@@ -325,19 +328,29 @@ export default function CreateTransactionScreen() {
                 {query ? "No people match your search." : "Add friends or contacts in People to split this expense."}
               </Text>}
             </View>}
-            {people.length > 0 && <View style={styles.amountBox}>
-              <Text style={styles.label}>Paid by you · {formatMoney(total, code)} {code}</Text>
-              {shares.slice(0, 3).map(person => <Text style={styles.detail} key={person.key}>
-                {person.name} · {formatMoney(person.amount, code)}
-              </Text>)}
-              {shares.length > 3 && <Text style={styles.detail}>{shares.length - 3} more people</Text>}
-              <Text style={ours < 0 ? styles.error : styles.detail}>
-                {ours < 0 ? "Over-allocated by" : "Remaining · Your share"} · {formatMoney(Math.abs(ours), code)} {code}
-              </Text>
-              {code !== appCurrency && <Text style={styles.error}>Choose a wallet in {appCurrency} for a shared expense.</Text>}
-              <GradientButton title="Adjust split" size="sm"
-                disabled={saving || !total} variant="secondary"
-                onPress={() => { Keyboard.dismiss(); setShowSplitAmounts(true); }} />
+            {people.length > 0 && <View style={styles.splitSummary}>
+              <View style={[styles.splitHero, groupedCorners("first", Shape.xxl)]}>
+                <View style={styles.splitPersonal}>
+                  <MaterialCommunityIcons name="wallet-outline" size={22} color={Colors.primary.onContainer} />
+                  <Text style={styles.splitHeroLabel}>{ours < 0 ? "Over-allocated by" : "You pay"}</Text>
+                  <Text style={[styles.splitHeroAmount, ours < 0 && styles.error]}>
+                    {formatMoney(Math.abs(ours), code)}
+                  </Text>
+                </View>
+                <GradientButton title="Adjust split" size="sm" disabled={saving || !total}
+                  icon={<MaterialCommunityIcons name="tune-variant" size={18} color={Colors.primary.onMain} />}
+                  onPress={() => { Keyboard.dismiss(); setShowSplitAmounts(true); }} />
+              </View>
+              {shares.slice(0, 3).map((person, index, preview) =>
+                <View key={person.key} style={[styles.splitPerson, groupedCorners(groupPositionFor(index + 1, preview.length + 1 + Number(shares.length > 3 || code !== appCurrency)), Shape.xxl)]}>
+                  <Avatar name={person.name} size="sm" />
+                  <Text style={styles.splitPersonLabel}>{person.name}</Text>
+                  <Text style={styles.splitPersonAmount}>{formatMoney(person.amount, code)}</Text>
+                </View>)}
+              {(shares.length > 3 || code !== appCurrency) && <View style={[styles.splitFoot, groupedCorners("last", Shape.xxl)]}>
+                {shares.length > 3 && <Text style={styles.detail}>+{shares.length - 3} more</Text>}
+                {code !== appCurrency && <Text style={styles.error}>Choose a wallet in {appCurrency} for a shared expense.</Text>}
+              </View>}
             </View>}
           </ScrollView>
         </ChromeContent>
@@ -348,12 +361,10 @@ export default function CreateTransactionScreen() {
         </View>
       </KeyboardAvoidingView>
       <ScrollHeader chrome={chrome}>
-        <View style={styles.header}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close add transaction" disabled={saving} onPress={back} style={styles.close}>
+        <SubpageHeader title="New transaction"
+          leading={<Pressable accessibilityRole="button" accessibilityLabel="Close add transaction" disabled={saving} onPress={back} style={styles.close}>
             <MaterialCommunityIcons name="close" size={24} color={Colors.text.primary} />
-          </Pressable>
-          <Text accessibilityRole="header" style={styles.title}>New Transaction</Text>
-        </View>
+          </Pressable>} />
       </ScrollHeader>
 
       <OptionSheet visible={sheet === "account"} title="Choose account" onClose={() => setSheet(undefined)}>
@@ -397,11 +408,10 @@ export default function CreateTransactionScreen() {
           </Suspense>
         </View>
       </OptionSheet>}
-      {showSplitAmounts && <SplitOptionModal visible onClose={() => setShowSplitAmounts(false)}
-        onConfirm={(mode, amounts) => { setSplitMode(mode); setSplitAmounts(amounts); clearIssue(); }}
+      <SplitOptionModal visible={showSplitAmounts} onClose={() => setShowSplitAmounts(false)}
+        onConfirm={(mode, amounts) => { setSplitMode(mode); setSplitAmounts(mode === "exact" ? amounts : {}); clearIssue(); }}
         totalAmount={total} selectedFriendIds={friendIds} selectedContactIds={contactIds}
-        currentMode={splitMode} currentAmounts={splitMode === "equal"
-          ? Object.fromEntries(shares.map(person => [person.key, person.amount])) : splitAmounts} currency={code} />}
+        currentMode={splitMode} currentAmounts={splitAmounts} currency={code} />
     </View>
   );
 }
@@ -435,10 +445,7 @@ function SplitPeopleGroup({ title, people, selected, saving, onSelect }: {
 const useStyles = createThemedStyles(Colors => StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.surface.background },
   flex: { flex: 1 },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: Spacing.sm,
-    paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm },
   close: { width: 48, height: 48, borderRadius: Shape.full, alignItems: "center", justifyContent: "center" },
-  title: { ...Typography.titleLarge, flex: 1, marginRight: 48, textAlign: "center", color: Colors.text.primary },
   form: { padding: Spacing.xl, gap: Spacing.lg },
   heroGroup: { gap: Group.gap },
   segment: { flexDirection: "row", gap: Group.gap },
@@ -457,7 +464,17 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   amountSymbol: Typography.amountLarge,
   fieldFocused: { borderColor: Colors.primary.main },
   fieldError: { borderColor: Colors.error },
-  amountBox: { padding: Spacing.md, backgroundColor: Colors.surface.containerHigh, borderRadius: Shape.lg, gap: Spacing.xs },
+  splitSummary: { gap: Group.gap },
+  splitHero: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: Spacing.sm,
+    backgroundColor: Colors.primary.container, padding: Spacing.md },
+  splitPersonal: { flex: 1, minWidth: 120, gap: Spacing.xs },
+  splitHeroLabel: { ...Typography.labelLarge, color: Colors.primary.onContainer },
+  splitHeroAmount: { ...Typography.displaySmall, color: Colors.primary.onContainer },
+  splitPerson: { flexDirection: "row", alignItems: "center", gap: Spacing.sm, padding: Spacing.md,
+    backgroundColor: Colors.surface.containerHigh },
+  splitPersonLabel: { ...Typography.labelLarge, color: Colors.text.primary, flex: 1 },
+  splitPersonAmount: { ...Typography.financialValue, color: Colors.text.primary },
+  splitFoot: { padding: Spacing.md, backgroundColor: Colors.surface.container, gap: Spacing.xs },
   split: { gap: Spacing.md },
   splitControls: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: Spacing.xs },
   selectedPeople: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: Spacing.xs,

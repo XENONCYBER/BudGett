@@ -3,7 +3,7 @@ import { FinanceRow } from "@/components/ui/FinanceRow";
 import { Input } from "@/components/ui/Input";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPage";
-import { WalletPicker } from "@/components/ui/WalletPicker";
+import { AccountDropdown } from "@/components/ui/AccountDropdown";
 import { budgettBackendEnabled } from "@/config/backend";
 import { db } from "@/config/firebase";
 import { useAccountStore } from "@/store/account-store";
@@ -28,7 +28,8 @@ export default function RecordSettlementScreen() {
   const accounts = useAccountStore(state => state.accounts);
   const request = useTransactionStore(state => state.settlements.find(item => item.id === requestId));
   const snapshot = useTransactionStore(state => state.settlementSnapshot);
-  const { currency: fallback, defaultAccountId } = useSettingsStore();
+  const fallback = useSettingsStore(state => state.currency);
+  const defaultAccountId = useSettingsStore(state => state.defaultAccountId);
   const [friend, setFriend] = useState(friendId === "new" ? undefined : friendId);
   const [walletId, setWallet] = useState<string>();
   const [amount, setAmount] = useState<string>();
@@ -124,7 +125,7 @@ export default function RecordSettlementScreen() {
       {owes && <Text style={styles.detail}>Record a payment you already made outside Budgett. The recipient can confirm receipt.</Text>}
     </View>}
     {owes && !cannotRespond && <>
-      <WalletPicker label="Paid from" value={wallet?.id ?? ""} wallets={eligible} currency={code} disabled={saving} onChange={setWallet} />
+      <AccountDropdown label="Paid from" value={wallet?.id ?? ""} wallets={eligible} currency={code} disabled={saving} onChange={setWallet} />
     </>}
     {(owes || theyOwe) && !cannotRespond && <Input label={`${theyOwe ? "Amount requested" : "Amount paid"} (${code})`}
       value={shownAmount} onChangeText={setAmount} editable={!saving} keyboardType="decimal-pad" />}

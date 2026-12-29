@@ -8,7 +8,7 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { ConnectedSegments } from "@/components/ui/ConnectedSegments";
 import { useFinanceAction } from "@/components/finance/useFinanceAction";
 import { GradientButton } from "@/components/ui/Button";
-import { WalletPicker } from "@/components/ui/WalletPicker";
+import { AccountDropdown } from "@/components/ui/AccountDropdown";
 import { formatMoney, walletCurrency } from "@/store/currency";
 import { Input } from "@/components/ui/Input";
 import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPage";
@@ -168,7 +168,7 @@ function RecurringSection({ uid }: { uid: string }) {
                 <Input label="Name" value={title} onChangeText={setTitle} maxLength={100} editable={!busy} />
                 <Input label={`Amount (${editCurrency})`} value={amount} onChangeText={setAmount}
                     keyboardType="decimal-pad" editable={!busy} />
-                <WalletPicker label={type === "income" ? "Deposit into wallet" : "Pay from wallet"} value={walletId}
+                <AccountDropdown label={type === "income" ? "Deposit into wallet" : "Pay from wallet"} value={walletId}
                     wallets={accounts} currency={currency} disabled={busy} onChange={id => {
                         const after = walletCurrency(accounts.find(wallet => wallet.id === id), currency);
                         if (editCurrency !== after) setAmount("");

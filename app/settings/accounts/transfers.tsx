@@ -6,7 +6,7 @@ import { FinanceRow } from "@/components/ui/FinanceRow";
 import { Input } from "@/components/ui/Input";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPage";
-import { WalletPicker } from "@/components/ui/WalletPicker";
+import { AccountDropdown } from "@/components/ui/AccountDropdown";
 import { useFinanceAction } from "@/components/finance/useFinanceAction";
 import { useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
@@ -29,7 +29,7 @@ export default function TransfersScreen() {
     const uid = useAuthStore(state => state.user?.uid);
     const { from, to, statement, mode } = useLocalSearchParams<{ from?: string; to?: string; statement?: string; mode?: string }>();
     const allocate = mode === "allocate" && !!to && !!statement;
-    return <SettingsPage title={allocate ? "Apply existing payment" : "Wallet transfers"} backFallback="/(tabs)/accounts">
+    return <SettingsPage title={allocate ? "Apply payment" : "Wallet transfers"} backFallback="/(tabs)/accounts">
         {uid && <TransferTools key={uid + (allocate ? statement : "")} uid={uid}
             initialSource={from} initialDestination={to} initialStatement={statement} allocationOnly={allocate} />}
     </SettingsPage>;
@@ -153,14 +153,14 @@ function TransferTools({ uid, initialSource, initialDestination, initialStatemen
         </View> : <View style={design.form}>
           <View style={[design.panel, groupedCorners("first", Shape.xxl)]}>
             <Text accessibilityRole="header" style={styles.label}>Transfer route</Text>
-            <WalletPicker label="From" wallets={wallets.filter(item => item.type !== "credit")} value={sourceId} currency={fallback}
+            <AccountDropdown label="From" wallets={wallets.filter(item => item.type !== "credit")} value={sourceId} currency={fallback}
                 exclude={destinationId} disabled={busy} onChange={id => {
                     const next = wallets.find(item => item.id === id);
                     if (source && walletCurrency(next, fallback) !== sourceCurrency) { setSent(""); setReceived(""); }
                     setSourceId(id);
                 }} />
             <MaterialCommunityIcons name="arrow-down" size={19} color={colors.primary.main} style={design.direction} />
-            <WalletPicker label="To" wallets={wallets} value={destinationId} currency={fallback}
+            <AccountDropdown label="To" wallets={wallets} value={destinationId} currency={fallback}
                 exclude={sourceId} disabled={busy} onChange={id => {
                     if (id !== destinationId) { setReceived(""); setStatementId(undefined); }
                     setDestinationId(id);

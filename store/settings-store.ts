@@ -8,6 +8,18 @@ import { CURRENCIES, formatMoney, type CurrencyCode } from './currency';
 
 export { CURRENCIES, type CurrencyCode } from './currency';
 export type AppearancePreference = "system" | "light" | "dark" | "amoled";
+export const appearanceLabels: Record<AppearancePreference, string> = {
+  system: "System default", light: "Light", dark: "Dark grey", amoled: "AMOLED black",
+};
+
+type NavigationBlurStrength = number | "light" | "medium" | "strong";
+
+export function navigationBlurPercent(strength: NavigationBlurStrength): number {
+    if (typeof strength === "number" && Number.isFinite(strength)) {
+        return Math.max(0, Math.min(100, Math.round(strength)));
+    }
+    return strength === "light" ? 24 : strength === "strong" ? 90 : 48;
+}
 export type NotificationKind = 'transaction' | 'settlement' | 'friend_request' | 'reminder';
 const defaultNotificationPreferences: Record<NotificationKind, boolean> = {
     transaction: true, settlement: true, friend_request: true, reminder: true,
@@ -16,6 +28,12 @@ const defaultNotificationPreferences: Record<NotificationKind, boolean> = {
 interface SettingsState {
     currency: CurrencyCode;
     appearance: AppearancePreference;
+    navigationBlur: boolean;
+    navigationTintOpacity: number | null;
+    setNavigationTintOpacity: (opacity: number) => void;
+    navigationBlurStrength: NavigationBlurStrength;
+    setNavigationBlur: (enabled: boolean) => void;
+    setNavigationBlurStrength: (strength: number) => void;
     themeColor: ThemeColor;
     setThemeColor: (color: ThemeColor) => void;
     defaultAccountId: string | null;
@@ -42,6 +60,12 @@ export const useSettingsStore = create<SettingsState>()(
     persist(
         (set, get) => ({
             appearance: 'dark',
+            navigationBlur: true,
+            navigationTintOpacity: null,
+            setNavigationTintOpacity: (navigationTintOpacity) => set({ navigationTintOpacity }),
+            navigationBlurStrength: 48,
+            setNavigationBlur: (navigationBlur) => set({ navigationBlur }),
+            setNavigationBlurStrength: (navigationBlurStrength) => set({ navigationBlurStrength }),
             themeColor: 'lavender',
             setThemeColor: (themeColor) => set({ themeColor }),
             currency: 'INR', // Default to INR

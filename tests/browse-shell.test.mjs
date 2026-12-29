@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { DOCK_TAB_COUNT, shouldStackDock } from "../components/navigation/dock-layout.ts";
+import { DOCK_TAB_COUNT, dockSlotGeometry, shouldStackDock, TRACK_PADDING } from "../components/navigation/dock-layout.ts";
 import { BudgettPalettes, Categories, chartCategoryColor, expressiveColor, foregroundOnTint, Spacing } from "../constants/theme.ts";
 
 test("application screens and providers share Expo Router's navigation context", () => {
@@ -26,6 +26,19 @@ test("the dock reserves enough space for five tabs, an expanded label, and the s
     assert.equal(stacks(390, 1, 16), true);
     assert.equal(stacks(411, 1.3), false);
     assert.equal(stacks(411, 1.5), true);
+});
+
+test("animated dock slots keep adjacent hit areas throughout a retarget", () => {
+    for (const allocation of [[1, 0, 0, 0, 0], [0.3, 0, 0, 0.7, 0], [0.18, 0, 0.4, 0.42, 0], [0, 0, 1, 0, 0]]) {
+        let edge = TRACK_PADDING;
+        for (let index = 0; index < DOCK_TAB_COUNT; index++) {
+            const slot = dockSlotGeometry(index, 44, 80, allocation);
+            assert.ok(Math.abs(slot.left - edge) < 1e-8);
+            assert.ok(slot.width >= 44);
+            edge += slot.width;
+        }
+        assert.ok(Math.abs(edge - (TRACK_PADDING + DOCK_TAB_COUNT * 44 + 80)) < 1e-8);
+    }
 });
 
 function luminance(color) {

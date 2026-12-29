@@ -129,16 +129,29 @@ export function watchTransactions(
     const ready = new Set<number>();
     const confirmed = new Set<number>();
 
+    let published = false;
+    let publishedComplete = false;
+    let publishedEntries: Transaction[] = [];
+
     const update = (index: number, snapshot: QuerySnapshot) => {
-        for (const change of snapshot.docChanges()) {
+        const changes = snapshot.docChanges();
+        for (const change of changes) {
             if (change.type === 'removed') results[index].delete(change.doc.id);
             else results[index].set(change.doc.id, mapTransaction(change.doc));
         }
         if (!snapshot.metadata.fromCache) confirmed.add(index);
         ready.add(index);
         if (ready.size !== filters.length) return;
-        const byId = new Map([...results[0], ...results[1]]);
-        onData([...byId.values()].sort((a, b) => b.date.getTime() - a.date.getTime()), confirmed.size === filters.length);
+        const complete = confirmed.size === filters.length;
+        if (!published || changes.length) {
+            const byId = new Map([...results[0], ...results[1]]);
+            publishedEntries = [...byId.values()].sort((a, b) => b.date.getTime() - a.date.getTime());
+        } else if (publishedComplete === complete) {
+            return;
+        }
+        published = true;
+        publishedComplete = complete;
+        onData(publishedEntries, complete);
     };
 
     const stop = filters.map((filter, index) =>

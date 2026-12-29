@@ -1,10 +1,15 @@
+import { DropdownLayer } from "@/components/ui/DropdownLayer";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
-import { Group, Shape, Spacing, Typography } from "@/constants/theme";
+import { Group, Motion, Shape, Spacing, Typography } from "@/constants/theme";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+const openMotion = { duration: Motion.surfaceOpenDuration, easing: Easing.bezier(...Motion.surfaceEasing), reduceMotion: ReduceMotion.System };
+const closeMotion = { duration: Motion.surfaceCloseDuration, easing: Easing.bezier(...Motion.effectEasing), reduceMotion: ReduceMotion.System };
 
 type SheetProps = {
   visible: boolean;
@@ -14,18 +19,50 @@ type SheetProps = {
   onClose: () => void;
   closeLabel?: string;
   tonal?: boolean;
+  animateDismissal?: boolean;
 };
 
-export function OptionSheet({ visible, ...props }: SheetProps) {
-  return visible ? <OpenSheet {...props} /> : null;
+export function OptionSheet({ visible, animateDismissal = false, ...props }: SheetProps) {
+  const reduceMotion = useReducedMotion();
+  const retainForExit = animateDismissal && !reduceMotion;
+  const [presented, setPresented] = useState(false);
+  const unmount = useCallback(() => setPresented(false), []);
+  if (visible && retainForExit && !presented) setPresented(true);
+
+  return visible || (retainForExit && presented)
+    ? <OpenSheet {...props} open={visible} onExit={unmount} reduceMotion={reduceMotion} />
+    : null;
 }
 
-function OpenSheet({ title, children, footer, onClose, closeLabel = "Close", tonal }: Omit<SheetProps, "visible">) {
+function OpenSheet({ title, children, footer, onClose, closeLabel = "Close", tonal, open, onExit, reduceMotion }:
+  Omit<SheetProps, "visible" | "animateDismissal"> & { open: boolean; onExit: () => void; reduceMotion: boolean }) {
   const colors = useColors();
   const styles = useStyles();
   const { top, bottom } = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
-  const reduceMotion = useReducedMotion();
+  const [windowShown, setWindowShown] = useState(false);
+  const openRef = useRef(open);
+  const progress = useSharedValue(reduceMotion ? 1 : 0);
+  useLayoutEffect(() => { openRef.current = open; }, [open]);
+  const finishExit = useCallback(() => {
+    if (!openRef.current) onExit();
+  }, [onExit]);
+  useEffect(() => {
+    if (open) {
+      if (windowShown) progress.set(withTiming(1, openMotion));
+    } else if (!windowShown) {
+      finishExit();
+    } else {
+      progress.set(withTiming(0, closeMotion, finished => {
+        if (finished) scheduleOnRN(finishExit);
+      }));
+    }
+  }, [open, windowShown, progress, finishExit]);
+  const scrimMotion = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  const surfaceMotion = useAnimatedStyle(() => ({
+    opacity: Math.min(1, progress.get() * 1.35),
+    transform: [{ translateY: (1 - progress.get()) * 24 }],
+  }));
   const [viewport, setViewport] = useState(0);
   const [keyboardTop, setKeyboardTop] = useState<number>();
   const [headerHeight, setHeaderHeight] = useState(68);
@@ -33,20 +70,28 @@ function OpenSheet({ title, children, footer, onClose, closeLabel = "Close", ton
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
 
+  const revealFrame = useRef<number | undefined>(undefined);
   const revealFocusedField = () => {
-    if (Platform.OS === "web") return;
-    const input = TextInput.State.currentlyFocusedInput();
-    if (!input) return;
-    scroll.current?.getNativeScrollRef()?.measureInWindow((_left, top, _width, height) => {
-      input.measureInWindow((_x, y, _w, fieldHeight) => {
-        if (TextInput.State.currentlyFocusedInput() !== input || fieldHeight <= 0) return;
-        const gap = Spacing.sm;
-        const delta = fieldHeight >= height ? y - top : y < top + gap
-          ? y - top - gap : Math.max(0, y + fieldHeight + gap - top - height);
-        if (delta) scroll.current?.scrollTo({ y: Math.max(0, offset.current + delta), animated: false });
+    if (Platform.OS === "web" || revealFrame.current !== undefined) return;
+    revealFrame.current = requestAnimationFrame(() => {
+      revealFrame.current = undefined;
+      const input = TextInput.State.currentlyFocusedInput();
+      if (!input) return;
+      scroll.current?.getNativeScrollRef()?.measureInWindow((_left, top, _width, height) => {
+        input.measureInWindow((_x, y, _w, fieldHeight) => {
+          if (TextInput.State.currentlyFocusedInput() !== input || fieldHeight <= 0) return;
+          const gap = Spacing.sm;
+          const delta = fieldHeight >= height ? y - top : y < top + gap
+            ? y - top - gap : Math.max(0, y + fieldHeight + gap - top - height);
+          if (delta) scroll.current?.scrollTo({ y: Math.max(0, offset.current + delta), animated: false });
+        });
       });
     });
   };
+
+  useEffect(() => () => {
+    if (revealFrame.current !== undefined) cancelAnimationFrame(revealFrame.current);
+  }, []);
 
   useEffect(() => {
     if (Platform.OS !== "android") return;
@@ -68,13 +113,17 @@ function OpenSheet({ title, children, footer, onClose, closeLabel = "Close", ton
   const action = footer && <View style={styles.footer} onLayout={event => setFooterHeight(event.nativeEvent.layout.height)}>
     {footer}
   </View>;
-  const close = () => { Keyboard.dismiss(); onClose(); };
+  const dismissMenu = useRef<(() => boolean) | null>(null);
+  const close = () => { if (open) { Keyboard.dismiss(); onClose(); } };
 
-  return <Modal visible transparent hardwareAccelerated animationType={reduceMotion ? "none" : tonal ? "slide" : "fade"} onRequestClose={close}>
+  return <Modal visible transparent hardwareAccelerated animationType="none" onShow={() => setWindowShown(true)} onRequestClose={() => { if (!dismissMenu.current?.()) close(); }}>
     <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <View style={styles.viewport} onLayout={event => setViewport(event.nativeEvent.layout.height)}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessible={false} />
-        <View accessibilityViewIsModal style={[styles.sheet, tonal && styles.tonal,
+      <DropdownLayer dismissRef={dismissMenu}>
+      <View style={styles.viewport} pointerEvents={open ? "auto" : "none"} aria-hidden={!open} onLayout={event => setViewport(event.nativeEvent.layout.height)}>
+        <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, scrimMotion]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={close} accessible={false} />
+        </Animated.View>
+        <Animated.View accessibilityViewIsModal style={[styles.sheet, tonal && styles.tonal, surfaceMotion,
           { paddingBottom: floor, marginBottom: keyboardOverlap }]}>
           <View onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
             <View style={styles.handle} />
@@ -95,14 +144,16 @@ function OpenSheet({ title, children, footer, onClose, closeLabel = "Close", ton
             {!pinFooter && action}
           </ScrollView>
           {pinFooter && action}
-        </View>
+        </Animated.View>
       </View>
+      </DropdownLayer>
     </KeyboardAvoidingView>
   </Modal>;
 }
 
 const useStyles = createThemedStyles(colors => StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: "#000A" },
+  overlay: { flex: 1 },
+  backdrop: { backgroundColor: "#000A" },
   viewport: { flex: 1, justifyContent: "flex-end" },
   sheet: { borderTopLeftRadius: Shape.xxl, borderTopRightRadius: Shape.xxl,
     backgroundColor: colors.surface.container, paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm },

@@ -14,7 +14,6 @@ import {
 import { create } from 'zustand';
 import { changeSharedEntries, createSharedEntry } from './shared-ledger';
 import { useAuthStore } from './auth-store';
-import { useNotificationStore } from './notification-store';
 
 export type SharedTransactionStatus = 'pending' | 'approved';
 
@@ -89,12 +88,6 @@ export const useSharedTransactionStore = create<SharedTransactionState>((set, ge
         set({ loading: true, error: null });
         try {
             const id = await createSharedEntry(data);
-            useNotificationStore.getState().addNotification({
-                type: "transaction", title: "Split Created",
-                message: `You split "${data.title}" with ${data.participantName}`,
-                data: { sharedTransactionId: id, amount: data.participantAmount, creatorUid: data.creatorUid },
-                relatedTransactionId: id, fromUid: data.creatorUid, ownerUid: data.creatorUid,
-            });
             return id;
         } catch (error: any) {
             set({ error: error.message });

@@ -49,11 +49,11 @@ export function useDeviceNotifications(uid: string | undefined) {
                 if (!enabled || (recipientUid && recipientUid !== uid)) return;
                 // Expo SDK 54 serializes the Android date in milliseconds and iOS in seconds.
                 const deliveredAt = date > 0 && date < 1e11 ? date * 1000 : date;
-                if (deliveredAt && Date.now() - deliveredAt > 15 * 86400000) { router.push("/notifications"); return; }
+                if (deliveredAt && Date.now() - deliveredAt > 15 * 86400000) { router.push("/(tabs)"); return; }
                 if (screen === "people") {
                     router.push({ pathname: "/(tabs)/friends", params: kind === "friend_request" ? { section: "requests" } : {} });
                 } else {
-                    router.push(routeForNotification(screen) ?? "/notifications");
+                    router.push(routeForNotification(screen) ?? "/(tabs)");
                 }
             };
             if (enabled) open(api.getLastNotificationResponse());

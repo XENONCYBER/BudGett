@@ -4,7 +4,7 @@ import { FinanceRow } from "@/components/ui/FinanceRow";
 import { Input } from "@/components/ui/Input";
 import { useSettingsPageStyles } from "@/components/ui/SettingsPage";
 import { OptionSheet } from "@/components/ui/OptionSheet";
-import { WalletPicker } from "@/components/ui/WalletPicker";
+import { AccountDropdown } from "@/components/ui/AccountDropdown";
 import type { Account } from "@/store/account-store";
 import { readCsv } from "@/store/backup-format";
 import { formatCurrencyTotals, formatMoney, walletCurrency, type CurrencyCode } from "@/store/currency";
@@ -212,7 +212,7 @@ export function Portfolio({ uid, accounts, positions, fallback, initialWallet, c
             onClose={closeForm}>
             {!!form && <View style={styles.section}>
                 {form === "opening" && <>
-                    <WalletPicker label="Investment account" value={brokerId} wallets={brokers} currency={fallback} disabled={busy}
+                    <AccountDropdown label="Investment account" value={brokerId} wallets={brokers} currency={fallback} disabled={busy}
                         onChange={id => { setBrokerId(id); setFilePreview(undefined); }} />
                     <Text style={styles.detail}>Opening holdings represent investments you already own. Use zero quantity and cost to set up a new symbol before your first purchase.</Text>
                     <Input label="Symbol" placeholder="e.g. VOO" value={symbol} onChangeText={setSymbol} autoCapitalize="characters" maxLength={24} editable={!busy} />
@@ -223,7 +223,7 @@ export function Portfolio({ uid, accounts, positions, fallback, initialWallet, c
                     value={amount} onChangeText={setAmount} keyboardType="decimal-pad" editable={!busy} />}
                 {(form === "opening" || form === "price") && <Input label={`Price per unit (${code})`}
                     value={price} onChangeText={setPrice} keyboardType="decimal-pad" editable={!busy} />}
-                {form === "dividend" && <WalletPicker label="Deposit into" value={cashWallet}
+                {form === "dividend" && <AccountDropdown label="Deposit into" value={cashWallet}
                     wallets={accounts.filter(account => account.type !== "credit" && walletCurrency(account, fallback) === code)}
                     currency={fallback} disabled={busy} onChange={setCashWallet} />}
                 <View style={styles.row}>

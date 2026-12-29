@@ -28,6 +28,10 @@ module.exports = ({ config }) => {
     return [name, { ...options, android: { ...options.android, buildArchs: ['arm64-v8a'] } }];
   });
 
+  if (process.env.BUDGETT_ANDROID_PROFILEABLE === '1') {
+    plugins.push('./plugins/withAndroidProfiling');
+  }
+
   const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || local.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ||
     '475417108980-9cag80u7h8pmic0e7psuio3gdnts6b77.apps.googleusercontent.com';
   const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || local.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;

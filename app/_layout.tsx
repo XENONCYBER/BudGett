@@ -29,19 +29,19 @@ function useFirebaseSubscriptions(uid: string | undefined) {
   const creating = area === "transaction" && screen === "create";
   const needsFriends = peopleTab || personScreen || settlementScreen || creating;
   const needsContacts = peopleTab || personScreen || creating;
-  const needsPendingSettlements = settlementScreen || area === "notifications";
+  const needsPendingSettlements = settlementScreen;
   const needsSettlements = needsPendingSettlements || (area === "(tabs)" && screen === "activity");
-  const needsRequests = peopleTab || area === "notifications";
+  const needsRequests = peopleTab;
+  const needsRecentTransactions = (area === "(tabs)" && ["activity", "stats", "category"].includes(screen)) ||
+    (area === "transaction" && screen === "[id]");
 
   useEffect(() => {
-    if (!uid) return;
-    const stopAccounts = useAccountStore.getState().subscribeToAccounts(uid);
-    const stopTransactions = useTransactionStore.getState().subscribeToTransactions(uid);
-    return () => {
-      stopAccounts();
-      stopTransactions();
-    };
+    if (uid) return useAccountStore.getState().subscribeToAccounts(uid);
   }, [uid]);
+
+  useEffect(() => {
+    if (uid && needsRecentTransactions) return useTransactionStore.getState().subscribeToTransactions(uid);
+  }, [uid, needsRecentTransactions]);
 
   useEffect(() => {
     if (!uid) return;
@@ -164,109 +164,28 @@ function RootNavigator() {
               headerTintColor: Colors.text.primary,
               contentStyle: { backgroundColor: Colors.surface.background },
               animation: reduceMotion ? "none" : "default",
-              fullScreenGestureEnabled: true,
-              gestureDirection: "horizontal",
+              headerShown: false,
             }}
           >
             <Stack.Screen name="(auth)" options={{ headerShown: false }} />
             <Stack.Protected guard={!initialized || !!uid}>
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen
-                name="notifications"
-                options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "slide_from_right",
-                  animationDuration: 150,
-                }}
-              />
-              <Stack.Screen
-                name="transaction/create"
-                options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "fade_from_bottom",
-                  animationDuration: Motion.addTransitionDuration,
-                  gestureEnabled: true,
-                  gestureDirection: "vertical",
-                }}
-              />
-              <Stack.Screen
-                name="transaction/[id]"
-                options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "slide_from_right",
-                  animationDuration: 150,
-                }}
-              />
-              <Stack.Screen
-                name="settings"
-                options={{
-                  presentation: "fullScreenModal",
-                  title: "Settings",
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "slide_from_right",
-                  animationDuration: 150,
-                }}
-              />
-              <Stack.Screen
-                name="settings/accounts"
-                options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "slide_from_right",
-                  animationDuration: 150,
-                }}
-              />
-              <Stack.Screen
-                name="settings/profile"
-                options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "slide_from_right",
-                  animationDuration: 150,
-                }}
-              />
-              <Stack.Screen
-                name="settings/defaults"
-                options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "slide_from_right",
-                  animationDuration: 150,
-                }}
-              />
-              <Stack.Screen
-                name="settings/notifications"
-                options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "slide_from_right",
-                  animationDuration: 150,
-                }}
-              />
-              <Stack.Screen name="settings/backup" options={{ headerShown: false }} />
-              <Stack.Screen name="settings/planner" options={{ headerShown: false }} />
-              <Stack.Screen
-                name="settings/categories"
-                options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "slide_from_right",
-                  animationDuration: 150,
-                }}
-              />
-              <Stack.Screen
-                name="settings/quick-transactions"
-                options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: Colors.surface.background },
-                  animation: reduceMotion ? "none" : "slide_from_right",
-                  animationDuration: 150,
-                }}
-              />
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="transaction/create" options={{
+                animation: reduceMotion ? "none" : "slide_from_bottom",
+                animationDuration: Motion.addTransitionDuration,
+                gestureDirection: "vertical",
+              }} />
+              <Stack.Screen name="transaction/[id]" />
+              <Stack.Screen name="settings" />
+              <Stack.Screen name="settings/accounts" />
+              <Stack.Screen name="settings/profile" />
+              <Stack.Screen name="settings/defaults" />
+              <Stack.Screen name="settings/notifications" />
+              <Stack.Screen name="settings/appearance" />
+              <Stack.Screen name="settings/backup" />
+              <Stack.Screen name="settings/planner" />
+              <Stack.Screen name="settings/categories" />
+              <Stack.Screen name="settings/quick-transactions" />
             </Stack.Protected>
           </Stack>
           {!ready && (

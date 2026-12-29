@@ -28,20 +28,22 @@ export function BudgettThemeProvider({ children }: { children: ReactNode }) {
     void SystemUI.setBackgroundColorAsync(colors.surface.background).catch(() => {});
   }, [colors.surface.background]);
 
+  const navigationTheme = useMemo(() => ({
+    ...base,
+    colors: {
+      ...base.colors,
+      background: colors.surface.background,
+      card: colors.surface.container,
+      primary: colors.primary.main,
+      text: colors.text.primary,
+      border: colors.outline,
+      notification: colors.error,
+    },
+  }), [base, colors]);
+
   return (
     <AppearanceContext.Provider value={theme}>
-      <ThemeProvider value={{
-        ...base,
-        colors: {
-          ...base.colors,
-          background: colors.surface.background,
-          card: colors.surface.container,
-          primary: colors.primary.main,
-          text: colors.text.primary,
-          border: colors.outline,
-          notification: colors.error,
-        },
-      }}>
+      <ThemeProvider value={navigationTheme}>
         {children}
       </ThemeProvider>
     </AppearanceContext.Provider>

@@ -1,4 +1,4 @@
-import { ChoiceTiles, CurrencyChoices } from "@/components/ui/ChoiceTiles";
+import { CurrencyChoices } from "@/components/ui/ChoiceTiles";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
@@ -6,29 +6,22 @@ import { GradientButton } from "@/components/ui/Button";
 import { FinanceRow } from "@/components/ui/FinanceRow";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { useSettingsPageStyles } from "@/components/ui/SettingsPage";
-import { Categories, Group, groupedCorners, Shape, Spacing, themeColors, type ThemeColor, type CategoryKey } from "@/constants/theme";
+import { Categories, Group, groupedCorners, Spacing, themeColors, type CategoryKey } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
 import { useCategoryStore } from "@/store/category-store";
 import { CURRENCIES, type CurrencyCode } from "@/store/currency";
-import { useSettingsStore, type AppearancePreference } from "@/store/settings-store";
+import { appearanceLabels, useSettingsStore } from "@/store/settings-store";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Platform, StyleSheet, Switch, Text, View } from "react-native";
-
-const appearances: Record<AppearancePreference, string> = {
-  system: "System default", light: "Light", dark: "Dark grey", amoled: "AMOLED black",
-};
 
 export function ProfilePreferences() {
   const styles = useSettingsPageStyles();
   const colors = useColors();
   const groups = useGroupStyles();
   const appearance = useSettingsStore(state => state.appearance);
-  const setAppearance = useSettingsStore(state => state.setAppearance);
   const themeColor = useSettingsStore(state => state.themeColor);
-  const setThemeColor = useSettingsStore(state => state.setThemeColor);
-  const [appearancePicker, setAppearancePicker] = useState(false);
   const currency = useSettingsStore(state => state.currency);
   const setCurrency = useSettingsStore(state => state.setCurrency);
   const haptic = useSettingsStore(state => state.hapticEnabled);
@@ -95,8 +88,8 @@ export function ProfilePreferences() {
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.label}>On this device</Text>
       <View style={groups.rows}>
-        <FinanceRow title="Appearance" detail={appearances[appearance]} icon="theme-light-dark" groupPosition="first"
-          onPress={() => setAppearancePicker(true)} />
+        <FinanceRow title="Appearance" detail={`${appearanceLabels[appearance]} · ${themeColors[themeColor]?.label ?? "Lavender"}`} icon="theme-light-dark" groupPosition="first"
+          onPress={() => router.push("/settings/appearance")} />
         <FinanceRow groupPosition={Platform.OS === "android" ? "middle" : "last"} title="Device notifications" detail={alerts ? "Preferences enabled" : "Off"} icon="bell-outline"
           onPress={() => router.push("/settings/notifications")} />
         {Platform.OS === "android" && <View style={[styles.row, groups.toggle, groupedCorners("last")]}>
@@ -111,19 +104,6 @@ export function ProfilePreferences() {
     <ConfirmDialog visible={confirmSignOut} onClose={() => setConfirmSignOut(false)} onConfirm={signOut}
       title="Sign out of Budgett?" message="Sign in to the same account to return to your records."
       confirmText="Sign out" variant="danger" icon="logout" iconColor={colors.error} />
-    <OptionSheet visible={appearancePicker} title="Appearance" onClose={() => setAppearancePicker(false)}>
-      <Text style={styles.label}>Display mode</Text>
-      {(Object.keys(appearances) as AppearancePreference[]).map(value => <FinanceRow key={value}
-        title={appearances[value]} icon={value === "light" ? "white-balance-sunny" : value === "system" ? "cellphone" : "weather-night"}
-        selected={value === appearance} onPress={() => setAppearance(value)} />)}
-      <Text style={styles.label}>Theme color</Text>
-      <ChoiceTiles value={themeColor} onChange={value => setThemeColor(value as ThemeColor)}
-        items={(Object.keys(themeColors) as ThemeColor[]).map(value => ({
-          value, label: themeColors[value].label,
-          art: <View style={[groups.swatch, { backgroundColor: themeColors[value].dark[0] }]} />,
-        }))} />
-      <GradientButton title="Done" onPress={() => setAppearancePicker(false)} />
-    </OptionSheet>
     <OptionSheet visible={currencyPicker} title="Default currency" onClose={() => setCurrencyPicker(false)}>
       <Text style={styles.detail}>This is used for shared expenses and older accounts without an assigned currency.</Text>
       <CurrencyChoices value={currency} onChange={code => {
@@ -142,7 +122,6 @@ export function ProfilePreferences() {
 }
 
 const useGroupStyles = createThemedStyles(colors => StyleSheet.create({
-  swatch: { width: 26, height: 26, borderRadius: Shape.full },
   rows: { gap: Group.gap },
   toggle: { backgroundColor: colors.surface.container, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
 }));

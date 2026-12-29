@@ -1,7 +1,7 @@
 import { GradientButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useSettingsPageStyles } from "@/components/ui/SettingsPage";
-import { WalletPicker } from "@/components/ui/WalletPicker";
+import { AccountDropdown } from "@/components/ui/AccountDropdown";
 import { type Account } from "@/store/account-store";
 import type { CurrencyCode } from "@/store/currency";
 import { archivePaymentMethod, canLinkMethod, savePaymentMethod, type PaymentMethod } from "@/store/finance-accounts";
@@ -43,7 +43,7 @@ export function LinkedMethods({ uid, wallets, methods, currency, initialWallet }
                 <GradientButton title="UPI" size="sm" accessibilityState={{ selected: type === "upi" }} disabled={busy || !!editing} variant={type === "upi" ? "primary" : "secondary"} onPress={() => { setType("upi"); setLastFour(""); }} />
                 <GradientButton title="Debit card" size="sm" accessibilityState={{ selected: type === "debit" }} disabled={busy || !!editing} variant={type === "debit" ? "primary" : "secondary"} onPress={() => setType("debit")} />
             </View>
-            <WalletPicker label="Funding account" value={walletId} wallets={eligible} currency={currency}
+            <AccountDropdown label="Funding account" value={walletId} wallets={eligible} currency={currency}
                 disabled={busy || !!editing} onChange={setWalletId} />
             <Input label="Nickname" placeholder="e.g. Daily UPI" maxLength={50} value={name} onChangeText={setName} />
             {type === "debit" && <Input label="Last four digits (optional)" maxLength={4} value={lastFour} keyboardType="number-pad" onChangeText={setLastFour} />}

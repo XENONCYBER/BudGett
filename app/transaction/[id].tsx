@@ -5,6 +5,8 @@ import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { GradientButton } from "@/components/ui/Button";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { FinanceRow } from "@/components/ui/FinanceRow";
+import { ConfirmDialog } from "@/components/ui/CustomDialog";
+import { AccountDropdown } from "@/components/ui/AccountDropdown";
 import { Input } from "@/components/ui/Input";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPage";
@@ -13,7 +15,7 @@ import { Categories, chartCategoryColor, Group, groupPositionFor, groupedCorners
 import { useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
 import { useCategoryStore } from "@/store/category-store";
-import { entryCurrency, formatMoney } from "@/store/currency";
+import { CURRENCIES, entryCurrency, formatMoney, walletCurrency } from "@/store/currency";
 import { financeCollection, paymentMethodLabel } from "@/store/finance-accounts";
 import { parseMoneyInput, remainingSplitAmount } from "@/store/ledger-math";
 import { dayKey } from "@/store/planner-dates";
@@ -23,7 +25,7 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { doc, onSnapshot } from "firebase/firestore";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 
 export default function TransactionDetailScreen() {
@@ -46,7 +48,7 @@ export default function TransactionDetailScreen() {
     transaction={current.transaction} uid={uid} saved={!!current.confirmed && current.transaction.createdBy === uid &&
       (saved === "expense" || saved === "income")} />;
 
-  return <SettingsPage title="Transaction" backFallback="/(tabs)/activity" browseAdd>
+  return <SettingsPage title="Transaction" backFallback="/(tabs)/activity">
     {current ? (
       <Text accessibilityLiveRegion="polite" style={current.error ? styles.error : styles.detail}>
         {current.error ? "Could not open this transaction. Check your connection and access." : "This transaction is no longer available."}
@@ -73,9 +75,13 @@ function TransactionDetail({ transaction, uid, saved }: { transaction: Transacti
   const [tag, setTag] = useState<{ label: string; lastFour?: string; uid: string }>();
   const [editing, setEditing] = useState(false);
   const [showCategory, setShowCategory] = useState(false);
+  const [confirmation, setConfirmation] = useState<{ title: string; message: string; commit: () => void }>();
   const [description, setDescription] = useState(transaction.title);
   const [category, setCategory] = useState<string>(transaction.category);
   const [amount, setAmount] = useState(String(Math.abs(transaction.amount)));
+  const [accountId, setAccountId] = useState(transaction.accountId ?? "");
+  const eligibleAccounts = accounts.filter(wallet => wallet.id === transaction.accountId ||
+    (wallet.type !== "broker" && walletCurrency(wallet, fallback) === code));
   const [note, setNote] = useState(transaction.note || "");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(saved ? expense ? "Expense saved" : "Income saved" : "");
@@ -130,6 +136,7 @@ function TransactionDetail({ transaction, uid, saved }: { transaction: Transacti
     initial.current = transaction;
     setDescription(transaction.title);
     setAmount(String(Math.abs(transaction.amount)));
+    setAccountId(transaction.accountId ?? "");
     setCategory(transaction.category);
     setNote(transaction.note || "");
     setFeedback("");
@@ -139,31 +146,38 @@ function TransactionDetail({ transaction, uid, saved }: { transaction: Transacti
   const save = () => {
     if (!description.trim()) { setError("Enter a description."); return; }
     const before = initial.current;
-    const parsedAmount = amount === String(Math.abs(before.amount)) ? Math.abs(before.amount) : parseMoneyInput(amount);
-    const value = shared ? Math.abs(before.amount) : parsedAmount;
+    const value = amount === String(Math.abs(before.amount)) ? Math.abs(before.amount) : parseMoneyInput(amount);
     if (!value) {
       setError("Enter an amount greater than zero with up to two decimal places.");
       return;
     }
-    const changed = !shared && value !== Math.abs(before.amount);
+    const changed = value !== Math.abs(before.amount);
+    const moved = !!accountId && accountId !== before.accountId;
+    if (changed && shared && remainingSplitAmount(value, (before.participants ?? []).map(person => person.amount)) < 0) {
+      setError("The total must cover everyone’s existing shares.");
+      return;
+    }
     const nextAmount = expense ? -value : value;
     const delta = nextAmount - before.amount;
     const commit = () => void run(async () => {
       await useTransactionStore.getState().updateTransaction(id, {
         title: description.trim(), category: category as CategoryKey, note: note.trim(),
         ...(changed ? { amount: nextAmount } : {}),
+        ...(moved ? { accountId } : {}),
       }, { amount: before.amount, version: before.version });
       Keyboard.dismiss();
       setEditing(false);
       setFeedback("Changes saved");
     });
-    if (changed) {
-      Alert.alert("Change transaction amount?",
-        `${account?.name || "The recorded account"} will ${delta < 0 ? "decrease" : "increase"} by ${formatMoney(Math.abs(delta), code)} ${code}.`,
-        [{ text: "Cancel", style: "cancel" }, { text: "Save amount", onPress: commit }]);
+    if (changed || moved) {
+      const nextWallet = walletMap.get(accountId)?.name ?? "the selected account";
+      const message = moved
+        ? `The previous amount will be reversed on ${account?.name ?? "the original account"} and ${formatMoney(value, code)} will be recorded on ${nextWallet}. Any payment method tag will be cleared.`
+        : `${account?.name ?? "The recorded account"} will ${delta < 0 ? "decrease" : "increase"} by ${formatMoney(Math.abs(delta), code)}.`;
+      setConfirmation({ title: moved ? "Move transaction?" : "Change transaction amount?",
+        message: message + (shared ? " Everyone else’s share stays the same." : ""), commit });
     } else if (shared) {
-      Alert.alert("Update shared expense?", "The changes also apply to the linked split entries.",
-        [{ text: "Cancel", style: "cancel" }, { text: "Save changes", onPress: commit }]);
+      setConfirmation({ title: "Update shared expense?", message: "The changes also apply to the linked split entries.", commit });
     } else commit();
   };
 
@@ -188,8 +202,8 @@ function TransactionDetail({ transaction, uid, saved }: { transaction: Transacti
     ...(privateMethod ? [{ title: "Payment method", detail: paymentMethodLabel(privateMethod), icon: "contactless-payment" }] : []),
     { title: "Type", detail: kind, icon: expense ? "arrow-top-right" : "arrow-bottom-left" },
   ] as { title: string; detail: string; icon: keyof typeof MaterialCommunityIcons.glyphMap }[];
-  return <SettingsPage title={editing ? "Edit transaction" : "Transaction"} compactTitle
-    backFallback="/(tabs)/activity" browseAdd={!editing && !busy}
+  return <SettingsPage title={editing ? "Edit transaction" : "Transaction"}
+    backFallback="/(tabs)/activity"
     headerAction={canEdit && <HeaderAction label={editing ? "Save changes" : "Edit transaction"}
       icon={editing ? "check" : "pencil-outline"} filled={editing} disabled={busy} onPress={editing ? save : startEdit} />}
     onBack={editing || busy ? dismissEditor : undefined}>
@@ -202,19 +216,29 @@ function TransactionDetail({ transaction, uid, saved }: { transaction: Transacti
       <PressableCategoryReceipt editing={editing} busy={busy} icon={categoryIcon} name={categoryName} tint={accent}
         onPress={() => setShowCategory(true)} />
       <View style={[receiptStyles.amountBlock, groupedCorners("last", Shape.xxl), expense ? receiptStyles.expenseHero : receiptStyles.incomeHero]}>
-        <Text style={[receiptStyles.amount, { color: expense ? Colors.expense : Colors.income }]}>{signedAmount}</Text>
+        {editing ? <View style={receiptStyles.amountEdit}>
+          <Text style={[receiptStyles.amount, { color: expense ? Colors.expense : Colors.income }]}>
+            {expense ? "−" : "+"}{CURRENCIES[code].symbol}
+          </Text>
+          <TextInput accessibilityLabel={`Amount (${code})`} value={amount} onChangeText={setAmount} editable={!busy}
+            keyboardType="decimal-pad" placeholder="0" placeholderTextColor={Colors.text.muted} selectionColor={Colors.primary.main}
+            style={[receiptStyles.amount, receiptStyles.amountInput, { color: expense ? Colors.expense : Colors.income,
+              width: Math.min(235, Math.max(34, (amount.length || 1) * 26)) }]} />
+          <MaterialCommunityIcons name="pencil-outline" size={18} color={Colors.text.secondary} />
+        </View> : <Text style={[receiptStyles.amount, { color: expense ? Colors.expense : Colors.income }]}>{signedAmount}</Text>}
         {!editing ? <Text accessibilityRole="header" style={receiptStyles.title}>{transaction.title}</Text> :
           <View style={receiptStyles.editFields}>
             <Input label="Description" value={description} onChangeText={setDescription} editable={!busy} />
-            {shared ? <Text style={styles.detail}>The amount and account are fixed for this split.</Text> :
-              <Input label={`Amount (${code})`} value={amount} onChangeText={setAmount} editable={!busy} keyboardType="decimal-pad" />}
+            {shared && <Text style={styles.detail}>Changing the total adjusts your share. Everyone else’s share stays the same.</Text>}
           </View>}
       </View>
     </View>
     <Text accessibilityRole="header" style={receiptStyles.sectionTitle}>Details</Text>
     <View style={receiptStyles.group}>
-      {detailRows.map((row, index) => <FinanceRow key={row.title} {...row}
-        groupPosition={groupPositionFor(index, detailRows.length)} />)}
+      {detailRows.map((row, index) => editing && row.title === "Account"
+        ? <AccountDropdown key={row.title} label="Account" value={accountId} wallets={eligibleAccounts}
+          currency={fallback} disabled={busy} onChange={setAccountId} />
+        : <FinanceRow key={row.title} {...row} groupPosition={groupPositionFor(index, detailRows.length)} />)}
     </View>
     <Text accessibilityRole="header" style={receiptStyles.sectionTitle}>Note</Text>
     {editing ? <Input label="Note (optional)" value={note} onChangeText={setNote} editable={!busy} multiline />
@@ -244,6 +268,11 @@ function TransactionDetail({ transaction, uid, saved }: { transaction: Transacti
           }))} />
       </OptionSheet>
     </>}
+    {confirmation && <ConfirmDialog visible title={confirmation.title} message={confirmation.message}
+      confirmText="Save changes" onClose={() => setConfirmation(undefined)} onConfirm={() => {
+        setConfirmation(undefined);
+        confirmation.commit();
+      }} />}
     {!!error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
     {canEdit && (editing ? <View style={styles.row}>
       <GradientButton title="Cancel edit" variant="secondary" disabled={busy} onPress={dismissEditor} />
@@ -289,6 +318,8 @@ const useReceiptStyles = createThemedStyles(colors => StyleSheet.create({
   title: { ...Typography.titleMedium, color: colors.text.primary },
   sectionTitle: { ...Typography.titleLarge, color: colors.text.primary },
   amount: { ...Typography.financialTotal, textAlign: "center", letterSpacing: -1 },
+  amountEdit: { flexDirection: "row", alignItems: "center", justifyContent: "center", maxWidth: "100%", gap: 3 },
+  amountInput: { flexShrink: 1, maxWidth: "70%", textAlign: "left", padding: 0, outlineWidth: 0 },
   participant: { flexDirection: "row", alignItems: "center", gap: Spacing.md, padding: Spacing.md, backgroundColor: colors.surface.container },
   participantName: { flex: 1, minWidth: 0 },
   shareAmount: { ...Typography.financialValue, color: colors.text.primary, maxWidth: "42%", textAlign: "right" },

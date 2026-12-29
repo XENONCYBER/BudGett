@@ -154,7 +154,7 @@ export default function StatisticsScreen() {
   return <View style={styles.screen}>
     <ChromeContent chrome={chrome}>
       <ScrollView onScroll={chrome.onScroll} scrollEventThrottle={32}
-        contentContainerStyle={[styles.content, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}>
+        contentContainerStyle={[styles.content, { paddingTop: chrome.topPadding, paddingBottom: chrome.bottomPadding }]}>
         <View style={styles.scope}>
           <GradientButton title={periodLabel ?? "Period"} size="sm" variant="secondary"
             accessibilityLabel={"Report period, " + periodLabel} onPress={openPeriod}
@@ -186,7 +186,7 @@ export default function StatisticsScreen() {
           { value: "outgoing", label: "Spending", icon: "arrow-top-right", tones: { ink: colors.expense, background: colors.errorContainer } },
           { value: "incoming", label: "Income", icon: "arrow-bottom-left", tones: { ink: colors.income, background: colors.successContainer } },
         ]} value={flow} onChange={selectFlow} fill />}
-        <Animated.View key={view} style={styles.analysis} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}>
+        <Animated.View key={view} style={styles.analysis} entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}>
           {view === "history" ? <>
             <Text accessibilityRole="header" style={styles.sectionTitle}>Monthly history</Text>
             <View style={styles.rows}>

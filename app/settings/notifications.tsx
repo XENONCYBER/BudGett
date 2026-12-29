@@ -1,10 +1,8 @@
 import { GradientButton } from "@/components/ui/Button";
-import { FinanceRow } from "@/components/ui/FinanceRow";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPage";
 import { getDevicePermissionState, requestDevicePermission, remoteNotificationsAvailable, type DevicePermission } from "@/store/device-notifications";
 import { useSettingsStore, type NotificationKind } from "@/store/settings-store";
-import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { AppState, Linking, Switch, Text, View } from "react-native";
 
@@ -63,9 +61,7 @@ export default function NotificationsScreen() {
         : enabled ? "Alerts enabled on this device." : "Alerts are off in Budgett.";
 
     return (
-        <SettingsPage title="Device notifications">
-            <FinanceRow title="In-app inbox" detail="Read shared activity and requests inside Budgett"
-                icon="inbox-outline" onPress={() => router.push("/notifications")} />
+        <SettingsPage title="Device alerts">
             <View style={styles.card}>
                 <View style={styles.row}>
                     <Text style={[styles.label, { flex: 1 }]}>Device notifications</Text>
@@ -96,7 +92,6 @@ export default function NotificationsScreen() {
             <OptionSheet visible={explain} title="Allow Budgett alerts" onClose={() => setExplain(false)}>
                 <View style={styles.card}>
                     <Text style={styles.detail}>Turn on device alerts for due dates and shared activity. Your lock screen shows a general message. Open Budgett to see the details.</Text>
-                    <Text style={styles.detail}>The in-app inbox stays available either way.</Text>
                     <GradientButton title={permission === "blocked" ? "Open device settings" : "Continue to device permission"} onPress={() => void allow()} />
                     <GradientButton title="Later" variant="secondary" onPress={() => setExplain(false)} />
                 </View>

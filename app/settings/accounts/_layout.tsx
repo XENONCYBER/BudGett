@@ -11,7 +11,7 @@ export default function AccountsLayout() {
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.surface.background },
-        animation: reduceMotion ? 'none' : 'slide_from_right',
+        animation: reduceMotion ? 'none' : 'default',
       }}
     />
   );

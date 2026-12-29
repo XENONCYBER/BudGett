@@ -5,7 +5,7 @@ import { HeaderAction } from "@/components/ui/HeaderAction";
 import { SettingsPage } from "@/components/ui/SettingsPage";
 import { FinanceRow } from "@/components/ui/FinanceRow";
 import { OptionSheet } from "@/components/ui/OptionSheet";
-import { foregroundOnTint, Shape, Spacing, Typography } from "@/constants/theme";
+import { foregroundOnTint, Motion, Shape, Spacing, Typography } from "@/constants/theme";
 import { accountTypeLabels, estimatedNetWorth, summarizeBalances, unpaidStatements } from "@/store/account-overview";
 import { getValidAccountIcon, useAccountStore, type Account } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
@@ -16,13 +16,18 @@ import { dayKey } from "@/store/planner-dates";
 import { useSettingsStore } from "@/store/settings-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useIsFocused } from "expo-router";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, LinearTransition, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 
 type Icon = keyof typeof MaterialCommunityIcons.glyphMap;
 const emptyAccounts: Account[] = [];
-const cardMotion = LinearTransition.duration(150).reduceMotion(ReduceMotion.System);
+const cardMotion = LinearTransition.springify().duration(Motion.surfaceSettleDuration)
+  .dampingRatio(1).reduceMotion(ReduceMotion.System);
+const detailEntrance = FadeIn.duration(Motion.selectionDuration)
+  .easing(Easing.bezier(...Motion.effectEasing)).reduceMotion(ReduceMotion.System);
+const chevronMotion = { duration: Motion.selectionDuration,
+  easing: Easing.bezier(...Motion.effectEasing), reduceMotion: ReduceMotion.System };
 
 export default function AccountsScreen() {
   const colors = useColors();
@@ -34,6 +39,9 @@ export default function AccountsScreen() {
   const fallback = useSettingsStore(state => state.currency);
   const positions = useFinanceRecords<InvestmentPosition>(focused ? uid : undefined, "investmentPositions");
   const statements = useFinanceRecords<CardStatement>(focused ? uid : undefined, "cardStatements");
+  const reduceMotion = useReducedMotion();
+  const [layoutActive, setLayoutActive] = useState(false);
+  const layoutTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [expanded, setExpanded] = useState({ id: "total", open: true });
   const [chosenCode, setChosenCode] = useState<CurrencyCode>();
   const [sheet, setSheet] = useState<"currency" | "tools">();
@@ -55,7 +63,20 @@ export default function AccountsScreen() {
     : !accountsComplete || !holdingsComplete ? "Showing available balances while syncing." : undefined;
   const today = dayKey(new Date());
   const unpaid = unpaidStatements(statements?.items ?? []);
-  const openCard = (id: string) => setExpanded(previous => ({ id, open: previous.id !== id || !previous.open }));
+  useEffect(() => () => {
+    if (layoutTimer.current !== undefined) clearTimeout(layoutTimer.current);
+  }, []);
+  const openCard = (id: string) => {
+    if (!reduceMotion) {
+      if (layoutTimer.current !== undefined) clearTimeout(layoutTimer.current);
+      setLayoutActive(true);
+      layoutTimer.current = setTimeout(() => {
+        layoutTimer.current = undefined;
+        setLayoutActive(false);
+      }, Motion.surfaceSettleDuration * 1.5 + 32);
+    }
+    setExpanded(previous => ({ id, open: previous.id !== id || !previous.open }));
+  };
   const openPanel = (panel: "cards" | "portfolio" | "methods") => {
     setSheet(undefined);
     router.push({ pathname: "/settings/accounts/overview", params: { panel } });
@@ -77,7 +98,7 @@ export default function AccountsScreen() {
   </>}>
       <View style={styles.stack}>
         <ExpandableCard title="Net worth" amount={amount} icon="wallet-outline" tint={bright} detail={`${accounts.length} ${accounts.length === 1 ? "account" : "accounts"} · ${code}`}
-          expanded={totalOpen} onPress={() => openCard("total")}>
+          expanded={totalOpen} animateLayout={layoutActive} onPress={() => openCard("total")}>
           {totalOpen && <View style={styles.cardActions}>
             <CardAction label="Breakdown" icon="chart-donut" color="#FFFFFF"
               onPress={() => router.push({ pathname: "/settings/accounts/overview", params: { panel: "overview" } })} />
@@ -98,7 +119,7 @@ export default function AccountsScreen() {
             credit ? cardBalanceLabel(account.balance) : broker ? "Broker cash" : undefined].filter(Boolean).join(" · ");
           return <ExpandableCard key={id} title={account.name} icon={getValidAccountIcon(account.icon) as Icon}
             amount={Number.isFinite(account.balance) ? formatMoney(credit ? Math.abs(account.balance) : account.balance, accountCode) : "—"}
-            detail={detail} tint={tint} expanded={isOpen} onPress={() => openCard(id)}>
+            detail={detail} tint={tint} expanded={isOpen} animateLayout={layoutActive} onPress={() => openCard(id)}>
             {isOpen && <View style={styles.cardActions}>
               {note && <Text style={[styles.meta, { color: foregroundOnTint(tint, colors.text.primary) }]}>{note}</Text>}
               <CardAction label="Account details" icon="arrow-top-right" color={foregroundOnTint(tint, colors.text.primary)}
@@ -131,30 +152,37 @@ export default function AccountsScreen() {
   </SettingsPage>;
 }
 
-function ExpandableCard({ title, amount, tint, icon, detail, expanded, onPress, children }: {
+function ExpandableCard({ title, amount, tint, icon, detail, expanded, animateLayout, onPress, children }: {
   title: string; amount: string; tint: string; icon: Icon; detail: string; expanded: boolean;
-  onPress: () => void; children?: ReactNode;
+  animateLayout: boolean; onPress: () => void; children?: ReactNode;
 }) {
   const colors = useColors();
   const styles = useStyles();
   const ink = foregroundOnTint(tint, colors.text.primary);
-  return <Animated.View layout={cardMotion} style={[styles.card, { backgroundColor: tint }]}>
+  const rotation = useSharedValue(expanded ? 180 : 0);
+  useEffect(() => {
+    rotation.set(withTiming(expanded ? 180 : 0, chevronMotion));
+  }, [expanded, rotation]);
+  const chevronStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.get()}deg` }] }));
+
+  return <Animated.View layout={animateLayout ? cardMotion : undefined} style={[styles.card, { backgroundColor: tint }]}>
     <Pressable accessibilityRole="button" accessibilityLabel={title + ", " + amount} aria-expanded={expanded}
       onPress={onPress} style={({ pressed }) => [styles.cardBody, expanded && styles.openCard, pressed && styles.pressed]}>
       {expanded && <View pointerEvents="none" style={[styles.arc, { borderColor: ink }]} />}
       <View style={styles.cardHeading}>
         <MaterialCommunityIcons name={icon} size={21} color={ink} />
         <Text style={[styles.cardName, { color: ink }]}>{title}</Text>
-        {expanded
-          ? <MaterialCommunityIcons name="chevron-up" size={20} color={ink} />
-          : <Text style={[styles.collapsedAmount, { color: ink }]}>{amount}</Text>}
+        {!expanded && <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.collapsedAmount, { color: ink }]}>{amount}</Text>}
+        <Animated.View style={chevronStyle}>
+          <MaterialCommunityIcons name="chevron-down" size={20} color={ink} />
+        </Animated.View>
       </View>
-      {expanded && <>
+      {expanded && <Animated.View entering={detailEntrance} style={styles.expandedDetails}>
         <Text style={[styles.meta, { color: ink }]}>{detail}</Text>
         <Text style={[styles.amount, { color: ink }]}>{amount}</Text>
-      </>}
+      </Animated.View>}
     </Pressable>
-    {children}
+    {children && <Animated.View entering={detailEntrance}>{children}</Animated.View>}
   </Animated.View>;
 }
 
@@ -172,6 +200,7 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   card: { borderTopLeftRadius: Shape.xs, borderTopRightRadius: Shape.xl,
     borderBottomLeftRadius: Shape.xl, borderBottomRightRadius: Shape.xl, overflow: "hidden" },
   cardBody: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, minHeight: 54, justifyContent: "center" },
+  expandedDetails: { gap: Spacing.xs },
   openCard: { minHeight: 145, gap: Spacing.sm, justifyContent: "space-between", paddingTop: Spacing.lg },
   arc: { position: "absolute", width: 220, height: 180, borderRadius: Shape.full, top: 8, right: -78,
     borderWidth: 26, opacity: 0.13, transform: [{ rotate: "-32deg" }] },

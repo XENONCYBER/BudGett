@@ -1,10 +1,10 @@
+import { DropdownLayer } from "@/components/ui/DropdownLayer";
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
-import { BrowseAddFooter } from "@/components/navigation/AddTransactionButton";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { Shape, Spacing, Typography } from "@/constants/theme";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, type Href } from "expo-router";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 export function BrowseBackButton({ fallback, onBack }: { fallback: Href; onBack?: () => void }) {
@@ -16,8 +16,30 @@ export function BrowseBackButton({ fallback, onBack }: { fallback: Href; onBack?
     </TouchableOpacity>;
 }
 
+export function SubpageHeader({ title, subtitle, leading, trailing }: {
+    title: string;
+    subtitle?: string;
+    leading: ReactNode;
+    trailing?: ReactNode;
+}) {
+    const styles = useStyles();
+    const [actionWidth, setActionWidth] = useState(0);
+    const inset = Spacing.lg + Spacing.md + Math.max(48, trailing ? actionWidth : 0);
+    return <View style={[styles.subpageBar, { paddingHorizontal: inset }]}>
+        <View style={styles.leading}>{leading}</View>
+        <View style={styles.centerTitle}>
+            <Text accessibilityRole="header" accessibilityLabel={title} numberOfLines={1}
+                adjustsFontSizeToFit minimumFontScale={0.86} style={styles.subpageTitle}>{title}</Text>
+            {!!subtitle && <Text numberOfLines={1} style={styles.subpageSubtitle}>{subtitle}</Text>}
+        </View>
+        {!!trailing && <View pointerEvents="box-none" style={styles.trailing}>
+            <View style={styles.headerActions} onLayout={event => setActionWidth(event.nativeEvent.layout.width)}>{trailing}</View>
+        </View>}
+    </View>;
+}
+
 export function SettingsPage({
-    title, subtitle, children, headerAction, backFallback, onBack, tabScreen = false, docked = tabScreen, browseAdd = false, compactTitle = false,
+    title, subtitle, children, headerAction, backFallback, onBack, tabScreen = false, docked = tabScreen,
 }: {
     title: string;
     subtitle?: string;
@@ -27,8 +49,6 @@ export function SettingsPage({
     onBack?: () => void;
     tabScreen?: boolean;
     docked?: boolean;
-    browseAdd?: boolean;
-    compactTitle?: boolean;
 }) {
     const styles = useStyles();
     const contentStyles = useSettingsPageStyles();
@@ -36,23 +56,25 @@ export function SettingsPage({
 
     return (
         <View style={styles.page} aria-hidden={docked && !chrome.focused}>
+          <DropdownLayer>
             <ChromeContent chrome={chrome}>
               <ScrollView keyboardShouldPersistTaps="handled" onScroll={chrome.onScroll} scrollEventThrottle={32}
-                  contentContainerStyle={[styles.content, { paddingTop: chrome.headerHeight, paddingBottom: chrome.bottomPadding }]}>
+                  contentContainerStyle={[styles.content, { paddingTop: chrome.topPadding, paddingBottom: chrome.bottomPadding }]}>
                   {children}
               </ScrollView>
             </ChromeContent>
             <ScrollHeader chrome={chrome}>
-                <View style={styles.header}>
-                    {!tabScreen && <BrowseBackButton fallback={backFallback ?? "/(tabs)/profile"} onBack={onBack} />}
+                {tabScreen ? <View style={styles.header}>
                     <View style={styles.headerText}>
-                        <Text accessibilityRole="header" style={[styles.title, compactTitle && styles.compactTitle]}>{title}</Text>
+                        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
                         {subtitle ? <Text style={contentStyles.detail}>{subtitle}</Text> : null}
                     </View>
                     {headerAction && <View style={styles.headerActions}>{headerAction}</View>}
-                </View>
+                </View> : <SubpageHeader title={title} subtitle={subtitle}
+                    leading={<BrowseBackButton fallback={backFallback ?? "/(tabs)/profile"} onBack={onBack} />}
+                    trailing={headerAction} />}
             </ScrollHeader>
-            {!docked && browseAdd && <BrowseAddFooter />}
+          </DropdownLayer>
         </View>
     );
 }
@@ -71,7 +93,12 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
     header: { flexDirection: "row", alignItems: "center", gap: Spacing.md, padding: Spacing.lg },
     back: { width: 48, height: 48, borderRadius: Shape.md, backgroundColor: Colors.surface.container, alignItems: "center", justifyContent: "center" },
     headerActions: { flexDirection: "row", alignItems: "center", gap: Spacing.sm },
-    compactTitle: { ...Typography.titleLarge, textAlign: "center" },
+    subpageBar: { minHeight: 72, paddingVertical: Spacing.sm, justifyContent: "center" },
+    centerTitle: { alignItems: "stretch", justifyContent: "center", gap: 2 },
+    subpageTitle: { ...Typography.titleLarge, fontWeight: "700", textAlign: "center", color: Colors.text.primary },
+    subpageSubtitle: { ...Typography.bodySmall, textAlign: "center", color: Colors.text.secondary },
+    leading: { position: "absolute", left: Spacing.lg, top: 0, bottom: 0, justifyContent: "center" },
+    trailing: { position: "absolute", right: Spacing.lg, top: 0, bottom: 0, justifyContent: "center" },
     headerText: { flex: 1, gap: 2 },
     title: { ...Typography.pageTitle, color: Colors.text.primary },
     content: { paddingHorizontal: Spacing.lg, gap: Spacing.md },
