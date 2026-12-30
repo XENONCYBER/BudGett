@@ -69,7 +69,7 @@ export function defaultNavigationTint(light: boolean) {
   return light ? 16 : 32;
 }
 
-export function ChromeBlur({ target }: { target?: BlurTarget }) {
+export function ChromeBlur({ target, visible = true, dock = false }: { target?: BlurTarget; visible?: boolean; dock?: boolean }) {
   const { scheme } = useBudgettTheme();
   const enabled = useSettingsStore(state => state.navigationBlur);
   const strength = useSettingsStore(state => state.navigationBlurStrength);
@@ -79,11 +79,12 @@ export function ChromeBlur({ target }: { target?: BlurTarget }) {
   const webFilter = `blur(${percent * 0.16}px)`;
   const webStyle = { backdropFilter: webFilter, WebkitBackdropFilter: webFilter } as ViewStyle;
 
-  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, !visible && styles.clear]}>
     {blurVisible && Platform.OS === "web" && <View style={[StyleSheet.absoluteFill, webStyle]} />}
     {blurVisible && (Platform.OS === "ios" || (nativeAndroidBlur && !!target)) &&
       <BlurView pointerEvents="none" style={StyleSheet.absoluteFill}
-        intensity={percent / 2} tint={scheme === "light" ? "systemUltraThinMaterialLight" : "systemUltraThinMaterialDark"}
+        intensity={visible ? percent / 2 : 0} tint={scheme === "light" ? "systemUltraThinMaterialLight" : "systemUltraThinMaterialDark"}
+        blurReductionFactor={nativeAndroidBlur && dock ? 8 : 4}
         blurMethod="dimezisBlurViewSdk31Plus" blurTarget={target} />}
     <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(0, 0, 0, ${opacity / 100})` }]} />
   </View>;
@@ -92,12 +93,15 @@ export function ChromeBlur({ target }: { target?: BlurTarget }) {
 export function ScrollHeader({ chrome, children }: { chrome: ReturnType<typeof useScrollChrome>; children: ReactNode }) {
   return <View pointerEvents="box-none" style={[styles.header, { paddingTop: chrome.top }]}
     onLayout={event => chrome.setMeasuredHeader(event.nativeEvent.layout.height)}>
-    {chrome.scrolled && <ChromeBlur target={chrome.target} />}
+    {/* Keep the Android blur attached across the scroll threshold and reapply
+        the saved intensity when content comes back under the header. */}
+    {(nativeAndroidBlur || chrome.scrolled) && <ChromeBlur target={chrome.target} visible={chrome.scrolled} />}
     {children}
   </View>;
 }
 
 const styles = StyleSheet.create({
   content: { flex: 1 },
+  clear: { opacity: 0 },
   header: { position: "absolute", zIndex: 2, top: 0, left: 0, right: 0 },
 });

@@ -3,10 +3,10 @@ import { useBudgettTheme } from "@/components/ui/BudgettTheme";
 import { ChoiceTiles } from "@/components/ui/ChoiceTiles";
 import { FinanceRow } from "@/components/ui/FinanceRow";
 import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPage";
-import { Group, Shape, themeColors, type ThemeColor } from "@/constants/theme";
+import { Group, Shape, Spacing, Typography, themeColors, type ThemeColor } from "@/constants/theme";
 import { appearanceLabels, navigationBlurPercent, useSettingsStore, type AppearancePreference } from "@/store/settings-store";
 import { createElement, useState } from "react";
-import { Platform, StyleSheet, Switch, Text, View, type GestureResponderEvent } from "react-native";
+import { I18nManager, Platform, StyleSheet, Switch, Text, View, type GestureResponderEvent } from "react-native";
 
 export default function AppearanceScreen() {
   const { scheme, colors } = useBudgettTheme();
@@ -48,18 +48,9 @@ export default function AppearanceScreen() {
           <Switch accessibilityLabel="Blur behind bars" value={blur && supportsNavigationBlur}
             onValueChange={setBlur} disabled={!supportsNavigationBlur} trackColor={{ true: colors.primary.main }} />
         </View>
-        {blur && supportsNavigationBlur && <>
-          <View style={[styles.row, layout.switchRow]}>
-            <Text style={styles.detail}>Blur strength</Text>
-            <Text style={styles.label}>{navigationBlurPercent(strength)}%</Text>
-          </View>
-          <PercentSlider label="Blur strength" value={navigationBlurPercent(strength)} onChange={setStrength} />
-        </>}
+        {blur && supportsNavigationBlur &&
+          <PercentSlider label="Blur strength" value={navigationBlurPercent(strength)} onChange={setStrength} />}
         {!supportsNavigationBlur && <Text style={styles.detail}>This device does not support navigation blur.</Text>}
-        <View style={[styles.row, layout.switchRow]}>
-          <Text style={styles.detail}>Tint opacity</Text>
-          <Text style={styles.label}>{opacity}%</Text>
-        </View>
         <PercentSlider label="Tint opacity" value={opacity} onChange={setOpacity} />
       </View>
     </View>
@@ -69,40 +60,67 @@ export default function AppearanceScreen() {
 function PercentSlider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
   const { colors } = useBudgettTheme();
   const [width, setWidth] = useState(0);
+  const [focused, setFocused] = useState(false);
   const update = (next: number) => {
     const percent = navigationBlurPercent(next);
     if (percent !== value) onChange(percent);
   };
   const drag = (event: GestureResponderEvent) => {
-    if (width > 0) update((event.nativeEvent.locationX - 11) / Math.max(1, width - 22) * 100);
+    const x = I18nManager.isRTL ? width - event.nativeEvent.locationX : event.nativeEvent.locationX;
+    if (width > 2 * Spacing.sm) update((x - Spacing.sm) / (width - 2 * Spacing.sm) * 100);
   };
-
-  if (Platform.OS === "web") {
-    return createElement("input", {
-      type: "range", min: 0, max: 100, step: 1, value, "aria-label": label,
-      onChange: (event: { currentTarget: { valueAsNumber: number } }) => update(event.currentTarget.valueAsNumber),
-      style: { width: "100%", minHeight: 44, margin: 0, accentColor: colors.primary.main },
-    });
-  }
-  return <View style={layout.slider} accessible accessibilityLabel={label} accessibilityRole="adjustable"
-    accessibilityValue={{ min: 0, max: 100, now: value, text: `${value}%` }}
-    accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-    onAccessibilityAction={event => update(value + (event.nativeEvent.actionName === "increment" ? 1 : -1))}
-    onLayout={event => setWidth(event.nativeEvent.layout.width)}
-    onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
-    onResponderGrant={drag} onResponderMove={drag} onResponderRelease={drag}>
-    <View pointerEvents="none" style={[layout.track, { backgroundColor: colors.surface.containerHighest }]}>
-      <View style={[layout.fill, { width: `${value}%`, backgroundColor: colors.primary.main }]} />
-      <View style={[layout.thumb, { left: `${value}%`, backgroundColor: colors.primary.main }]} />
+  const track = <View pointerEvents="none" style={layout.track}>
+    <View style={{ width: `${value}%` }}>
+      <View style={[layout.segment, layout.active, { backgroundColor: colors.primary.main }]} />
     </View>
+    <View style={layout.remainder}>
+      <View style={[layout.segment, layout.inactive, { backgroundColor: colors.primary.container }]}>
+        <View style={[layout.stop, { backgroundColor: colors.primary.onContainer }]} />
+      </View>
+    </View>
+    <View style={[layout.thumb, { start: `${value}%`, backgroundColor: colors.primary.main }]} />
+  </View>;
+
+  return <View style={layout.control}>
+    <View style={layout.caption}>
+      <Text style={[layout.captionText, { color: colors.text.primary }]}>{label}</Text>
+      <Text style={[layout.value, { color: colors.primary.onContainer, backgroundColor: colors.primary.container }]}>{value}%</Text>
+    </View>
+    {Platform.OS === "web" ? <View style={layout.slider}>
+      {focused && <View pointerEvents="none" style={[layout.focusRing, { borderColor: colors.primary.main }]} />}
+      {track}
+      {createElement("input", {
+        type: "range", min: 0, max: 100, step: 1, value, "aria-label": label,
+        "aria-valuetext": `${value}%`, onFocus: () => setFocused(true), onBlur: () => setFocused(false),
+        onChange: (event: { currentTarget: { valueAsNumber: number } }) => update(event.currentTarget.valueAsNumber),
+        style: { position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "pointer" },
+      })}
+    </View> : <View style={layout.slider} accessible accessibilityLabel={label} accessibilityRole="adjustable"
+      accessibilityValue={{ min: 0, max: 100, now: value, text: `${value}%` }}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={event => update(value + (event.nativeEvent.actionName === "increment" ? 1 : -1))}
+      onLayout={event => setWidth(event.nativeEvent.layout.width)}
+      onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
+      onResponderGrant={drag} onResponderMove={drag} onResponderRelease={drag}>
+      {track}
+    </View>}
   </View>;
 }
 
 const layout = StyleSheet.create({
-  slider: { minHeight: 44, justifyContent: "center", paddingHorizontal: 11 },
-  track: { height: 8, borderRadius: Shape.full },
-  fill: { height: 8, borderRadius: Shape.full },
-  thumb: { position: "absolute", top: -7, marginLeft: -11, width: 22, height: 22, borderRadius: Shape.full },
+  control: { paddingTop: Spacing.sm, gap: Spacing.xs },
+  caption: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: Spacing.sm },
+  captionText: { ...Typography.labelLarge, flexShrink: 1 },
+  value: { ...Typography.labelMedium, fontVariant: ["tabular-nums"], minWidth: 48, textAlign: "center", borderRadius: Shape.full, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs },
+  slider: { minHeight: 48, justifyContent: "center", paddingHorizontal: Spacing.sm },
+  track: { height: 16, flexDirection: "row" },
+  segment: { flex: 1 },
+  active: { marginEnd: 6, borderStartStartRadius: Shape.full, borderEndStartRadius: Shape.full, borderStartEndRadius: Shape.xs, borderEndEndRadius: Shape.xs },
+  remainder: { flex: 1 },
+  inactive: { marginStart: 6, borderStartEndRadius: Shape.full, borderEndEndRadius: Shape.full, borderStartStartRadius: Shape.xs, borderEndStartRadius: Shape.xs, overflow: "hidden" },
+  stop: { position: "absolute", end: 5, top: 6, width: 4, height: 4, borderRadius: Shape.full },
+  thumb: { position: "absolute", top: -8, marginStart: -2, width: 4, height: 32, borderRadius: Shape.full },
+  focusRing: { ...StyleSheet.absoluteFill, borderWidth: 2, borderRadius: Shape.lg },
   rows: { gap: Group.gap },
   swatch: { width: 26, height: 26, borderRadius: Shape.full },
   switchRow: { justifyContent: "space-between" },

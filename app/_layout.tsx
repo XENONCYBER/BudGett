@@ -4,6 +4,7 @@ import { useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
 import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
+import { clearReportHistory } from "@/store/report-history-cache";
 import { approveExpiredShares } from "@/store/shared-transaction-store";
 import { useTransactionStore } from "@/store/transaction-store";
 import { useDeviceNotifications } from "@/store/use-device-notifications";
@@ -32,8 +33,13 @@ function useFirebaseSubscriptions(uid: string | undefined) {
   const needsPendingSettlements = settlementScreen;
   const needsSettlements = needsPendingSettlements || (area === "(tabs)" && screen === "activity");
   const needsRequests = peopleTab;
+  const viewingReports = area === "(tabs)" && (screen === "stats" || screen === "category");
   const needsRecentTransactions = (area === "(tabs)" && ["activity", "stats", "category"].includes(screen)) ||
     (area === "transaction" && screen === "[id]");
+
+  useEffect(() => {
+    if (uid && viewingReports) return clearReportHistory;
+  }, [uid, viewingReports]);
 
   useEffect(() => {
     if (uid) return useAccountStore.getState().subscribeToAccounts(uid);

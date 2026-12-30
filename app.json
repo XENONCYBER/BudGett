@@ -15,7 +15,8 @@
             "versionCode": 2,
             "adaptiveIcon": {
                 "backgroundColor": "#ffde59",
-                "foregroundImage": "./assets/adaptive-icon.png"
+                "foregroundImage": "./assets/adaptive-icon.png",
+                "monochromeImage": "./assets/monochrome-icon.png"
             },
             "predictiveBackGestureEnabled": false,
             "package": "com.budgett.app",
@@ -35,6 +36,14 @@
                     "imageWidth": 200,
                     "resizeMode": "contain",
                     "backgroundColor": "#F7F5EE",
+                    "android": {
+                        "image": "./assets/splash-android.png",
+                        "imageWidth": 240,
+                        "dark": {
+                            "image": "./assets/splash-android.png",
+                            "backgroundColor": "#121916"
+                        }
+                    },
                     "dark": {
                         "image": "./assets/icon.png",
                         "backgroundColor": "#121916"

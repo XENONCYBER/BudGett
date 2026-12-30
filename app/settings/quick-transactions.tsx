@@ -1,7 +1,7 @@
 import { BrowseBackButton, SubpageHeader } from "@/components/ui/SettingsPage";
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
 import { ChoiceTiles } from "@/components/ui/ChoiceTiles";
-import { ConnectedSegments } from "@/components/ui/ConnectedSegments";
+import { TransactionTypePills } from "@/components/transaction/TransactionTypePills";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
@@ -221,15 +221,13 @@ function QuickTransactionModal({
 }) {
   const Colors = useColors();
   const modalStyles = useModalStyles();
-  const { addQuickTransaction, updateQuickTransaction, quickTransactions } =
-    useQuickTransactionStore();
-  const { accounts } = useAccountStore();
-  const { customCategories } = useCategoryStore();
-  const { defaultAccountId, currency } = useSettingsStore();
-
-  const existing = editId
-    ? quickTransactions.find((qt) => qt.id === editId)
-    : null;
+  const addQuickTransaction = useQuickTransactionStore(state => state.addQuickTransaction);
+  const updateQuickTransaction = useQuickTransactionStore(state => state.updateQuickTransaction);
+  const existing = useQuickTransactionStore(state => editId ? state.quickTransactions.find(item => item.id === editId) : undefined);
+  const accounts = useAccountStore(state => state.accounts);
+  const customCategories = useCategoryStore(state => state.customCategories);
+  const defaultAccountId = useSettingsStore(state => state.defaultAccountId);
+  const currency = useSettingsStore(state => state.currency);
 
   const [title, setTitle] = useState(existing?.title || "");
   const [amount, setAmount] = useState(existing?.amount?.toString() || "");
@@ -316,10 +314,7 @@ function QuickTransactionModal({
       <View style={modalStyles.content}>
         {/* Type + Amount — M3E connected group */}
         <View style={modalStyles.heroGroup}>
-          <ConnectedSegments items={[
-            { value: "expense", label: "Expense", icon: "arrow-top-right", tones: { ink: Colors.expense, background: Colors.errorContainer } },
-            { value: "income", label: "Income", icon: "arrow-bottom-left", tones: { ink: Colors.income, background: Colors.successContainer } },
-          ]} value={type} onChange={setType} fill />
+          <TransactionTypePills value={type} onChange={setType} attachedBelow />
 
           {/* Amount hero */}
           <View

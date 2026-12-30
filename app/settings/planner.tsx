@@ -1,3 +1,4 @@
+import { DateCalendar } from "@/components/ui/DateCalendar";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { ChoiceTiles } from "@/components/ui/ChoiceTiles";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
@@ -6,6 +7,7 @@ import { FinanceRow } from "@/components/ui/FinanceRow";
 import { HeaderAction } from "@/components/ui/HeaderAction";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { ConnectedSegments } from "@/components/ui/ConnectedSegments";
+import { TransactionTypePills } from "@/components/transaction/TransactionTypePills";
 import { useFinanceAction } from "@/components/finance/useFinanceAction";
 import { GradientButton } from "@/components/ui/Button";
 import { AccountDropdown } from "@/components/ui/AccountDropdown";
@@ -22,10 +24,9 @@ import { dateForDay, formatDay, dayKey, type Frequency } from "@/store/planner-d
 import { advanceRecurrence, removePlannerEntry, saveRecurrence, usePlanner, type Recurrence } from "@/store/planner";
 import { useSettingsStore } from "@/store/settings-store";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { lazy, Suspense, useState } from "react";
-import { ActivityIndicator, Keyboard, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Keyboard, StyleSheet, Text, View } from "react-native";
 
-const Calendar = lazy(() => import("react-native-calendars").then(({ Calendar }) => ({ default: Calendar })));
 
 function CategoryChoices({ selected, onSelect }: { selected: string; onSelect: (id: string) => void }) {
     const colors = useColors();
@@ -161,10 +162,7 @@ function RecurringSection({ uid }: { uid: string }) {
             </View>
             }>
             <View style={design.formGroup}>
-                <ConnectedSegments items={[
-                    { value: "expense", label: "Expense", icon: "arrow-top-right" },
-                    { value: "income", label: "Income", icon: "arrow-bottom-left" },
-                ]} value={type} onChange={setType} disabled={busy} fill />
+                <TransactionTypePills value={type} onChange={setType} disabled={busy} />
                 <Input label="Name" value={title} onChangeText={setTitle} maxLength={100} editable={!busy} />
                 <Input label={`Amount (${editCurrency})`} value={amount} onChangeText={setAmount}
                     keyboardType="decimal-pad" editable={!busy} />
@@ -184,17 +182,9 @@ function RecurringSection({ uid }: { uid: string }) {
                         icon={showCalendar ? "calendar-remove-outline" : "calendar-month-outline"} filled disabled={busy}
                         onPress={() => { Keyboard.dismiss(); setShowCalendar(!showCalendar); }} />
                 </View>
-                {showCalendar && <Suspense fallback={<ActivityIndicator accessibilityLabel="Loading calendar" />}>
-                    <Calendar initialDate={calendarDay(nextDue, today)} markedDates={{ [nextDue]: { selected: true } }}
-                        onDayPress={day => { setNextDue(day.dateString); setShowCalendar(false); }}
-                        theme={{
-                            calendarBackground: colors.surface.containerHigh, monthTextColor: colors.text.primary,
-                            dayTextColor: colors.text.primary, textSectionTitleColor: colors.text.secondary,
-                            textDisabledColor: colors.text.muted, todayTextColor: colors.primary.main,
-                            selectedDayBackgroundColor: colors.primary.main, selectedDayTextColor: colors.primary.onMain,
-                            arrowColor: colors.primary.main,
-                        }} />
-                </Suspense>}
+                {showCalendar && <DateCalendar raised initialDate={calendarDay(nextDue, today)}
+                    markedDates={{ [nextDue]: { selected: true } }}
+                    onDayPress={day => { setNextDue(day.dateString); setShowCalendar(false); }} />}
                 <ConnectedSegments items={[{ value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" }, { value: "yearly", label: "Yearly" }]}
                     value={frequency} onChange={setFrequency} disabled={busy} fill />
             </View>

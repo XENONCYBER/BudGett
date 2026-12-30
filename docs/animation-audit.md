@@ -6,6 +6,8 @@ This audit covers the Expo app. It covers stack navigation, tab and drill-down t
 
 The reported slowdown affects the installed Android app across screens, including steady scrolling and ordinary interactions. The reported frame rate is an estimate. Source review found several ways motion could compete with rendering, but no physical Android device or trace was available in this workspace. The exact frame rate, the release-only trigger, and the effect of each change still need a same-device comparison. Expo Go, an installed APK, and a Metro bundle export provide different kinds of evidence.
 
+The phone comparison narrowed the slowdown to screens with the dock. Turning blur off made a noticeable difference in the installed APK. A first pass used a shallower native blur radius for the Android dock. The next pass removes Dimezis's optional grain overlay from the native Android blur renderer, so scrolling under the dock no longer needs that extra draw. The renderer still samples live content on every applicable frame, with the same radius and tint as the preceding pass. The last known smooth release is `6ccd80bbd1db921e6413ec34673b6e2a4252644d`. It used a solid dock and an earlier Expo runtime. Match the runtime and settings in the two latest APKs when measuring this change, with the historical APK as a reference for how the app felt.
+
 ## Implemented in this pass
 
 | Area | Finding | Change |
@@ -25,6 +27,17 @@ The reported slowdown affects the installed Android app across screens, includin
 - Expo Go and the installed APK run under different Android packages with separate local preferences. Compare the same revision, dataset, blur strength, tint, and device settings before attributing the difference to release optimizations. Push registration also uses a different path when the Budgett server is enabled. Verify the build environment rather than assuming both modes run identical workloads.
 - The `profile-android` EAS profile inherits the arm64 internal release settings and enables Android shell profiling in that build's manifest. It retains release minification, resource shrinking, the normal package ID, and the native runtime. Use test data and install it over the app only if you intend to replace the currently installed APK. Regular APK and Play Store profiles retain their existing manifest behavior.
 - Profile the install-only regression with `npx eas build --platform android --profile profile-android`. A new profiling APK, Android device, and same-device comparison are needed to identify the actual bottleneck. Use the ordinary preview profile for the distribution build.
+
+### Dock frame capture
+
+Install the profiling APK on an Android 12+ phone with USB debugging enabled. Open Activity and let its first load finish. Starting in the repo root, run the following and scroll Activity repeatedly for the next 15 seconds with the selected tab unchanged. The capture stays in local files.
+
+```bash
+adb shell -T perfetto --txt -c - -o /data/misc/perfetto-traces/budgett-dock.perfetto-trace < scripts/android-dock-trace.pbtxt
+adb pull /data/misc/perfetto-traces/budgett-dock.perfetto-trace budgett-dock-live.perfetto-trace
+```
+
+Capture the same gesture on the previous APK at the same blur strength, tint, and refresh rate. Capture rapid tab switching separately to distinguish dock animation from continuous blur. In Perfetto, inspect the `com.budgett.app` FrameTimeline track, missed-frame share, and RenderThread slices. Keep live blur on during these comparisons. If the missed-frame share stays high with the dock stationary, use the trace to decide whether a smaller blur capture region is worth a native implementation.
 
 ### Motion changes after the app-wide pass
 
@@ -63,6 +76,16 @@ The reported slowdown affects the installed Android app across screens, includin
 - **Performance** use Callstack's profiling workflow and Software Mansion's performance guide. Use a trace to choose a fix before changing native features or dependency versions.
 - **Release acceptance** test the release APK on the reporting phone and another Android device if available. Check touch targets, scroll restoration, menu positioning, data loading, and reduced motion. Treat the export and automated tests as build and logic checks.
 
+## Performance implementation and next experiments
+
+| Order | Work | Evidence and acceptance |
+| --- | --- | --- |
+| 1. Remove recurring render work | Implemented. The Home dashboard reuses the Coming up list until the underlying records, wallet names, currency, or date change. Planner and finance subscriptions preserve record arrays when only Firestore sync metadata changes. The quick-transaction form subscribes to the records and preferences it reads. | Check that first load, offline data, server confirmation, writes, reconnects, and account switches update normally. Confirm the already-visible rows remain stable during unrelated UI updates. |
+| 2. Isolate Android blur | Profile steady scrolling with the dock stationary at the same tint and strength in the last affected APK and the lighter-dock build. Repeat with blur disabled. Test a non-docked screen with only the header blur as a control. Compare frame misses and RenderThread or GPU time. | If jank tracks dock blur, use a diagnostic build with only the dock effect removed to separate its cost from the header. Keep the live effect in regular builds while evaluating smaller capture areas or native rendering changes. Check back navigation, keyboard, overlays, and repeatedly scrolling past the header threshold. |
+| 3. Isolate dock motion | Trace rapid tab changes with blur off, then at the normal blur strength. Check UI thread layout work separately from native rendering. | If resizing hit areas still contributes to missed frames, test moving the visible pill with transforms while keeping hit areas stable. Preserve full-width hit targets, active-only labels, no selection on routes outside the dock, and reduced motion. |
+| 4. Profile data-heavy screens | Started. Stats and category drill-downs reuse matching Firestore requests and recent complete results. The cache is scoped to the signed-in user and date range, expires after ten seconds, and is cleared when leaving reports. Trend point selection reuses chart data. Open contact entries now render in a windowed list with their existing selection and Show more actions. | Use a React render profile for list churn and a release trace for frame pacing. Compare Stats → category → Stats with a multi-page range and count Firestore reads. Check retry, account changes, and leaving reports to edit an entry. On a contact with a long history, verify scrolling, long-press selection, Show more, and editing from entry details. Measure Home, Budgets, and Accounts separately before tuning them. |
+| 5. Measure startup and size separately | On the same phone measure cold launch to a usable Home screen and warm launch to usable content. Compare APK size with the same `preview-arm64` profile. Review bundle and native library sizes separately if either metric regresses. | Re-check offline launch and routing into a detail screen. Record build and device settings with the measurements so the next release can be compared directly. |
+
 ## References
 
 - [Expo Animation skill](https://github.com/expo/skills/blob/main/plugins/expo/skills/expo-animation/SKILL.md)
@@ -81,3 +104,5 @@ The reported slowdown affects the installed Android app across screens, includin
 - [Material 3 Expressive motion](https://m3.material.io/styles/motion/overview/how-it-works)
 - [Animation interruption review](https://github.com/emilkowalski/skills/blob/main/skills/improve-animations/INTERRUPT.md)
 - [Reanimated spring configuration](https://docs.swmansion.com/react-native-reanimated/docs/animations/withSpring/)
+- [Callstack frame-rate measurement](https://github.com/callstackincubator/agent-skills/blob/main/skills/react-native-best-practices/references/js-measure-fps.md)
+- [Vercel React Native performance skills](https://github.com/vercel-labs/agent-skills/tree/main/skills/react-native-skills)

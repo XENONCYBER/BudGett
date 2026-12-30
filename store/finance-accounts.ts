@@ -36,9 +36,17 @@ export function useFinanceRecords<T>(uid: string | undefined, section: FinanceSe
         if (!uid) return;
         const collectionRef = financeCollection(uid, section);
         const source = recent ? query(collectionRef, orderBy("postedAt", "desc"), limit(recent)) : collectionRef;
+        let first = true;
         return onSnapshot(source, { includeMetadataChanges: true }, snapshot => {
-            setResult({ uid, items: snapshot.docs.map(row => ({ ...row.data(), id: row.id }) as T),
-                fromCache: snapshot.metadata.fromCache });
+            const changed = first || snapshot.docChanges().length > 0;
+            first = false;
+            const fromCache = snapshot.metadata.fromCache;
+            setResult(previous => {
+                if (!changed && previous?.uid === uid && !previous.error) {
+                    return previous.fromCache === fromCache ? previous : { ...previous, fromCache };
+                }
+                return { uid, fromCache, items: snapshot.docs.map(row => ({ ...row.data(), id: row.id }) as T) };
+            });
         }, () => setResult({ uid, items: [], fromCache: true, error: "Could not load these records. Check your connection." }));
     }, [uid, section, recent]);
     return result && result.uid === uid ? result : undefined;

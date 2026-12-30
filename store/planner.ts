@@ -34,9 +34,17 @@ export function usePlanner<T extends object>(uid: string | undefined, section: P
     const [result, setResult] = useState<{ uid: string; entries: (T & { id: string })[]; fromCache: boolean; error?: string }>();
     useEffect(() => {
         if (!uid) return;
+        let first = true;
         return onSnapshot(plannerCollection(uid, section), { includeMetadataChanges: true }, snapshot => {
-            setResult({ uid, entries: snapshot.docs.map(row => ({ ...row.data() as T, id: row.id })),
-                fromCache: snapshot.metadata.fromCache });
+            const changed = first || snapshot.docChanges().length > 0;
+            first = false;
+            const fromCache = snapshot.metadata.fromCache;
+            setResult(previous => {
+                if (!changed && previous?.uid === uid && !previous.error) {
+                    return previous.fromCache === fromCache ? previous : { ...previous, fromCache };
+                }
+                return { uid, fromCache, entries: snapshot.docs.map(row => ({ ...row.data() as T, id: row.id })) };
+            });
         }, () => setResult({ uid, entries: [], fromCache: true, error: "Could not load this list. Check your connection." }));
     }, [uid, section]);
 

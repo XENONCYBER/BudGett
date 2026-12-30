@@ -1,3 +1,4 @@
+import { DateCalendar } from "@/components/ui/DateCalendar";
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
 import { PieChart } from "@/components/charts/PieChart";
 import { SpendingChart } from "@/components/charts/SpendingChart";
@@ -17,11 +18,10 @@ import { categoryBreakdown, reportEntries, reportRange, reportTrend, type Report
 import { useCompleteHistory } from "@/store/use-complete-history";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useFocusEffect } from "expo-router";
-import { lazy, Suspense, useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 
-const Calendar = lazy(() => import("react-native-calendars").then(({ Calendar }) => ({ default: Calendar })));
 const periods = [
   ["month", "This month"], ["week", "Last 7 days"], ["rollingMonth", "Past month"], ["threeMonths", "Last 3 months"],
   ["sixMonths", "Last 6 months"], ["year", "Last 12 months"], ["all", "All history"], ["custom", "Custom dates"],
@@ -95,6 +95,8 @@ export default function StatisticsScreen() {
     return displayed;
   }, [categories, colors.outlineInteractive]);
   const trend = useMemo(() => view === "trend" ? reportTrend(entries, range, complete) : [], [view, entries, range, complete]);
+  const trendValues = useMemo(() => trend.map(item => item.amount), [trend]);
+  const trendLabels = useMemo(() => trend.map(item => item.label), [trend]);
   const selectedPoint = trend.find(item => item.key === pointKey) ?? trend[trend.length - 1];
   const selectedRingIndex = highlightedCategory
     ? ringData.findIndex(item => item.key === highlightedCategory.key || item.key === "") : -1;
@@ -254,7 +256,7 @@ export default function StatisticsScreen() {
                 </View>
                 <Text style={styles.trendPeriod}>{selectedPoint.label}</Text>
               </View>}
-              <SpendingChart data={trend.map(item => item.amount)} labels={trend.map(item => item.label)}
+              <SpendingChart data={trendValues} labels={trendLabels}
                 height={184} color={tint} selectedIndex={selectedPoint ? trend.indexOf(selectedPoint) : undefined}
                 onSelect={index => setPointKey(trend[index]?.key)} />
             </View>
@@ -290,15 +292,10 @@ export default function StatisticsScreen() {
         <Text accessibilityRole="header" style={styles.sectionTitle}>Custom range</Text>
         <Text style={styles.detail}>{dateDraft.from ? formatDay(dateDraft.from) : "Choose the first day"}
           {dateDraft.to ? " – " + formatDay(dateDraft.to) : dateDraft.from ? " · Choose the last day" : ""}</Text>
-        <Suspense fallback={<ActivityIndicator accessibilityLabel="Loading calendar" color={colors.primary.main} />}>
-          <Calendar initialDate={custom?.from || today} maxDate={today} markingType="period"
-            onDayPress={({ dateString }) => setDateDraft(previous => !previous.from || previous.to || dateString < previous.from
-              ? { from: dateString, to: "" } : { ...previous, to: dateString })}
-            markedDates={markedDays}
-            theme={{ calendarBackground: colors.surface.containerHigh, monthTextColor: colors.text.primary,
-              dayTextColor: colors.text.primary, textSectionTitleColor: colors.text.secondary,
-              textDisabledColor: colors.text.muted, todayTextColor: colors.primary.main, arrowColor: colors.primary.main }} />
-        </Suspense>
+        <DateCalendar raised initialDate={custom?.from || today} maxDate={today} markingType="period"
+          onDayPress={({ dateString }) => setDateDraft(previous => !previous.from || previous.to || dateString < previous.from
+            ? { from: dateString, to: "" } : { ...previous, to: dateString })}
+          markedDates={markedDays} />
       </View>
     </OptionSheet>}
     <OptionSheet visible={sheet === "currency"} title="Report currency" onClose={closeSheet}>

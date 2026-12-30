@@ -5,6 +5,63 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { DOCK_TAB_COUNT, dockSlotGeometry, shouldStackDock, TRACK_PADDING } from "../components/navigation/dock-layout.ts";
 import { BudgettPalettes, Categories, chartCategoryColor, expressiveColor, foregroundOnTint, Spacing } from "../constants/theme.ts";
+import { clearReportHistory, readReportHistory } from "../store/report-history-cache.ts";
+
+test("report drill-downs share requests and only reuse fresh results for the same user and range", async ({ mock }) => {
+    let now = 0;
+    mock.method(Date, "now", () => now);
+    clearReportHistory();
+    let reads = 0;
+    const load = async () => { reads++; return []; };
+
+    const stats = readReportHistory("owner", "month", load);
+    stats.release();
+    const category = readReportHistory("owner", "month", load);
+    assert.equal(category.result, stats.result);
+    await category.result;
+    category.release();
+
+    const back = readReportHistory("owner", "month", load);
+    const otherUser = readReportHistory("other", "month", load);
+    const otherPeriod = readReportHistory("owner", "year", load);
+    assert.equal(back.result, stats.result);
+    assert.notEqual(otherUser.result, stats.result);
+    assert.notEqual(otherPeriod.result, stats.result);
+    await Promise.all([back.result, otherUser.result, otherPeriod.result]);
+    for (const read of [back, otherUser, otherPeriod]) read.release();
+    assert.equal(reads, 3);
+
+    now += 10_001;
+    const refreshed = readReportHistory("owner", "month", load);
+    assert.notEqual(refreshed.result, stats.result);
+    await refreshed.result;
+    refreshed.release();
+    clearReportHistory();
+});
+
+test("abandoned or failed report loads are not cached as complete history", async ({ mock }) => {
+    let now = 0;
+    mock.method(Date, "now", () => now);
+    clearReportHistory();
+    const canceled = readReportHistory("owner", "month", async isActive => {
+        assert.equal(isActive(), false);
+        return [];
+    });
+    canceled.release();
+    now = 251;
+    assert.equal(await canceled.result, undefined);
+
+    const failed = readReportHistory("owner", "month", async () => { throw new Error("offline"); });
+    assert.notEqual(failed.result, canceled.result);
+    await assert.rejects(failed.result, /offline/);
+    failed.release();
+
+    const retry = readReportHistory("owner", "month", async () => []);
+    assert.notEqual(retry.result, failed.result);
+    await retry.result;
+    retry.release();
+    clearReportHistory();
+});
 
 test("application screens and providers share Expo Router's navigation context", () => {
     for (const folder of ["app", "components", "config", "store"]) {
@@ -29,7 +86,8 @@ test("the dock reserves enough space for five tabs, an expanded label, and the s
 });
 
 test("animated dock slots keep adjacent hit areas throughout a retarget", () => {
-    for (const allocation of [[1, 0, 0, 0, 0], [0.3, 0, 0, 0.7, 0], [0.18, 0, 0.4, 0.42, 0], [0, 0, 1, 0, 0]]) {
+    for (const allocation of [[1, 0, 0, 0, 0], [0.3, 0, 0, 0.7, 0], [0.18, 0, 0.4, 0.42, 0], [0, 0, 1, 0, 0],
+        [0.2, 0, 0.3, 0, 0], [0, 0, 0, 0, 0]]) {
         let edge = TRACK_PADDING;
         for (let index = 0; index < DOCK_TAB_COUNT; index++) {
             const slot = dockSlotGeometry(index, 44, 80, allocation);

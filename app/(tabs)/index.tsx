@@ -99,28 +99,31 @@ export default function DashboardScreen() {
   }, [monthItems, walletMap, currency]);
 
   const today = dayKey(month);
-  const dueStatements = unpaidStatements(statements?.items ?? []);
+  const dueStatements = useMemo(() => unpaidStatements(statements?.items ?? []), [statements?.items]);
   const openStatements = (wallet?: string, statement?: string) =>
     router.push({ pathname: "/settings/accounts/overview", params: {
       panel: "cards", ...(wallet && { wallet }), ...(statement && { statement }),
     } });
-  const upcoming = [
+  const upcoming = useMemo(() => [
     ...(recurrences?.entries ?? []).map(item => ({
       id: "recurrence-" + item.id, title: item.title, wallet: walletMap.get(item.walletId)?.name,
       date: item.nextDue, amount: item.amount, currency: walletCurrency(item, walletCurrency(walletMap.get(item.walletId), currency)),
       kind: "recurrence" as const,
-      status: item.nextDue < today ? `Overdue · ${formatDay(item.nextDue)}`
+      status: item.type === "income" ? (item.nextDue === today ? "Expected today" : `Expected ${formatDay(item.nextDue)}`)
+        : item.nextDue < today ? `Overdue · ${formatDay(item.nextDue)}`
         : item.nextDue === today ? "Due today" : `Due ${formatDay(item.nextDue)}`,
+      overdue: item.nextDue < today && item.type === "expense",
       direction: item.type === "income" ? "Into" : "From",
-      open: () => router.push("/settings/planner"),
+      walletId: item.walletId,
     })),
     ...dueStatements.map(item => ({
       id: "statement-" + item.id, title: "Card payment", wallet: walletMap.get(item.walletId)?.name,
       date: item.dueOn, amount: remainingStatement(item), currency: item.currency,
-      kind: "statement" as const, status: statementStatus(item, today), direction: "",
-      open: () => openStatements(item.walletId, item.id),
+      kind: "statement" as const, status: statementStatus(item, today), direction: "", overdue: item.dueOn < today,
+      walletId: item.walletId, statementId: item.id,
     })),
-  ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)).slice(0, 3);
+  ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)).slice(0, 3),
+  [recurrences?.entries, dueStatements, walletMap, currency, today]);
   const upcomingStatus = recurrences?.error || statements?.error ? "Some upcoming items could not be loaded."
     : !recurrences || !statements || recurrences.fromCache || statements.fromCache
       ? (upcoming.length ? "Showing available due dates while syncing." : "Checking bills and card payments…")
@@ -194,7 +197,8 @@ export default function DashboardScreen() {
           <SectionHeading title="Coming up" action={upcoming.length > 0
             ? <TextAction label="See planner" onPress={() => router.push("/settings/planner")} /> : undefined} />
           <View style={styles.upcomingPanel}>
-            {upcoming.map((item, index) => <Pressable key={item.id} accessibilityRole="button" onPress={item.open}
+            {upcoming.map((item, index) => <Pressable key={item.id} accessibilityRole="button"
+              onPress={() => item.kind === "statement" ? openStatements(item.walletId, item.statementId) : router.push("/settings/planner")}
               style={({ pressed }) => [styles.upcomingRow, groupedCorners(groupPositionFor(index, upcoming.length), Shape.xxl), pressed && styles.pressed]}>
               <View style={[styles.upcomingIcon, { backgroundColor: item.kind === "statement" ? rose.background : blue.background }]} importantForAccessibility="no">
                 <MaterialCommunityIcons name={item.kind === "statement" ? "credit-card-outline" : "calendar-clock"}
@@ -203,7 +207,7 @@ export default function DashboardScreen() {
               <View style={styles.upcomingBody}>
                 <Text style={styles.upcomingName}>{item.title}</Text>
                 <Text style={styles.detail}>{item.wallet ? [item.direction, item.wallet].filter(Boolean).join(" ") : "Account unavailable"}</Text>
-                <Text style={[styles.dueDate, item.date < today && styles.overdue]}>{item.status}</Text>
+                <Text style={[styles.dueDate, item.overdue && styles.overdue]}>{item.status}</Text>
               </View>
               <View style={styles.upcomingValue}>
                 <Text style={styles.upcomingAmount}>{formatMoney(item.amount, item.currency)}</Text>

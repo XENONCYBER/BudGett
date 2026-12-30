@@ -27,6 +27,7 @@ module.exports = ({ config }) => {
     const [name, options] = plugin;
     return [name, { ...options, android: { ...options.android, buildArchs: ['arm64-v8a'] } }];
   });
+  plugins.push('./plugins/withAndroidNavigationBlur');
 
   if (process.env.BUDGETT_ANDROID_PROFILEABLE === '1') {
     plugins.push('./plugins/withAndroidProfiling');

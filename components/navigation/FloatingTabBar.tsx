@@ -1,6 +1,6 @@
 import { ChromeBlur, useDockBlurTarget } from "@/components/navigation/ScrollChrome";
 import { AddTransactionButton, useBrowseKeyboardVisible } from "@/components/navigation/AddTransactionButton";
-import { ACTIVE_LABEL_SPACE, ADD_BUTTON_SIZE, dockSlotGeometry, DOCK_GAP, DOCK_HEIGHT, shouldStackDock, TRACK_PADDING } from "@/components/navigation/dock-layout";
+import { ACTIVE_LABEL_SPACE, ADD_BUTTON_SIZE, dockIconWidth, dockSlotGeometry, DOCK_GAP, DOCK_HEIGHT, shouldStackDock, TRACK_PADDING } from "@/components/navigation/dock-layout";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { Motion, Shape, Spacing, Typography } from "@/constants/theme";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
@@ -41,6 +41,9 @@ function TabButton({ index, label, active, inactive, selected, iconWidth, labelW
     return { width: slot.width, transform: [{ translateX: slot.left }] };
   });
   const pill = useAnimatedStyle(() => ({ opacity: allocation.get()[index] }));
+  const iconPosition = useAnimatedStyle(() => ({
+    transform: [{ translateX: (dockIconWidth(iconWidth, labelWidth, allocation.get()) - iconWidth) / 2 }],
+  }));
   const activeIcon = useAnimatedStyle(() => ({ opacity: allocation.get()[index] }));
   const inactiveIcon = useAnimatedStyle(() => ({ opacity: 1 - allocation.get()[index] }));
   const labelStyle = useAnimatedStyle(() => {
@@ -57,14 +60,14 @@ function TabButton({ index, label, active, inactive, selected, iconWidth, labelW
     onPressOut={() => scale.set(withTiming(1, pressMotion))}>
     <Animated.View pointerEvents="none" style={[styles.face, press]}>
       <Animated.View style={[styles.pill, pill]} />
-      <View style={[styles.icon, { width: iconWidth }]}>
+      <Animated.View style={[styles.icon, { width: iconWidth }, iconPosition]}>
         <Animated.View style={[styles.iconGlyph, inactiveIcon]}>
           <MaterialCommunityIcons name={inactive} size={21} color={colors.text.secondary} />
         </Animated.View>
         <Animated.View style={[styles.iconGlyph, activeIcon]}>
           <MaterialCommunityIcons name={active} size={21} color={colors.primary.onMain} />
         </Animated.View>
-      </View>
+      </Animated.View>
       {labelWidth > 9 && <Animated.Text aria-hidden
         style={[styles.label, { left: iconWidth, width: labelWidth - 8 }, labelStyle]}
         numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.86}>{label}</Animated.Text>}
@@ -78,12 +81,8 @@ export function FloatingTabBar({ state, emitter, navigateToTab }: BottomTabBarPr
   const keyboardVisible = useBrowseKeyboardVisible();
   const styles = useStyles();
   const blurTarget = useDockBlurTarget();
-  const activeRoute = state.routes[state.index];
-  const activeName = activeRoute?.name;
-  const selectedName = activeName === "category/[key]"
-    ? (activeRoute.params as { owned?: string } | undefined)?.owned === "1" ? "budgets" : "stats"
-    : activeName?.startsWith("person/") || activeName?.startsWith("settle/") ? "friends" : activeName;
-  const selectedIndex = Math.max(0, tabs.findIndex(([name]) => name === selectedName));
+  const activeName = state.routes[state.index]?.name;
+  const selectedIndex = tabs.findIndex(([name]) => name === activeName);
   const allocation = useSharedValue(allocationFor(selectedIndex));
   useEffect(() => {
     allocation.set(withTiming(allocationFor(selectedIndex), dockMotion));
@@ -101,7 +100,7 @@ export function FloatingTabBar({ state, emitter, navigateToTab }: BottomTabBarPr
     <View pointerEvents="box-none" style={[styles.dockRow, { width: available }, stacked && styles.stacked]}>
       {stacked && <AddTransactionButton />}
       <View style={[styles.dock, { width: trackWidth }]} accessibilityRole="tablist">
-        <ChromeBlur target={blurTarget} />
+        <ChromeBlur target={blurTarget} dock />
         {tabs.map(([name, label, active, inactive], index) => {
           const route = state.routes.find(item => item.name === name);
           if (!route) return null;

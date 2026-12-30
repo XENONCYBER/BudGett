@@ -1,8 +1,10 @@
+import { DateCalendar } from "@/components/ui/DateCalendar";
 import { SubpageHeader } from "@/components/ui/SettingsPage";
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { useBrowseKeyboardVisible } from "@/components/navigation/AddTransactionButton";
 import { SplitOptionModal, splitPersonKey, type SplitMode } from "@/components/transaction/SplitOptionModal";
+import { TransactionTypePills } from "@/components/transaction/TransactionTypePills";
 import { GradientButton } from "@/components/ui/Button";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { Avatar } from "@/components/ui/Avatar";
@@ -28,13 +30,12 @@ import { useTransactionStore } from "@/store/transaction-store";
 import { useUserStore } from "@/store/user-store";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { lazy, Suspense, useCallback, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type EntryType = "expense" | "income";
 type Sheet = "account" | "method" | "date";
-const Calendar = lazy(() => import("react-native-calendars").then(({ Calendar }) => ({ default: Calendar })));
 
 export default function CreateTransactionScreen() {
   const Colors = useColors();
@@ -232,35 +233,22 @@ export default function CreateTransactionScreen() {
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.flex}>
         <ChromeContent chrome={chrome}>
           <ScrollView ref={form} onScroll={chrome.onScroll} scrollEventThrottle={32} contentContainerStyle={[styles.form, { paddingTop: chrome.topPadding }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-            <View style={styles.heroGroup}><View style={styles.segment}>
-              {(["expense", "income"] as const).map(item => {
-                const tint = expressiveColor(Colors, item === "expense" ? "red" : "green");
-                return (
-                <Pressable key={item} accessibilityRole="tab"
-                  aria-selected={type === item} disabled={saving}
-                  style={({ pressed }) => [styles.segmentOption, item === "expense" ? styles.segmentFirst : styles.segmentLast, (type === item || pressed) && { backgroundColor: tint.background }]}
-                  onPress={() => { if (type !== item) { setType(item); setMethodId(undefined); clearIssue(); } }}>
-                  <MaterialCommunityIcons name={item === "expense" ? "arrow-top-right" : "arrow-bottom-left"} size={19}
-                    color={tint.ink} />
-                  <Text style={[styles.segmentLabel, type === item && { color: tint.ink, fontWeight: "700" }]}>
-                    {item === "expense" ? "Expense" : "Income"}
-                  </Text>
-                </Pressable>
-                );
-              })}
-            </View>
-            <View style={[styles.captureAmount, { backgroundColor: amountTint.background },
-              amountFocused && styles.fieldFocused, issue?.field === "amount" && styles.fieldError]}>
-              <View style={styles.amountRow}>
-                <Text style={[styles.amountSymbol, { color: amountTint.ink }]}>{CURRENCIES[code].symbol}</Text>
-                <TextInput ref={amountInput} accessibilityLabel={`Amount in ${code}`} value={amount} keyboardType="decimal-pad"
-                  editable={!saving} onChangeText={value => { setAmount(value); clearIssue(); }}
-                  onFocus={() => setAmountFocused(true)} onBlur={() => setAmountFocused(false)}
-                  placeholder="0.00" placeholderTextColor={amountTint.ink} selectionColor={Colors.primary.main}
-                  underlineColorAndroid="transparent" style={[styles.amount, { color: amountTint.ink }]} />
+            <View style={styles.heroGroup}>
+              <TransactionTypePills value={type} disabled={saving} attachedBelow
+                onChange={item => { if (type !== item) { setType(item); setMethodId(undefined); clearIssue(); } }} />
+              <View style={[styles.captureAmount, { backgroundColor: amountTint.background },
+                amountFocused && styles.fieldFocused, issue?.field === "amount" && styles.fieldError]}>
+                <View style={styles.amountRow}>
+                  <Text style={[styles.amountSymbol, { color: amountTint.ink }]}>{CURRENCIES[code].symbol}</Text>
+                  <TextInput ref={amountInput} accessibilityLabel={`Amount in ${code}`} value={amount} keyboardType="decimal-pad"
+                    editable={!saving} onChangeText={value => { setAmount(value); clearIssue(); }}
+                    onFocus={() => setAmountFocused(true)} onBlur={() => setAmountFocused(false)}
+                    placeholder="0.00" placeholderTextColor={amountTint.ink} selectionColor={Colors.primary.main}
+                    underlineColorAndroid="transparent" style={[styles.amount, { color: amountTint.ink }]} />
+                </View>
+                {issue?.field === "amount" && <Text accessibilityLiveRegion="polite" style={styles.error}>{issue.message}</Text>}
               </View>
-              {issue?.field === "amount" && <Text accessibilityLiveRegion="polite" style={styles.error}>{issue.message}</Text>}
-            </View></View>
+            </View>
             {!!presetId && !preset && <Text style={styles.detail}>Preset unavailable. You can enter a transaction below.</Text>}
             <Input label="Description" leftIcon={<MaterialCommunityIcons name="text-short" size={22} color={Colors.text.secondary} />} value={name} editable={!saving} onChangeText={value => { setName(value); clearIssue(); }}
               placeholder={isExpense ? "e.g. Groceries" : "e.g. Salary"}
@@ -394,18 +382,8 @@ export default function CreateTransactionScreen() {
           <Input label="Enter a date (YYYY-MM-DD)" value={draftDate}
             onChangeText={value => { setDraftDate(value); setDateError(undefined); }}
             maxLength={10} error={dateError} containerStyle={styles.field} />
-          <Suspense fallback={<ActivityIndicator accessibilityLabel="Loading calendar" color={Colors.primary.main} />}>
-            <Calendar initialDate={date}
-              markedDates={{ [date]: { selected: true } }}
-              onDayPress={day => chooseDate(day.dateString)}
-              theme={{
-                calendarBackground: Colors.surface.container, monthTextColor: Colors.text.primary,
-                dayTextColor: Colors.text.primary, textSectionTitleColor: Colors.text.secondary,
-                textDisabledColor: Colors.text.muted, todayTextColor: Colors.primary.main,
-                selectedDayBackgroundColor: Colors.primary.main, selectedDayTextColor: Colors.primary.onMain,
-                arrowColor: Colors.primary.main,
-              }} />
-          </Suspense>
+          <DateCalendar initialDate={date} markedDates={{ [date]: { selected: true } }}
+            onDayPress={day => chooseDate(day.dateString)} />
         </View>
       </OptionSheet>}
       <SplitOptionModal visible={showSplitAmounts} onClose={() => setShowSplitAmounts(false)}
@@ -448,13 +426,6 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   close: { width: 48, height: 48, borderRadius: Shape.full, alignItems: "center", justifyContent: "center" },
   form: { padding: Spacing.xl, gap: Spacing.lg },
   heroGroup: { gap: Group.gap },
-  segment: { flexDirection: "row", gap: Group.gap },
-  segmentOption: { flex: 1, minHeight: 52, padding: Spacing.sm, borderRadius: Shape.xs,
-    backgroundColor: Colors.surface.container, flexDirection: "row", flexWrap: "wrap", alignContent: "center",
-    alignItems: "center", justifyContent: "center", overflow: "hidden", gap: Spacing.xs },
-  segmentFirst: { borderTopLeftRadius: Shape.xxl },
-  segmentLast: { borderTopRightRadius: Shape.xxl },
-  segmentLabel: { ...Typography.labelLarge, color: Colors.text.secondary, flexShrink: 1, textAlign: "center" },
   pressed: { opacity: 0.72 },
   field: { marginBottom: 0 },
   captureAmount: { alignItems: "center", padding: Spacing.xl, gap: Spacing.xs, borderColor: "transparent",

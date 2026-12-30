@@ -451,10 +451,6 @@ export default function ActivityScreen() {
           {!!accountScope && <BrowseBackButton fallback={{ pathname: "/settings/accounts/[id]", params: { id: accountScope } }} />}
           <Text accessibilityRole="header" style={styles.title}>Activity</Text>
           <View style={styles.headerActions}>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Stats" style={styles.filterBtn}
-              onPress={() => router.navigate("/(tabs)/stats")}>
-              <MaterialCommunityIcons name="chart-box-outline" size={22} color={Colors.text.primary} />
-            </TouchableOpacity>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Export CSV" accessibilityState={{ busy: exporting }}
               disabled={exporting} onPress={openExport} style={styles.filterBtn}>
               {exporting ? <ActivityIndicator size="small" color={Colors.primary.main} /> :
