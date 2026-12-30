@@ -12,7 +12,7 @@ import {
     groupedCorners,
 } from "@/constants/theme";
 import { useCategoryStore } from "@/store/category-store";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import React from "react";
 import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 

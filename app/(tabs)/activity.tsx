@@ -38,7 +38,7 @@ import {
 } from "@/store/transaction-history";
 import { useTransactionStore, type Settlement } from "@/store/transaction-store";
 import { useMonthTransactions } from "@/store/use-month-transactions";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {

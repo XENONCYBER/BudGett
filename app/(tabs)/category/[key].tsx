@@ -22,7 +22,7 @@ import { useSettingsStore } from "@/store/settings-store";
 import { dayKey, formatDay } from "@/store/planner-dates";
 import { categoryBreakdown, reportCategory, reportEntries, type ReportFlow } from "@/store/spending-report";
 import { useCompleteHistory } from "@/store/use-complete-history";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {

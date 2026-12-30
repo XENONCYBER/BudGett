@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/Button";
 import { BudgettThemeProvider, createThemedStyles, useBudgettTheme } from "@/components/ui/BudgettTheme";
+import { IconFontProvider } from "@/components/ui/MaterialCommunityIcons";
 import { Motion } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
@@ -97,7 +98,9 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <BudgettThemeProvider>
-        <RootNavigator />
+        <IconFontProvider>
+          <RootNavigator />
+        </IconFontProvider>
       </BudgettThemeProvider>
     </SafeAreaProvider>
   );

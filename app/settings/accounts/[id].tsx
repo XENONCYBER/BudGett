@@ -19,7 +19,7 @@ import { canLinkMethod, useFinanceRecords, type CardStatement, type PaymentMetho
 import type { InvestmentPosition } from "@/store/investments";
 import { dayKey } from "@/store/planner-dates";
 import { useSettingsStore } from "@/store/settings-store";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Alert, BackHandler, StyleSheet, Text, View } from "react-native";

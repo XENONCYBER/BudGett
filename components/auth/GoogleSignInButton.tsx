@@ -3,6 +3,7 @@ import { GradientButton } from "@/components/ui/Button";
 import { googleSignInAvailable } from "@/config/google-auth";
 import { Spacing, Typography } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
+import Constants, { ExecutionEnvironment } from "expo-constants";
 import React, { useState } from "react";
 import { Text } from "react-native";
 
@@ -15,7 +16,9 @@ export function GoogleSignInButton() {
   const [error, setError] = useState<string>();
 
   if (!googleSignInAvailable) return <Text style={{ ...Typography.bodyMedium, color: Colors.text.secondary, marginTop: Spacing.sm }}>
-    Google sign-in is unavailable in this build. Use email and password here.
+    {Constants.executionEnvironment === ExecutionEnvironment.StoreClient
+      ? "Google sign-in requires an installed Budgett build. In Expo Go, sign in with email and password."
+      : "Google sign-in is unavailable in this build. Use email and password here."}
   </Text>;
   return (
     <>

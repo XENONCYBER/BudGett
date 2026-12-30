@@ -4,7 +4,7 @@ import { ChoiceTiles } from "@/components/ui/ChoiceTiles";
 import { FinanceRow } from "@/components/ui/FinanceRow";
 import { MaterialSwitch } from "@/components/ui/MaterialSwitch";
 import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPage";
-import { Group, Shape, Spacing, Typography, themeColors, type ThemeColor } from "@/constants/theme";
+import { Group, Shape, Spacing, Typography, themeColors, themePair, type ThemeColor } from "@/constants/theme";
 import { appearanceLabels, navigationBlurPercent, useSettingsStore, type AppearancePreference } from "@/store/settings-store";
 import { createElement, useState } from "react";
 import { I18nManager, Platform, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
@@ -36,10 +36,15 @@ export default function AppearanceScreen() {
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.label}>Theme color</Text>
       <ChoiceTiles value={themeColor} onChange={setThemeColor}
-        items={(Object.keys(themeColors) as ThemeColor[]).map(value => ({
-          value, label: themeColors[value].label,
-          art: <View style={[layout.swatch, { backgroundColor: themeColors[value][scheme === "light" ? "light" : "dark"][0] }]} />,
-        }))} />
+        items={(Object.keys(themeColors) as ThemeColor[]).map(value => {
+          const { primary, secondary } = themePair(value, scheme === "light");
+          return {
+            value, label: themeColors[value].label,
+            art: <View style={[layout.swatch, { backgroundColor: primary.main }]}>
+              <View style={[layout.companion, { backgroundColor: secondary.main }]} />
+            </View>,
+          };
+        })} />
     </View>
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.label}>Navigation bars</Text>
@@ -120,5 +125,6 @@ const layout = StyleSheet.create({
   thumb: { position: "absolute", top: -8, marginStart: -2, width: 4, height: 32, borderRadius: Shape.full },
   focusRing: { ...StyleSheet.absoluteFill, borderWidth: 2, borderRadius: Shape.lg },
   rows: { gap: Group.gap },
-  swatch: { width: 26, height: 26, borderRadius: Shape.full },
+  swatch: { width: 28, height: 28, borderRadius: Shape.full, overflow: "hidden", justifyContent: "flex-end" },
+  companion: { height: 12, borderTopLeftRadius: Shape.full },
 });

@@ -19,7 +19,7 @@ import {
 import { useContactsStore } from "@/store/contacts-store";
 import { useFriendsStore } from "@/store/friends-store";
 import { useSettingsStore } from "@/store/settings-store";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {

@@ -14,7 +14,7 @@ import { useFinanceRecords, type CardStatement } from "@/store/finance-accounts"
 import type { InvestmentPosition } from "@/store/investments";
 import { dayKey } from "@/store/planner-dates";
 import { useSettingsStore } from "@/store/settings-store";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { router, useIsFocused } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";

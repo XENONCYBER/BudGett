@@ -13,7 +13,7 @@ import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPag
 import { Categories, chartCategoryColor, expressiveColor, Group, groupedCornersH, Shape, Spacing, Typography, type ExpressiveTone } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
-import { budgetReport } from "@/store/budget-report";
+import { budgetReport, selectBudgetLimits } from "@/store/budget-report";
 import { useCategoryStore } from "@/store/category-store";
 import { formatMoney, walletCurrency, type CurrencyCode } from "@/store/currency";
 import { parseMoneyInput } from "@/store/ledger-math";
@@ -21,7 +21,7 @@ import { removeBudget, saveBudget, usePlanner, type CategoryBudget } from "@/sto
 import { useSettingsStore } from "@/store/settings-store";
 import { reportEntries } from "@/store/spending-report";
 import { useMonthTransactions } from "@/store/use-month-transactions";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { router, useFocusEffect, useIsFocused } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -56,14 +56,8 @@ export default function BudgetsScreen() {
     ...Object.entries(Categories).map(([id, item]) => ({ id, name: item.label, icon: item.ionIcon, color: undefined })),
     ...custom.map(item => ({ id: item.id, name: item.name, icon: item.icon, color: item.color })),
   ], [custom]);
-  const byCategory = useMemo(() => {
-    const result = new Map<string, CategoryBudget & { id: string }>();
-    for (const item of saved?.entries ?? []) {
-      if (walletCurrency(item, fallback) !== currency || !Number.isFinite(item.amount) || item.amount <= 0) continue;
-      if (!result.has(item.category) || item.id === currency + "_" + item.category) result.set(item.category, item);
-    }
-    return result;
-  }, [saved?.entries, fallback, currency]);
+  const byCategory = useMemo(() => selectBudgetLimits(saved?.entries ?? [], currency, item => walletCurrency(item, fallback)),
+    [saved?.entries, fallback, currency]);
   const limits = useMemo(() => [...byCategory.values()], [byCategory]);
   const report = useMemo(() => {
     const entries = reportEntries(transactions ?? [], { flow: "outgoing", wallets, currency, fallback, owner: uid });

@@ -11,7 +11,7 @@ import { useAuthStore } from "@/store/auth-store";
 import { formatMoney, walletCurrency } from "@/store/currency";
 import { useSettingsStore } from "@/store/settings-store";
 import { useTransactionStore, type Settlement } from "@/store/transaction-store";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { router } from "expo-router";
 import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";

@@ -21,7 +21,7 @@ import { parseMoneyInput, remainingSplitAmount } from "@/store/ledger-math";
 import { dayKey } from "@/store/planner-dates";
 import { useSettingsStore } from "@/store/settings-store";
 import { mapTransaction, useTransactionStore, type Transaction } from "@/store/transaction-store";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { doc, onSnapshot } from "firebase/firestore";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

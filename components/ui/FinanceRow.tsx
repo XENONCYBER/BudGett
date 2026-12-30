@@ -1,6 +1,6 @@
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { expressiveColor, groupedCorners, Shape, Spacing, Typography, type ExpressiveTone, type GroupPosition } from "@/constants/theme";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
 type FinanceRowProps = {

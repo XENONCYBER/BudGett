@@ -5,7 +5,7 @@ import { FinanceRow } from "@/components/ui/FinanceRow";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { WalletArtwork } from "@/components/ui/WalletCard";
 import { expressiveColor, Group, groupedCorners, Shape, Spacing, Typography } from "@/constants/theme";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { Input } from "@/components/ui/Input";
 import { useSettingsPageStyles } from "@/components/ui/SettingsPage";
 import { AccountDropdown } from "@/components/ui/AccountDropdown";

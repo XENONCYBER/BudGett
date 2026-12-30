@@ -2,7 +2,7 @@ import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { ConnectedGrid } from "@/components/ui/ConnectedGrid";
 import { Shape, Spacing, Typography } from "@/constants/theme";
 import { CURRENCIES, type CurrencyCode } from "@/store/currency";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 

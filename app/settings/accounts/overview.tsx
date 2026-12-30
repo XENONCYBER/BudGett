@@ -1,4 +1,4 @@
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { ConnectedSegments } from "@/components/ui/ConnectedSegments";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { CardStatements } from "@/components/finance/CardStatements";

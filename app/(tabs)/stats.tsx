@@ -16,7 +16,7 @@ import { dateForDay, dayKey, formatDay } from "@/store/planner-dates";
 import { useSettingsStore } from "@/store/settings-store";
 import { categoryBreakdown, reportEntries, reportRange, reportTrend, type ReportFlow, type ReportPeriod } from "@/store/spending-report";
 import { useCompleteHistory } from "@/store/use-complete-history";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";

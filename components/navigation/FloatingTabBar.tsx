@@ -3,7 +3,7 @@ import { AddTransactionButton, useBrowseKeyboardVisible } from "@/components/nav
 import { ACTIVE_LABEL_SPACE, ADD_BUTTON_SIZE, dockIconWidth, dockSlotGeometry, DOCK_GAP, DOCK_HEIGHT, shouldStackDock, TRACK_PADDING } from "@/components/navigation/dock-layout";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { Motion, Shape, Spacing, Typography } from "@/constants/theme";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { useEffect } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";

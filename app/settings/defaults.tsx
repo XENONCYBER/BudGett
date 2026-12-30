@@ -10,7 +10,7 @@ import { useAccountStore } from "@/store/account-store";
 import { useCategoryStore } from "@/store/category-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { useState } from "react";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { StyleSheet, Text, View } from "react-native";
 
 export default function ManageDefaultsScreen() {

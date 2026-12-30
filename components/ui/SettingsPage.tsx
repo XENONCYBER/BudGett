@@ -2,7 +2,7 @@ import { DropdownLayer } from "@/components/ui/DropdownLayer";
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { Shape, Spacing, Typography } from "@/constants/theme";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { router, type Href } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";

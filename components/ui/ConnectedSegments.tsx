@@ -1,6 +1,6 @@
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { groupPositionFor, groupedCornersH, Group, Shape, Spacing, Typography } from "@/constants/theme";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 export type Segment<T extends string> = {

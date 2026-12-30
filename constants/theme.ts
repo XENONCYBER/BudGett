@@ -79,6 +79,7 @@ function createPalette(roles: typeof lightRoles) {
     },
     secondary: {
       main: roles.income,
+      onMain: roles.canvas,
       container: roles.incomeContainer,
       onContainer: roles.income,
     },
@@ -135,10 +136,46 @@ export const themeColors = {
 
 export type ThemeColor = keyof typeof themeColors;
 
+const companionColors: Record<ThemeColor, ThemeColor> = {
+  lavender: "rose",
+  blue: "teal",
+  green: "amber",
+  amber: "terracotta",
+  red: "plum",
+  rose: "lavender",
+  teal: "indigo",
+  indigo: "lavender",
+  terracotta: "olive",
+  olive: "amber",
+  plum: "terracotta",
+  slate: "blue",
+};
+
+export function themePair(color: ThemeColor, light: boolean) {
+  const key = Object.hasOwn(themeColors, color) ? color : "lavender";
+  const mode = light ? "light" : "dark";
+  const role = (value: ThemeColor) => {
+    const [main, onMain, container, onContainer] = themeColors[value][mode];
+    return { main, onMain, container, onContainer };
+  };
+  return { primary: role(key), secondary: role(companionColors[key]) };
+}
+
+// Interpolate opaque six-digit hex colors for surfaces between two theme roles.
+export function mixColors(from: string, to: string, weight: number) {
+  const channels = [1, 3, 5].map(index => {
+    const start = parseInt(from.slice(index, index + 2), 16);
+    const end = parseInt(to.slice(index, index + 2), 16);
+    return Math.round(start + (end - start) * weight).toString(16).padStart(2, "0");
+  });
+  return "#" + channels.join("");
+}
+
 export function applyThemeColor(colors: BudgettColors, color: ThemeColor, light: boolean): BudgettColors {
-  const [main, onMain, container, onContainer] = (themeColors[color] ?? themeColors.lavender)[light ? "light" : "dark"];
+  const { primary, secondary } = themePair(color, light);
+  const { main, onMain } = primary;
   return {
-    ...colors, primary: { main, onMain, container, onContainer },
+    ...colors, primary, secondary,
     add: { background: main, text: onMain }, hero: { background: main, text: onMain },
   };
 }

@@ -37,6 +37,9 @@ interface SpendingChartProps {
   onSelect?: (index: number) => void;
   mode?: "bars" | "line";
   target?: number;
+  minimal?: boolean;
+  labelColor?: string;
+  accessibilityLabel?: string;
 }
 
 export const SpendingChart = React.memo(function SpendingChart({
@@ -48,6 +51,9 @@ export const SpendingChart = React.memo(function SpendingChart({
   onSelect,
   mode = "bars",
   target,
+  minimal = false,
+  labelColor,
+  accessibilityLabel,
 }: SpendingChartProps) {
   const colors = useColors();
   const styles = useStyles();
@@ -78,8 +84,9 @@ export const SpendingChart = React.memo(function SpendingChart({
     }
     return { line, area: line + ` L ${last.x} ${bottom} L ${first.x} ${bottom} Z` };
   }, [mode, points, bottom]);
-  const grid = [...new Set(Array.from({ length: Math.min(4, labels.length) }, (_, index) =>
-    Math.round(index * (labels.length - 1) / Math.max(1, Math.min(4, labels.length) - 1))))];
+  const tickCount = Math.min(minimal ? 3 : 4, labels.length);
+  const grid = Array.from({ length: tickCount }, (_, index) =>
+    Math.round(index * (labels.length - 1) / Math.max(1, tickCount - 1)));
 
   if (!data.length) return null;
   const chart = width > 8 && <Svg width={width} height={height}>
@@ -90,13 +97,14 @@ export const SpendingChart = React.memo(function SpendingChart({
       </LinearGradient>
     </Defs>
     {mode === "line" ? <>
-      {[0, 1, 2].map(i => <Line key={i} x1={4} x2={width - 4} y1={top + i * span / 2} y2={top + i * span / 2}
+      {!minimal && [0, 1, 2].map(i => <Line key={i} x1={4} x2={width - 4} y1={top + i * span / 2} y2={top + i * span / 2}
         stroke={colors.outlineInteractive} opacity={0.35} strokeDasharray={i === 2 ? undefined : "3 5"} />)}
       {target !== undefined && target > 0 && <Line x1={4} x2={width - 4}
         y1={bottom - target * span / peak} y2={bottom - target * span / peak}
         stroke={colors.expense} strokeWidth={1} strokeDasharray="5 5" />}
       {!!area && <Path d={area} fill={`url(#${gradient})`} />}
       {!!line && <Path d={line} stroke={tone} strokeWidth={3} fill="none" strokeLinecap="round" />}
+      {points.length === 1 && !marker && <Circle cx={points[0].x} cy={points[0].y} r={4} fill={tone} />}
       {marker && <PaceMarker key={`${width}:${height}`} x={marker.x} y={marker.y} bottom={bottom}
         color={tone} fill={colors.surface.container} />}
     </> : points.map((point, index) => {
@@ -113,12 +121,17 @@ export const SpendingChart = React.memo(function SpendingChart({
   </Svg>;
 
   return <View style={styles.container} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-    {chart && (onSelect ? <Pressable accessibilityRole="button" accessibilityLabel={mode === "line" ? "Explore spending pace" : "Explore trend"}
-      onPress={event => onSelect(Math.max(0, Math.min(data.length - 1, Math.floor((event.nativeEvent.locationX - 4) / step))))}>
+    {chart && (onSelect ? <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (mode === "line" ? "Explore spending pace" : "Explore trend")}
+      onPress={({ nativeEvent }) => {
+        const x = nativeEvent.locationX ?? (nativeEvent as { offsetX?: number }).offsetX;
+        const index = x === undefined ? data.length - 1 : Math.floor((x - 4) / step);
+        onSelect(Math.max(0, Math.min(data.length - 1, index)));
+      }}>
       <View pointerEvents="none" aria-hidden>{chart}</View>
     </Pressable> : chart)}
     {!!grid.length && <View style={styles.labels}>
-      {grid.map(index => <Text key={index} style={[styles.label, selectedIndex === index && styles.selectedLabel]}>{labels[index]}</Text>)}
+      {grid.map(index => <Text key={index} style={[styles.label, selectedIndex === index && styles.selectedLabel,
+        labelColor ? { color: labelColor } : undefined]}>{labels[index]}</Text>)}
     </View>}
   </View>;
 });

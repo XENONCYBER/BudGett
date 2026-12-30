@@ -1,7 +1,7 @@
 import { ADD_BUTTON_SIZE } from "@/components/navigation/dock-layout";
 import { Motion, Shape } from "@/constants/theme";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { router } from "expo-router";
 import { Keyboard, Platform, Pressable, StyleSheet } from "react-native";
 import { useEffect, useState } from "react";

@@ -5,7 +5,7 @@ import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import { FinanceRow } from "@/components/ui/FinanceRow";
 import { HeaderAction } from "@/components/ui/HeaderAction";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { ConnectedSegments } from "@/components/ui/ConnectedSegments";
 import { TransactionTypePills } from "@/components/transaction/TransactionTypePills";
 import { useFinanceAction } from "@/components/finance/useFinanceAction";

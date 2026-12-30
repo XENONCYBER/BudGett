@@ -1,6 +1,6 @@
 import { CurrencyChoices } from "@/components/ui/ChoiceTiles";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { useColors } from "@/components/ui/BudgettTheme";
 import { GradientButton } from "@/components/ui/Button";
 import { FinanceRow } from "@/components/ui/FinanceRow";

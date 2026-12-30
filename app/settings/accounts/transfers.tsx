@@ -1,6 +1,6 @@
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { expressiveColor, Group, groupedCorners, Shape, Spacing, Typography } from "@/constants/theme";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { GradientButton } from "@/components/ui/Button";
 import { FinanceRow } from "@/components/ui/FinanceRow";
 import { Input } from "@/components/ui/Input";

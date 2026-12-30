@@ -93,6 +93,7 @@ interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> {
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
   icon?: (color: string) => React.ReactNode;
+  trailingIcon?: (color: string) => React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -102,6 +103,7 @@ export function Button({
   size = 'md',
   loading = false,
   icon,
+  trailingIcon,
   disabled,
   style,
   accessibilityState,
@@ -176,6 +178,7 @@ export function Button({
         <View style={styles.content}>
           {icon?.(variantConfig.textColor)}
           <Text style={[styles.text, { color: variantConfig.textColor, fontSize: textSizes[size] }]}>{title}</Text>
+          {trailingIcon?.(variantConfig.textColor)}
         </View>
       )}
     </Pressable>

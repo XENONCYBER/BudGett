@@ -1,6 +1,6 @@
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { Shape, Spacing } from '@/constants/theme';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import MaterialCommunityIcons from '@/components/ui/MaterialCommunityIcons';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 

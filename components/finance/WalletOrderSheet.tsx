@@ -5,7 +5,7 @@ import { OptionSheet } from "@/components/ui/OptionSheet";
 import { Motion, Shape, Spacing, Typography, foregroundOnTint, groupedCorners, groupPositionFor } from "@/constants/theme";
 import { accountTypeLabels } from "@/store/account-overview";
 import { getValidAccountIcon, type Account } from "@/store/account-store";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import Animated, { ReduceMotion, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";

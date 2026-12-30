@@ -3,7 +3,7 @@ import { Group, groupedCornersH, Shape, Spacing, Typography } from "@/constants/
 import { monthIndexAtOffset } from "@/store/activity-report";
 import { formatMoney, type CurrencyCode } from "@/store/currency";
 import { useIsFocused } from "expo-router";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";

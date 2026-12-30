@@ -1,6 +1,35 @@
 type SpendingEntry = { category?: string; amount: number; date: Date };
 type Limit = { category: string; amount: number };
 
+export function selectBudgetLimits<T extends Limit & { id: string; currency?: unknown }>(
+  entries: readonly T[], currency: string, currencyFor: (entry: T) => string,
+) {
+  const result = new Map<string, T>();
+  for (const entry of entries) {
+    if (currencyFor(entry) !== currency || !Number.isFinite(entry.amount) || entry.amount <= 0) continue;
+    if (!result.has(entry.category) || entry.id === `${currency}_${entry.category}`) result.set(entry.category, entry);
+  }
+  return result;
+}
+
+export function monthCashFlow(entries: readonly (SpendingEntry & { type: string })[], month: Date) {
+  const year = month.getFullYear();
+  const index = month.getMonth();
+  const days = new Date(year, index + 1, 0).getDate();
+  const daily = Array.from({ length: days }, () => ({ expense: 0, income: 0 }));
+  let last = month.getDate();
+  for (const item of entries) {
+    if (!Number.isFinite(item.amount) || item.date.getFullYear() !== year || item.date.getMonth() !== index) continue;
+    const day = item.date.getDate();
+    daily[day - 1][item.amount < 0 || item.type === "expense" ? "expense" : "income"] += Math.round(Math.abs(item.amount) * 100);
+    last = Math.max(last, day);
+  }
+  let expense = 0;
+  let income = 0;
+  const points = daily.slice(0, last).map(day => ({ expense: (expense += day.expense) / 100, income: (income += day.income) / 100 }));
+  return { expense: expense / 100, income: income / 100, points };
+}
+
 export function budgetReport(limits: readonly Limit[], expenses: readonly SpendingEntry[], month: Date, now: Date) {
   const year = month.getFullYear();
   const index = month.getMonth();

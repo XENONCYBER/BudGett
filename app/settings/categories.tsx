@@ -18,7 +18,7 @@ import {
   CategoryIconName,
   useCategoryStore,
 } from "@/store/category-store";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import React, { useState } from "react";
 import {
   Alert,

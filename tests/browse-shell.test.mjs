@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { DOCK_TAB_COUNT, dockSlotGeometry, shouldStackDock, TRACK_PADDING } from "../components/navigation/dock-layout.ts";
-import { BudgettPalettes, Categories, chartCategoryColor, expressiveColor, foregroundOnTint, Spacing } from "../constants/theme.ts";
+import { applyThemeColor, BudgettPalettes, Categories, chartCategoryColor, expressiveColor, foregroundOnTint, mixColors, Spacing, themeColors } from "../constants/theme.ts";
 import { clearReportHistory, readReportHistory } from "../store/report-history-cache.ts";
 
 test("report drill-downs share requests and only reuse fresh results for the same user and range", async ({ mock }) => {
@@ -111,6 +111,28 @@ function contrast(foreground, background) {
     const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
     return (light + 0.05) / (dark + 0.05);
 }
+
+test("every theme pair keeps text legible on both accents and Home gradients", () => {
+    for (const [scheme, base] of Object.entries(BudgettPalettes)) {
+        for (const key of Object.keys(themeColors)) {
+            const colors = applyThemeColor(base, key, scheme === "light");
+            const { primary, secondary, surface } = colors;
+            assert.notEqual(primary.main, secondary.main);
+            for (const role of [primary, secondary]) {
+                assert.ok(contrast(role.main, role.onMain) >= 4.5);
+                assert.ok(contrast(role.container, role.onContainer) >= 4.5);
+            }
+            for (const background of [
+                mixColors(primary.container, secondary.container, 0.36),
+                mixColors(primary.container, surface.background, 0.48),
+                mixColors(secondary.container, colors.errorContainer, 0.62),
+                mixColors(secondary.container, colors.successContainer, 0.62),
+            ]) {
+                assert.ok(contrast(primary.onContainer, background) >= 4.5, `${scheme} ${key} on ${background}`);
+            }
+        }
+    }
+});
 
 test("core labels and buttons meet AA contrast in all palettes", () => {
     for (const [scheme, colors] of Object.entries(BudgettPalettes)) {

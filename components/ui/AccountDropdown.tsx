@@ -3,7 +3,7 @@ import { useDropdownHost } from "@/components/ui/DropdownLayer";
 import { chartCategoryColor, Group, groupPositionFor, groupedCorners, Shape, Spacing, Typography } from "@/constants/theme";
 import { getValidAccountIcon, type Account } from "@/store/account-store";
 import { walletCurrency, type CurrencyCode } from "@/store/currency";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 

@@ -1,6 +1,6 @@
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
-import { BalanceHero } from "@/components/finance/BalanceHero";
+import { HomeAgenda, HomeBudgetHero, HomeMonthWidget, type HomeAgendaItem } from "@/components/finance/HomeOverview";
 import { statementStatus } from "@/components/finance/AccountStrip";
 import { WalletOrderSheet } from "@/components/finance/WalletOrderSheet";
 import { Button } from "@/components/ui/Button";
@@ -8,21 +8,23 @@ import { FinanceRow } from "@/components/ui/FinanceRow";
 import { WalletPreview } from "@/components/ui/WalletCard";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { ProfileShortcut } from "@/components/ui/ProfileShortcut";
-import { expressiveColor, Group, groupedCorners, groupedCornersH, groupPositionFor, Shape, Spacing, Typography, type ExpressiveTone } from "@/constants/theme";
+import { expressiveColor, groupedCornersH, groupPositionFor, Shape, Spacing, Typography, type ExpressiveTone } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
-import { remainingStatement, summarizeBalances, unpaidStatements } from "@/store/account-overview";
+import { remainingStatement, unpaidStatements } from "@/store/account-overview";
 import { useAuthStore } from "@/store/auth-store";
 import { entryCurrency, formatMoney, walletCurrency, type CurrencyCode } from "@/store/currency";
 import { useFinanceRecords, type CardStatement } from "@/store/finance-accounts";
-import { usePlanner, type Recurrence } from "@/store/planner";
-import { dayKey, formatDay } from "@/store/planner-dates";
+import { usePlanner, type CategoryBudget, type Recurrence } from "@/store/planner";
+import { dateForDay, dayKey, formatDay } from "@/store/planner-dates";
 import { useQuickTransactionStore, type QuickTransaction } from "@/store/quick-transaction-store";
+import { budgetReport, monthCashFlow, selectBudgetLimits } from "@/store/budget-report";
+import { reportEntries } from "@/store/spending-report";
 import { useSettingsStore } from "@/store/settings-store";
 import { useMonthTransactions } from "@/store/use-month-transactions";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { router, useIsFocused } from "expo-router";
 import { useMemo, useState, type ReactNode } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 function SectionHeading({ title, action }: { title: string; action?: ReactNode }) {
   const styles = useStyles();
@@ -54,7 +56,7 @@ export default function DashboardScreen() {
   const styles = useStyles();
   const chrome = useScrollChrome(true);
   const { width } = useWindowDimensions();
-  const walletWidth = Math.max(220, Math.min(396, width * 0.85));
+  const walletWidth = Math.max(220, Math.min(396, width * 0.70));
   const focused = useIsFocused();
   const uid = useAuthStore(state => state.user?.uid);
   const accounts = useAccountStore(state => state.accounts);
@@ -62,6 +64,7 @@ export default function DashboardScreen() {
   const currency = useSettingsStore(state => state.currency);
   const defaultAccountId = useSettingsStore(state => state.defaultAccountId);
   const templates = useQuickTransactionStore(state => state.quickTransactions);
+  const [chartCurrency, setChartCurrency] = useState<CurrencyCode>();
   const [showQuick, setShowQuick] = useState(false);
   const [reorderOpen, setReorderOpen] = useState(false);
   const walletOrder = useSettingsStore(state => uid ? state.walletOrder[uid] : undefined);
@@ -70,35 +73,35 @@ export default function DashboardScreen() {
     const rank = new Map(walletOrder?.map((id, index) => [id, index]));
     return [...accounts].sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size));
   }, [accounts, walletOrder]);
-  const month = new Date();
+  const today = dayKey(new Date());
+  const month = useMemo(() => dateForDay(today), [today]);
   const { transactions: monthItems, error: monthError, complete: monthComplete } = useMonthTransactions(month);
+  const budgets = usePlanner<CategoryBudget>(focused ? uid : undefined, "categoryBudgets");
   const recurrences = usePlanner<Recurrence>(focused ? uid : undefined, "recurrences");
   const statements = useFinanceRecords<CardStatement>(focused ? uid : undefined, "cardStatements");
   const ready = !!uid && !!snapshot && snapshot.uid === uid;
   const walletMap = useMemo(() => new Map((ready ? accounts : []).map(wallet => [wallet.id, wallet])), [accounts, ready]);
-  const totalCash = useMemo(() => summarizeBalances(ready
-    ? accounts.filter(item => item.type !== "credit" && item.type !== "broker") : [], [], currency), [ready, accounts, currency]);
-  const completeCash = ready && !snapshot.fromCache && !snapshot.failed;
-  const cashLines = [...totalCash]
-    .sort(([a], [b]) => Number(b === currency) - Number(a === currency) || a.localeCompare(b))
-    .map(([code, total]) => ({ code, amount: total.cash || (completeCash && !total.incomplete) ? formatMoney(total.cash, code) : "—" }));
-  const balanceLines = cashLines.length || !completeCash ? cashLines : [{ code: currency, amount: formatMoney(0, currency) }];
-  const cashStatus = ready && snapshot.failed ? "Could not refresh recorded balances."
-    : [...totalCash.values()].some(total => total.incomplete) ? "Some recorded balances could not be included."
-    : !completeCash ? (cashLines.length ? "Showing saved balances while syncing." : "Waiting to sync balances…") : undefined;
-
-  const totals = useMemo(() => {
-    const resultByCurrency = new Map<CurrencyCode, { income: number; expense: number }>();
+  const groups = useMemo(() => {
+    const result = new Map<CurrencyCode, NonNullable<typeof monthItems>>();
     for (const entry of monthItems ?? []) {
       const code = entryCurrency(entry, walletMap, currency);
-      const result = resultByCurrency.get(code) ?? { income: 0, expense: 0 };
-      result[entry.amount < 0 || entry.type === "expense" ? "expense" : "income"] += Math.abs(entry.amount);
-      resultByCurrency.set(code, result);
+      const entries = result.get(code) ?? [];
+      entries.push(entry);
+      result.set(code, entries);
     }
-    return resultByCurrency;
+    return result;
   }, [monthItems, walletMap, currency]);
+  const monthCurrencies = useMemo(() => [currency, ...[...groups.keys()].filter(code => code !== currency).sort()], [currency, groups]);
+  const selectedCurrency = chartCurrency && monthCurrencies.includes(chartCurrency) ? chartCurrency : currency;
+  const monthFlow = useMemo(() => monthCashFlow(groups.get(selectedCurrency) ?? [], month), [groups, selectedCurrency, month]);
+  const budget = useMemo(() => budgetReport(
+    Array.from(selectBudgetLimits(budgets?.entries ?? [], currency, item => walletCurrency(item, currency)).values()),
+    reportEntries(monthItems ?? [], { flow: "outgoing", wallets: walletMap, currency, fallback: currency, owner: uid }),
+    month, month,
+  ), [budgets?.entries, walletMap, currency, uid, month, monthItems]);
+  const monthKnown = monthComplete && !monthError && ready && !snapshot.failed;
+  const budgetKnown = monthKnown && !!budgets && !budgets.fromCache && !budgets.error;
 
-  const today = dayKey(month);
   const dueStatements = useMemo(() => unpaidStatements(statements?.items ?? []), [statements?.items]);
   const openStatements = (wallet?: string, statement?: string) =>
     router.push({ pathname: "/settings/accounts/overview", params: {
@@ -113,13 +116,13 @@ export default function DashboardScreen() {
         : item.nextDue < today ? `Overdue · ${formatDay(item.nextDue)}`
         : item.nextDue === today ? "Due today" : `Due ${formatDay(item.nextDue)}`,
       overdue: item.nextDue < today && item.type === "expense",
-      direction: item.type === "income" ? "Into" : "From",
+      tone: (item.type === "income" ? "income" : /\b(sip|investment)\b/i.test(item.title) ? "investment" : "bill") as HomeAgendaItem["tone"],
       walletId: item.walletId,
     })),
     ...dueStatements.map(item => ({
       id: "statement-" + item.id, title: "Card payment", wallet: walletMap.get(item.walletId)?.name,
       date: item.dueOn, amount: remainingStatement(item), currency: item.currency,
-      kind: "statement" as const, status: statementStatus(item, today), direction: "", overdue: item.dueOn < today,
+      kind: "statement" as const, status: statementStatus(item, today), tone: "card" as const, overdue: item.dueOn < today,
       walletId: item.walletId, statementId: item.id,
     })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)).slice(0, 3),
@@ -140,26 +143,21 @@ export default function DashboardScreen() {
     { label: "Settle up", icon: "cash-check", tone: "violet", action: () => router.push("/settle") },
     { label: "Stats", icon: "chart-donut", tone: "blue", action: () => router.navigate("/(tabs)/stats") },
   ] as const;
-  const rose = expressiveColor(Colors, "red");
-  const mint = expressiveColor(Colors, "green");
-  const blue = expressiveColor(Colors, "blue");
-  const monthTotals = totals.size ? [...totals.entries()] : [[currency, { income: 0, expense: 0 }]] as const;
 
   return (
     <View style={styles.screen}>
       <ChromeContent chrome={chrome}>
         <ScrollView onScroll={chrome.onScroll} scrollEventThrottle={32}
           contentContainerStyle={[styles.content, { paddingTop: chrome.topPadding, paddingBottom: chrome.bottomPadding }]}>
-          <BalanceHero title="Cash in wallets" balances={balanceLines} status={cashStatus} wallet
-            action={<Pressable accessibilityRole="button" accessibilityLabel="Open accounts"
-              style={({ pressed }) => [styles.heroAction, pressed && styles.pressed]} onPress={() => router.navigate("/(tabs)/accounts")}>
-              <Text style={styles.heroActionText}>Accounts</Text>
-              <MaterialCommunityIcons name="arrow-top-right" size={17} color={Colors.hero.background} />
-            </Pressable>} />
+          <HomeBudgetHero currency={currency} planned={budget.planned} spent={budget.spent} remaining={budget.remaining}
+            known={budgetKnown} error={!!budgets?.error || monthError || !!snapshot?.failed}
+            onPress={() => router.navigate("/(tabs)/budgets")} />
 
           <View style={styles.section}>
             <SectionHeading title="My Wallets"
-              action={<Button title="View all" size="sm" variant="tonal" onPress={() => router.navigate("/(tabs)/accounts")} />} />
+              action={<Button title="View all" size="sm" variant="tonal" style={styles.viewAll}
+                trailingIcon={color => <MaterialCommunityIcons name="chevron-right" size={19} color={color} />}
+                onPress={() => router.navigate("/(tabs)/accounts")} />} />
             <FlatList horizontal data={ready ? orderedWallets : []} keyExtractor={account => account.id}
               showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={walletWidth + Spacing.md}
               initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5}
@@ -179,7 +177,7 @@ export default function DashboardScreen() {
                 {ready && accounts.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel="Reorder wallets"
                   onPress={() => setReorderOpen(true)}
                   style={({ pressed }) => [styles.walletTool, styles.reorderWallet, pressed && styles.pressed]}>
-                  <MaterialCommunityIcons name="swap-vertical" size={23} color={Colors.tertiary.onContainer} />
+                  <MaterialCommunityIcons name="swap-vertical" size={23} color={Colors.secondary.onContainer} />
                   <Text style={[styles.walletToolLabel, styles.reorderLabel]}>Reorder</Text>
                 </Pressable>}
               </View>} />
@@ -203,78 +201,22 @@ export default function DashboardScreen() {
           <HomeShortcut label="Planner" icon="calendar-month-outline" tone="green" position="last" onPress={() => router.push("/settings/planner")} />
         </View>
 
-        <View style={styles.section}>
-          <SectionHeading title="This month" />
-          <View style={styles.monthPanel}>
-            <View style={[styles.monthHeading, groupedCorners("first", Shape.xxl)]}>
-              <MaterialCommunityIcons name="calendar-month-outline" size={24} color={Colors.primary.onContainer} />
-              <Text style={styles.monthPeriod}>{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</Text>
-            </View>
-            {monthError || (ready && snapshot.failed) ? <Text style={styles.panelMessage}>Could not load the full month.</Text>
-              : !monthComplete || !ready ? <Text style={styles.panelMessage}>Loading this month’s totals…</Text>
-              : monthTotals.map(([code, total]) => (
-                <View key={code} style={styles.monthRow}>
-                  {monthTotals.length > 1 && <Text style={styles.code}>{code}</Text>}
-                  <View style={styles.monthValues}>
-                    <View style={[styles.monthMetric, styles.monthLeft, { backgroundColor: rose.background }]}>
-                      <View style={styles.metricTitle}>
-                        <MaterialCommunityIcons name="arrow-top-right" size={20} color={rose.ink} />
-                        <Text style={[styles.shortcutLabel, { color: rose.ink }]}>Spending</Text>
-                      </View>
-                      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.metricAmount, { color: rose.ink }]}>{formatMoney(total.expense, code)}</Text>
-                    </View>
-                    <View style={[styles.monthMetric, styles.monthRight, { backgroundColor: mint.background }]}>
-                      <View style={styles.metricTitle}>
-                        <MaterialCommunityIcons name="arrow-bottom-left" size={20} color={mint.ink} />
-                        <Text style={[styles.shortcutLabel, { color: mint.ink }]}>Income</Text>
-                      </View>
-                      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.metricAmount, { color: mint.ink }]}>{formatMoney(total.income, code)}</Text>
-                    </View>
-                  </View>
-                </View>
-              ))}
-          </View>
-        </View>
-        <View style={styles.section}>
-          <SectionHeading title="Coming up" action={upcoming.length > 0
-            ? <Button title="See planner" size="sm" variant="tonal" onPress={() => router.push("/settings/planner")} /> : undefined} />
-          <View style={styles.upcomingPanel}>
-            {upcoming.map((item, index) => <Pressable key={item.id} accessibilityRole="button"
-              onPress={() => item.kind === "statement" ? openStatements(item.walletId, item.statementId) : router.push("/settings/planner")}
-              style={({ pressed }) => [styles.upcomingRow, groupedCorners(groupPositionFor(index, upcoming.length), Shape.xxl), pressed && styles.pressed]}>
-              <View style={[styles.upcomingIcon, { backgroundColor: item.kind === "statement" ? rose.background : blue.background }]} importantForAccessibility="no">
-                <MaterialCommunityIcons name={item.kind === "statement" ? "credit-card-outline" : "calendar-clock"}
-                  color={item.kind === "statement" ? rose.ink : blue.ink} size={19} />
-              </View>
-              <View style={styles.upcomingBody}>
-                <Text style={styles.upcomingName}>{item.title}</Text>
-                <Text style={styles.detail}>{item.wallet ? [item.direction, item.wallet].filter(Boolean).join(" ") : "Account unavailable"}</Text>
-                <Text style={[styles.dueDate, item.overdue && styles.overdue]}>{item.status}</Text>
-              </View>
-              <View style={styles.upcomingValue}>
-                <Text style={styles.upcomingAmount}>{formatMoney(item.amount, item.currency)}</Text>
-                <Text style={styles.dueDate}>{item.currency}</Text>
-              </View>
-            </Pressable>)}
-            {!upcoming.length && !upcomingStatus && <View style={styles.emptyUpcoming}>
-              <View style={[styles.emptyIcon, { backgroundColor: blue.background }]}>
-                <MaterialCommunityIcons name="calendar-check-outline" size={26} color={blue.ink} />
-              </View>
-              <View style={styles.upcomingBody}>
-                <Text style={styles.upcomingName}>Nothing due</Text>
-                <Text style={styles.detail}>Recurring entries and card payments will appear here.</Text>
-              </View>
-              <Button title="Open planner" size="sm" variant="tonal" onPress={() => router.push("/settings/planner")} />
-            </View>}
-            {upcomingStatus && <Text accessibilityLiveRegion="polite" style={styles.panelMessage}>{upcomingStatus}</Text>}
-          </View>
-        </View>
+        <HomeMonthWidget month={month} currency={selectedCurrency} currencies={monthCurrencies}
+          flow={monthFlow} known={monthKnown} error={monthError || !!snapshot?.failed} onCurrencyChange={setChartCurrency} />
+        <HomeAgenda items={upcoming} currency={currency} status={upcomingStatus} onPlanner={() => router.push("/settings/planner")} onItem={item => {
+          const entry = upcoming.find(candidate => candidate.id === item.id);
+          if (entry?.kind === "statement") openStatements(entry.walletId, entry.statementId);
+          else router.push("/settings/planner");
+        }} />
 
       </ScrollView>
       </ChromeContent>
       <ScrollHeader chrome={chrome}>
         <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.pageTitle}>Budgett</Text>
+          <View style={styles.brand}>
+            <Image source={require("@/assets/android/play_store_512.png")} style={styles.logo} accessible={false} />
+            <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={styles.pageTitle}>Budgett</Text>
+          </View>
           <ProfileShortcut />
         </View>
       </ScrollHeader>
@@ -314,11 +256,11 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   content: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.lg },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm, gap: Spacing.md },
-  pageTitle: { ...Typography.pageTitle, color: Colors.text.primary, letterSpacing: -1, flexShrink: 1 },
-  heroAction: { minHeight: 48, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs,
-    borderRadius: Shape.full, backgroundColor: Colors.hero.text, flexDirection: "row", alignItems: "center", gap: Spacing.xs },
-  heroActionText: { ...Typography.labelLarge, color: Colors.hero.background, flexShrink: 1 },
-  code: { ...Typography.labelLarge, color: Colors.text.secondary },
+  brand: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
+  logo: { width: 34, height: 34, borderRadius: 12 },
+  pageTitle: { fontFamily: "sans-serif", fontWeight: "700", fontSize: 26, lineHeight: 34, includeFontPadding: false,
+    color: Colors.text.primary, letterSpacing: -0.85, flexShrink: 1 },
+  viewAll: { paddingHorizontal: Spacing.md, paddingEnd: Spacing.sm },
   shortcuts: { flexDirection: "row", gap: 4 },
   shortcut: { flex: 1, minWidth: 0, minHeight: 76, padding: Spacing.sm, gap: Spacing.xs,
     alignItems: "center", justifyContent: "center", overflow: "hidden" },
@@ -330,7 +272,6 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: Spacing.sm },
   sectionTitle: { ...Typography.titleLarge, color: Colors.text.primary, flexShrink: 1 },
   detail: { ...Typography.bodyMedium, color: Colors.text.secondary },
-  upcomingPanel: { gap: Group.gap },
   walletGap: { width: Spacing.md },
   walletFooter: { marginLeft: Spacing.md },
   walletTools: { width: 116, minHeight: 180, gap: Spacing.sm },
@@ -339,31 +280,7 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   walletToolIcon: { width: 32, height: 32, borderRadius: Shape.full, backgroundColor: Colors.primary.container,
     alignItems: "center", justifyContent: "center" },
   walletToolLabel: { ...Typography.labelMedium, textAlign: "center", color: Colors.text.primary },
-  reorderWallet: { backgroundColor: Colors.tertiary.container },
-  reorderLabel: { color: Colors.tertiary.onContainer },
-  monthPanel: { gap: Group.gap },
-  monthHeading: { backgroundColor: Colors.primary.container, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md,
-    flexDirection: "row", alignItems: "center", gap: Spacing.sm },
-  panelMessage: { ...Typography.bodyMedium, color: Colors.text.secondary, paddingVertical: Spacing.md },
-  upcomingRow: { flexDirection: "row", minHeight: 84, alignItems: "center", paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg,
-    gap: Spacing.md, borderRadius: Shape.md, overflow: "hidden", backgroundColor: Colors.surface.containerHigh },
-  emptyUpcoming: { borderRadius: Shape.xxl, backgroundColor: Colors.surface.containerHigh, flexDirection: "row", alignItems: "center", flexWrap: "wrap", padding: Spacing.md, gap: Spacing.sm },
-  emptyIcon: { width: 48, height: 48, borderRadius: Shape.md, justifyContent: "center", alignItems: "center" },
-  upcomingIcon: { width: 44, height: 44, borderRadius: Shape.md, backgroundColor: Colors.primary.container,
-    alignItems: "center", justifyContent: "center" },
-  upcomingBody: { flex: 1, minWidth: 0, gap: 2 },
-  upcomingValue: { flexShrink: 1, maxWidth: "38%", alignItems: "flex-end", gap: 2 },
-  upcomingName: { ...Typography.titleMedium, color: Colors.text.primary, flexShrink: 1 },
-  upcomingAmount: { ...Typography.financialValue, color: Colors.text.primary, textAlign: "right" },
-  dueDate: { ...Typography.labelMedium, color: Colors.text.secondary },
-  overdue: { color: Colors.warning, fontWeight: "700" },
-  monthPeriod: { ...Typography.titleLarge, color: Colors.primary.onContainer, flexShrink: 1 },
-  monthRow: { gap: Group.gap },
-  monthValues: { flexDirection: "row", gap: Group.gap },
-  monthMetric: { flex: 1, minWidth: 0, padding: Spacing.md, gap: Spacing.sm },
-  monthLeft: { borderRadius: Shape.xs, borderBottomLeftRadius: Shape.xxl },
-  monthRight: { borderRadius: Shape.xs, borderBottomRightRadius: Shape.xxl },
-  metricTitle: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: Spacing.xs },
-  metricAmount: { ...Typography.amountMedium, fontVariant: ["tabular-nums"] },
+  reorderWallet: { backgroundColor: Colors.secondary.container },
+  reorderLabel: { color: Colors.secondary.onContainer },
   pressed: { opacity: 0.75 },
 }));

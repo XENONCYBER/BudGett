@@ -23,7 +23,7 @@ import { useCategoryStore } from "@/store/category-store";
 import { useQuickTransactionStore } from "@/store/quick-transaction-store";
 import { formatMoney, walletCurrency } from "@/store/currency";
 import { useSettingsStore } from "@/store/settings-store";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import React, { useState } from "react";
 import {
   Alert,

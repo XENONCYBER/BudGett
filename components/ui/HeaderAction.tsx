@@ -1,6 +1,6 @@
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { Shape, Spacing, Typography } from "@/constants/theme";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { Pressable, StyleSheet, Text } from "react-native";
 
 export function HeaderAction({ label, accessibilityLabel = label, icon, onPress, disabled, filled = false }: {

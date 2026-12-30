@@ -18,7 +18,7 @@ import {
     useSharedTransactionStore,
 } from "@/store/shared-transaction-store";
 import { useUserStore } from "@/store/user-store";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {

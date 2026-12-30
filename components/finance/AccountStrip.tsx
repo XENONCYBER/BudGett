@@ -6,7 +6,7 @@ import { formatMoney, walletCurrency, type CurrencyCode } from "@/store/currency
 import type { CardStatement, PaymentMethod } from "@/store/finance-accounts";
 import type { InvestmentPosition } from "@/store/investments";
 import { formatDay } from "@/store/planner-dates";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import MaterialCommunityIcons from "@/components/ui/MaterialCommunityIcons";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 export function cardBalanceLabel(balance: number) {

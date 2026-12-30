@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { budgetReport } from "../store/budget-report.ts";
+import { budgetReport, monthCashFlow, selectBudgetLimits } from "../store/budget-report.ts";
 import { dateForDay, nextOccurrence } from "../store/planner-dates.ts";
 
 const hooks = registerHooks({
@@ -46,6 +46,32 @@ test("a monthly budget counts unbudgeted spending and never rounds the daily all
     assert.equal(fractional.daily, 0.16);
     assert.equal(budgetReport(limits, [], month, dateForDay("2027-01-01")).daily, undefined);
     assert.equal(budgetReport(limits, [{ category: "food", amount: -200, date: month }], month, month).daily, 0);
+});
+
+test("monthly cash flow keeps daily cumulative spending and income in the active month", () => {
+    const flow = monthCashFlow([
+        { amount: -10.01, type: "expense", date: dateForDay("2026-12-01") },
+        { amount: 20, type: "income", date: dateForDay("2026-12-02") },
+        { amount: 0.09, type: "expense", date: dateForDay("2026-12-02") },
+        { amount: 100, type: "income", date: dateForDay("2026-11-30") },
+    ], dateForDay("2026-12-03"));
+    assert.deepEqual(flow, { expense: 10.1, income: 20, points: [
+        { expense: 10.01, income: 0 },
+        { expense: 10.1, income: 20 },
+        { expense: 10.1, income: 20 },
+    ] });
+});
+
+test("budget limits use the active currency and prefer its canonical category record", () => {
+    const entries = [
+        { id: "food", category: "food", amount: 60 },
+        { id: "EUR_food", category: "food", currency: "EUR", amount: 90 },
+        { id: "USD_food", category: "food", currency: "USD", amount: 120 },
+        { id: "USD_travel", category: "travel", currency: "USD", amount: 0 },
+        { id: "health", category: "health", amount: 30 },
+    ];
+    const limits = selectBudgetLimits(entries, "USD", entry => entry.currency ?? "USD");
+    assert.deepEqual([...limits.values()], [entries[2], entries[4]]);
 });
 
 test("CSV preview preserves quoted records and excludes settlement rows", () => {
