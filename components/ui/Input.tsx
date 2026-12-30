@@ -136,11 +136,11 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface.containerHigh,
-    borderRadius: Shape.md,
+    backgroundColor: Colors.surface.containerHighest,
+    borderRadius: Shape.lg,
     paddingHorizontal: Spacing.lg,
     borderWidth: 2,
-    borderColor: Colors.outlineInteractive,
+    borderColor: "transparent",
   },
   focusBorder: {
     borderColor: Colors.primary.main,

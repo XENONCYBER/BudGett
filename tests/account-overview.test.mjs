@@ -1,6 +1,31 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
+import { CURRENCIES, formatMoney } from "../store/currency.ts";
+import { moveWallet, walletDropIndex } from "../components/finance/wallet-order.ts";
+
+test("wallet drag targets snap and clamp while arrows and dragging use the same insertion order", () => {
+    const wallets = ["cash", "bank", "card", "travel"];
+    assert.equal(walletDropIndex(1, 35, 72, wallets.length), 1);
+    assert.equal(walletDropIndex(1, 36, 72, wallets.length), 2);
+    assert.equal(walletDropIndex(2, -600, 72, wallets.length), 0);
+    assert.equal(walletDropIndex(0, 600, 72, wallets.length), 3);
+    assert.deepEqual(moveWallet(wallets, 0, 3), ["bank", "card", "travel", "cash"]);
+    assert.deepEqual(moveWallet(wallets, 3, 0), ["travel", "cash", "bank", "card"]);
+    assert.equal(moveWallet(wallets, 0, -1), wallets);
+    assert.deepEqual(wallets, ["cash", "bank", "card", "travel"]);
+});
+
+test("the app, Firestore rules and settlement backend support the same currency codes", () => {
+    const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
+    const settlements = readFileSync(new URL("../functions/settlements.js", import.meta.url), "utf8");
+    const codes = text => [...text.matchAll(/'([A-Z]{3})'/g)].map(match => match[1]).sort();
+    const expected = Object.keys(CURRENCIES).sort();
+    assert.deepEqual(codes(rules.match(/function validCurrency\(code\)\s*\{([^}]+)\}/)[1]), expected);
+    assert.deepEqual(codes(settlements.match(/!\[([^\]]+)\]\.includes\(currency\)/)[1]), expected);
+    for (const code of expected) assert.ok(formatMoney(12.34, code));
+});
 
 const hooks = registerHooks({
     resolve(specifier, context, next) {

@@ -1,7 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountDeltas, contactContribution, equalShares, parseMoneyInput, remainingSplitAmount,
+import { accountDeltas, contactContribution, convertTravelAmount, equalShares, parseExchangeRate, parseMoneyInput, remainingSplitAmount,
     requireAmount, requireMoney, uniqueIds } from "../store/ledger-math.ts";
+
+test("travel conversions use wallet units per travel unit and round to wallet cents", () => {
+    assert.equal(parseExchangeRate("89,125"), 89.125);
+    assert.equal(convertTravelAmount(10, 89.125), 891.25);
+    assert.equal(convertTravelAmount(0.03, 0.5), 0.02);
+    assert.equal(convertTravelAmount(0.5, 0.29), 0.15);
+    assert.equal(convertTravelAmount(0.01, 0.1), undefined);
+    assert.equal(convertTravelAmount(1e15, 100), undefined);
+    for (const invalid of ["0", "-1", "", "1e2", "1,000.20"]) assert.equal(parseExchangeRate(invalid), undefined);
+});
 
 test("account edits reverse the old account and apply the new one", () => {
     assert.deepEqual([...accountDeltas({ accountId: "a", amount: -100 }, { accountId: "b", amount: -120 })],

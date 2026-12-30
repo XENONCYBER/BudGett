@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/Button";
 import { BrowseBackButton, SubpageHeader } from "@/components/ui/SettingsPage";
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
 import { FinanceRow } from "@/components/ui/FinanceRow";
@@ -837,10 +838,8 @@ export default function PersonDetailScreen() {
                 <Text style={styles.sectionHint}>Long-press to select</Text>
               )}
             </View>
-            {isFriend && activeEntries.length > 0 && <TouchableOpacity style={styles.showMoreBtn}
-              accessibilityRole="button" onPress={() => setShowSettleConfirm(true)}>
-              <Text style={styles.showMoreText}>Mark all entries as settled</Text>
-            </TouchableOpacity>}
+            {isFriend && activeEntries.length > 0 && <Button title="Mark all entries as settled" variant="tonal" size="sm" style={styles.listAction}
+              onPress={() => setShowSettleConfirm(true)} />}
           </>}
           ListEmptyComponent={<View style={styles.emptyCard}>
             <View style={styles.emptyIconHolder}>
@@ -851,10 +850,9 @@ export default function PersonDetailScreen() {
               <Text style={styles.emptyCtaText}>Add your first entry</Text>
             </TouchableOpacity>
           </View>}
-          ListFooterComponent={activeEntries.length > visibleCount ? <TouchableOpacity
-            style={styles.showMoreBtn} onPress={() => setVisibleCount(prev => prev + 30)}>
-            <Text style={styles.showMoreText}>Show more ({activeEntries.length - visibleCount} remaining)</Text>
-          </TouchableOpacity> : undefined}
+          ListFooterComponent={activeEntries.length > visibleCount ? <Button
+            title={`Show more (${activeEntries.length - visibleCount} remaining)`} variant="tonal" size="sm" style={styles.listAction}
+            onPress={() => setVisibleCount(prev => prev + 30)} /> : undefined}
         />
       </ChromeContent>
       <ScrollHeader chrome={chrome}>
@@ -1091,15 +1089,8 @@ export default function PersonDetailScreen() {
             )}
 
             {settledEntries.length > historyVisibleCount && (
-              <TouchableOpacity
-                style={styles.showMoreBtn}
-                onPress={() => setHistoryVisibleCount((prev) => prev + 30)}
-              >
-                <Text style={styles.showMoreText}>
-                  Show more ({settledEntries.length - historyVisibleCount}{" "}
-                  remaining)
-                </Text>
-              </TouchableOpacity>
+              <Button title={`Show more (${settledEntries.length - historyVisibleCount} remaining)`}
+                variant="tonal" size="sm" style={styles.listAction} onPress={() => setHistoryVisibleCount(prev => prev + 30)} />
             )}
           </ScrollView>
         </View>
@@ -1711,14 +1702,7 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
     color: Colors.primary.onMain,
   },
 
-  showMoreBtn: {
-    alignItems: "center",
-    paddingVertical: Spacing.md,
-  },
-  showMoreText: {
-    ...Typography.labelLarge,
-    color: Colors.primary.main,
-  },
+  listAction: { alignSelf: "center", marginVertical: Spacing.sm },
 
   // Bottom sheets
   segmentedTrack: {

@@ -1,3 +1,4 @@
+import { HeaderAction } from "@/components/ui/HeaderAction";
 import { BrowseBackButton, SubpageHeader } from "@/components/ui/SettingsPage";
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
 import { ChoiceTiles } from "@/components/ui/ChoiceTiles";
@@ -174,15 +175,9 @@ export default function QuickTransactionsScreen() {
       </ChromeContent>
       <ScrollHeader chrome={chrome}>
         {/* Header */}
-        <SubpageHeader title="Quick transactions"
+        <SubpageHeader title="Templates"
           leading={<BrowseBackButton fallback="/(tabs)/profile" />}
-          trailing={<TouchableOpacity
-            accessibilityRole="button" accessibilityLabel="Add quick transaction"
-            onPress={() => setShowAddModal(true)}
-            style={styles.addBtn}
-          >
-            <MaterialCommunityIcons name="plus" size={24} color={Colors.primary.main} />
-          </TouchableOpacity>} />
+          trailing={<HeaderAction label="New template" icon="plus" filled onPress={() => setShowAddModal(true)} />} />
       </ScrollHeader>
 
       {/* Add/Edit Modal */}
@@ -463,14 +458,6 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.surface.background,
-  },
-  addBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: Shape.md,
-    backgroundColor: Colors.primary.container,
-    alignItems: "center",
-    justifyContent: "center",
   },
   scrollContent: {
     padding: Spacing.lg,

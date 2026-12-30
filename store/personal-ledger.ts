@@ -43,6 +43,7 @@ export async function createPersonal(input: NewPersonal, splits?: SplitTargets, 
         if (!wallet || wallet.userId !== input.createdBy) throw new Error("Wallet unavailable.");
         if (wallet.type === "broker") throw new Error("Record investment account activity in the portfolio or as a transfer.");
         const currency = walletCurrency(wallet, fallback);
+        if (input.currency && input.currency !== currency) throw new Error("The wallet currency changed. Review the amount before saving.");
         if ((friends.length || contacts.length) && currency !== fallback) {
             throw new Error("Shared expenses use your app’s default currency. Choose a wallet in that currency.");
         }

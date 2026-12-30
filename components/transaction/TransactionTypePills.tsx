@@ -31,7 +31,7 @@ export function TransactionTypePills({ value, onChange, disabled, attachedBelow 
 const useStyles = createThemedStyles(colors => StyleSheet.create({
   group: { flexDirection: "row", gap: Group.gap },
   pill: { flex: 1, minHeight: 52, padding: Spacing.sm, borderRadius: Shape.xs,
-    backgroundColor: colors.surface.container, flexDirection: "row", flexWrap: "wrap", alignContent: "center",
+    backgroundColor: colors.surface.containerHighest, flexDirection: "row", flexWrap: "wrap", alignContent: "center",
     alignItems: "center", justifyContent: "center", overflow: "hidden", gap: Spacing.xs },
   topLeft: { borderTopLeftRadius: Shape.xxl },
   topRight: { borderTopRightRadius: Shape.xxl },

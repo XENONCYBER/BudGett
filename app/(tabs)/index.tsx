@@ -2,6 +2,8 @@ import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navig
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { BalanceHero } from "@/components/finance/BalanceHero";
 import { statementStatus } from "@/components/finance/AccountStrip";
+import { WalletOrderSheet } from "@/components/finance/WalletOrderSheet";
+import { Button } from "@/components/ui/Button";
 import { FinanceRow } from "@/components/ui/FinanceRow";
 import { WalletPreview } from "@/components/ui/WalletCard";
 import { OptionSheet } from "@/components/ui/OptionSheet";
@@ -28,15 +30,6 @@ function SectionHeading({ title, action }: { title: string; action?: ReactNode }
     <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
     {action}
   </View>;
-}
-
-function TextAction({ label, onPress }: { label: string; onPress: () => void }) {
-  const Colors = useColors();
-  const styles = useStyles();
-  return <Pressable accessibilityRole="button" style={({ pressed }) => [styles.textAction, pressed && styles.pressed]} onPress={onPress}>
-    <Text style={styles.link}>{label}</Text>
-    <MaterialCommunityIcons name="chevron-right" size={16} color={Colors.primary.main} />
-  </Pressable>;
 }
 
 function HomeShortcut({ label, icon, tone, position, onPress }: {
@@ -70,6 +63,13 @@ export default function DashboardScreen() {
   const defaultAccountId = useSettingsStore(state => state.defaultAccountId);
   const templates = useQuickTransactionStore(state => state.quickTransactions);
   const [showQuick, setShowQuick] = useState(false);
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const walletOrder = useSettingsStore(state => uid ? state.walletOrder[uid] : undefined);
+  const setWalletOrder = useSettingsStore(state => state.setWalletOrder);
+  const orderedWallets = useMemo(() => {
+    const rank = new Map(walletOrder?.map((id, index) => [id, index]));
+    return [...accounts].sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size));
+  }, [accounts, walletOrder]);
   const month = new Date();
   const { transactions: monthItems, error: monthError, complete: monthComplete } = useMonthTransactions(month);
   const recurrences = usePlanner<Recurrence>(focused ? uid : undefined, "recurrences");
@@ -159,20 +159,30 @@ export default function DashboardScreen() {
 
           <View style={styles.section}>
             <SectionHeading title="My Wallets"
-              action={<TextAction label="View all" onPress={() => router.navigate("/(tabs)/accounts")} />} />
-            <FlatList horizontal data={ready ? accounts : []} keyExtractor={account => account.id}
+              action={<Button title="View all" size="sm" variant="tonal" onPress={() => router.navigate("/(tabs)/accounts")} />} />
+            <FlatList horizontal data={ready ? orderedWallets : []} keyExtractor={account => account.id}
               showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={walletWidth + Spacing.md}
               initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5}
               ItemSeparatorComponent={<View style={styles.walletGap} />}
               getItemLayout={(_, index) => ({ length: walletWidth, offset: index * (walletWidth + Spacing.md), index })}
               renderItem={({ item: account }) => <WalletPreview account={account} currency={currency} width={walletWidth}
                 onPress={() => router.push({ pathname: "/settings/accounts/[id]", params: { id: account.id } })} />}
-              ListFooterComponent={<Pressable accessibilityRole="button" accessibilityLabel="Add Wallet"
-                onPress={() => router.push({ pathname: "/settings/accounts/[id]", params: { id: "new" } })}
-                style={({ pressed }) => [styles.addWallet, ready && accounts.length > 0 && styles.walletFooter, pressed && styles.pressed]}>
-                <MaterialCommunityIcons name="plus" size={32} color={Colors.text.secondary} />
-                <Text style={styles.detail}>Add Wallet</Text>
-              </Pressable>} />
+              ListFooterComponent={<View style={[styles.walletTools, ready && accounts.length > 0 && styles.walletFooter]}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Add wallet"
+                  onPress={() => router.push({ pathname: "/settings/accounts/[id]", params: { id: "new" } })}
+                  style={({ pressed }) => [styles.walletTool, pressed && styles.pressed]}>
+                  <View style={styles.walletToolIcon}>
+                    <MaterialCommunityIcons name="plus" size={23} color={Colors.primary.onContainer} />
+                  </View>
+                  <Text style={styles.walletToolLabel}>Add wallet</Text>
+                </Pressable>
+                {ready && accounts.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel="Reorder wallets"
+                  onPress={() => setReorderOpen(true)}
+                  style={({ pressed }) => [styles.walletTool, styles.reorderWallet, pressed && styles.pressed]}>
+                  <MaterialCommunityIcons name="swap-vertical" size={23} color={Colors.tertiary.onContainer} />
+                  <Text style={[styles.walletToolLabel, styles.reorderLabel]}>Reorder</Text>
+                </Pressable>}
+              </View>} />
         </View>
 
         <View style={styles.connectedActions}>
@@ -191,41 +201,6 @@ export default function DashboardScreen() {
           <HomeShortcut label="Card dues" icon="credit-card-clock-outline" tone="red" position="middle"
             onPress={() => openStatements(dueStatements[0]?.walletId, dueStatements[0]?.id)} />
           <HomeShortcut label="Planner" icon="calendar-month-outline" tone="green" position="last" onPress={() => router.push("/settings/planner")} />
-        </View>
-
-        <View style={styles.section}>
-          <SectionHeading title="Coming up" action={upcoming.length > 0
-            ? <TextAction label="See planner" onPress={() => router.push("/settings/planner")} /> : undefined} />
-          <View style={styles.upcomingPanel}>
-            {upcoming.map((item, index) => <Pressable key={item.id} accessibilityRole="button"
-              onPress={() => item.kind === "statement" ? openStatements(item.walletId, item.statementId) : router.push("/settings/planner")}
-              style={({ pressed }) => [styles.upcomingRow, groupedCorners(groupPositionFor(index, upcoming.length), Shape.xxl), pressed && styles.pressed]}>
-              <View style={[styles.upcomingIcon, { backgroundColor: item.kind === "statement" ? rose.background : blue.background }]} importantForAccessibility="no">
-                <MaterialCommunityIcons name={item.kind === "statement" ? "credit-card-outline" : "calendar-clock"}
-                  color={item.kind === "statement" ? rose.ink : blue.ink} size={19} />
-              </View>
-              <View style={styles.upcomingBody}>
-                <Text style={styles.upcomingName}>{item.title}</Text>
-                <Text style={styles.detail}>{item.wallet ? [item.direction, item.wallet].filter(Boolean).join(" ") : "Account unavailable"}</Text>
-                <Text style={[styles.dueDate, item.overdue && styles.overdue]}>{item.status}</Text>
-              </View>
-              <View style={styles.upcomingValue}>
-                <Text style={styles.upcomingAmount}>{formatMoney(item.amount, item.currency)}</Text>
-                <Text style={styles.dueDate}>{item.currency}</Text>
-              </View>
-            </Pressable>)}
-            {!upcoming.length && !upcomingStatus && <View style={styles.emptyUpcoming}>
-              <View style={[styles.emptyIcon, { backgroundColor: blue.background }]}>
-                <MaterialCommunityIcons name="calendar-check-outline" size={26} color={blue.ink} />
-              </View>
-              <View style={styles.upcomingBody}>
-                <Text style={styles.upcomingName}>Nothing due</Text>
-                <Text style={styles.detail}>Recurring entries and card payments will appear here.</Text>
-              </View>
-              <TextAction label="Planner" onPress={() => router.push("/settings/planner")} />
-            </View>}
-            {upcomingStatus && <Text accessibilityLiveRegion="polite" style={styles.panelMessage}>{upcomingStatus}</Text>}
-          </View>
         </View>
 
         <View style={styles.section}>
@@ -260,6 +235,41 @@ export default function DashboardScreen() {
               ))}
           </View>
         </View>
+        <View style={styles.section}>
+          <SectionHeading title="Coming up" action={upcoming.length > 0
+            ? <Button title="See planner" size="sm" variant="tonal" onPress={() => router.push("/settings/planner")} /> : undefined} />
+          <View style={styles.upcomingPanel}>
+            {upcoming.map((item, index) => <Pressable key={item.id} accessibilityRole="button"
+              onPress={() => item.kind === "statement" ? openStatements(item.walletId, item.statementId) : router.push("/settings/planner")}
+              style={({ pressed }) => [styles.upcomingRow, groupedCorners(groupPositionFor(index, upcoming.length), Shape.xxl), pressed && styles.pressed]}>
+              <View style={[styles.upcomingIcon, { backgroundColor: item.kind === "statement" ? rose.background : blue.background }]} importantForAccessibility="no">
+                <MaterialCommunityIcons name={item.kind === "statement" ? "credit-card-outline" : "calendar-clock"}
+                  color={item.kind === "statement" ? rose.ink : blue.ink} size={19} />
+              </View>
+              <View style={styles.upcomingBody}>
+                <Text style={styles.upcomingName}>{item.title}</Text>
+                <Text style={styles.detail}>{item.wallet ? [item.direction, item.wallet].filter(Boolean).join(" ") : "Account unavailable"}</Text>
+                <Text style={[styles.dueDate, item.overdue && styles.overdue]}>{item.status}</Text>
+              </View>
+              <View style={styles.upcomingValue}>
+                <Text style={styles.upcomingAmount}>{formatMoney(item.amount, item.currency)}</Text>
+                <Text style={styles.dueDate}>{item.currency}</Text>
+              </View>
+            </Pressable>)}
+            {!upcoming.length && !upcomingStatus && <View style={styles.emptyUpcoming}>
+              <View style={[styles.emptyIcon, { backgroundColor: blue.background }]}>
+                <MaterialCommunityIcons name="calendar-check-outline" size={26} color={blue.ink} />
+              </View>
+              <View style={styles.upcomingBody}>
+                <Text style={styles.upcomingName}>Nothing due</Text>
+                <Text style={styles.detail}>Recurring entries and card payments will appear here.</Text>
+              </View>
+              <Button title="Open planner" size="sm" variant="tonal" onPress={() => router.push("/settings/planner")} />
+            </View>}
+            {upcomingStatus && <Text accessibilityLiveRegion="polite" style={styles.panelMessage}>{upcomingStatus}</Text>}
+          </View>
+        </View>
+
       </ScrollView>
       </ChromeContent>
       <ScrollHeader chrome={chrome}>
@@ -269,8 +279,13 @@ export default function DashboardScreen() {
         </View>
       </ScrollHeader>
 
+      {reorderOpen && ready && <WalletOrderSheet key={uid} wallets={orderedWallets}
+        onClose={() => setReorderOpen(false)} onSave={ids => {
+          if (uid) setWalletOrder(uid, ids.filter(id => walletMap.has(id)));
+          setReorderOpen(false);
+        }} />}
       <OptionSheet visible={showQuick} title="Quick add" closeLabel="Close quick add" onClose={() => setShowQuick(false)}
-        footer={<TextAction label="Manage presets" onPress={() => {
+        footer={<Button title="Manage presets" size="sm" variant="tonal" onPress={() => {
           setShowQuick(false);
           router.push("/settings/quick-transactions");
         }} />}>
@@ -315,15 +330,17 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: Spacing.sm },
   sectionTitle: { ...Typography.titleLarge, color: Colors.text.primary, flexShrink: 1 },
   detail: { ...Typography.bodyMedium, color: Colors.text.secondary },
-  link: { ...Typography.labelLarge, color: Colors.primary.main, flexShrink: 1 },
-  textAction: { minWidth: 48, minHeight: 48, flexDirection: "row", alignItems: "center", gap: Spacing.xs,
-    paddingHorizontal: Spacing.sm, borderRadius: Shape.full },
   upcomingPanel: { gap: Group.gap },
   walletGap: { width: Spacing.md },
   walletFooter: { marginLeft: Spacing.md },
-  addWallet: { width: 108, minHeight: 180, borderRadius: Shape.xl, borderStyle: "dashed", borderWidth: 1,
-    borderColor: Colors.outlineInteractive, backgroundColor: Colors.surface.container, gap: Spacing.sm,
-    alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  walletTools: { width: 116, minHeight: 180, gap: Spacing.sm },
+  walletTool: { flexGrow: 1, minHeight: 72, borderRadius: Shape.xl, backgroundColor: Colors.surface.containerHigh,
+    gap: Spacing.xs, padding: Spacing.sm, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  walletToolIcon: { width: 32, height: 32, borderRadius: Shape.full, backgroundColor: Colors.primary.container,
+    alignItems: "center", justifyContent: "center" },
+  walletToolLabel: { ...Typography.labelMedium, textAlign: "center", color: Colors.text.primary },
+  reorderWallet: { backgroundColor: Colors.tertiary.container },
+  reorderLabel: { color: Colors.tertiary.onContainer },
   monthPanel: { gap: Group.gap },
   monthHeading: { backgroundColor: Colors.primary.container, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md,
     flexDirection: "row", alignItems: "center", gap: Spacing.sm },

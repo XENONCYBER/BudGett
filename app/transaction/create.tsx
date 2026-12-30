@@ -21,7 +21,7 @@ import { useContactsStore } from "@/store/contacts-store";
 import { CURRENCIES, formatMoney, walletCurrency } from "@/store/currency";
 import { canLinkMethod, paymentMethodLabel, useFinanceRecords, type PaymentMethod } from "@/store/finance-accounts";
 import { useFriendsStore } from "@/store/friends-store";
-import { equalShares, parseMoneyInput, remainingSplitAmount } from "@/store/ledger-math";
+import { convertTravelAmount, equalShares, parseExchangeRate, parseMoneyInput, remainingSplitAmount } from "@/store/ledger-math";
 import { dateForDay, dayKey, formatDay } from "@/store/planner-dates";
 import { useQuickTransactionStore } from "@/store/quick-transaction-store";
 import { useSettingsStore } from "@/store/settings-store";
@@ -45,6 +45,9 @@ export default function CreateTransactionScreen() {
   const { account: initialAccount, preset: presetId } = useLocalSearchParams<{ account?: string; preset?: string }>();
   const [preset] = useState(() => useQuickTransactionStore.getState().quickTransactions.find(item => item.id === presetId));
   const appCurrency = useSettingsStore(state => state.currency);
+  const travelEnabled = useSettingsStore(state => state.travelEnabled);
+  const travelCurrency = useSettingsStore(state => state.travelCurrency);
+  const travelRate = useSettingsStore(state => state.travelRate);
   const defaultAccountId = useSettingsStore(state => state.defaultAccountId);
   const defaultCategoryId = useSettingsStore(state => state.defaultCategoryId);
   const accounts = useAccountStore(state => state.accounts);
@@ -58,7 +61,8 @@ export default function CreateTransactionScreen() {
 
   const [type, setType] = useState<EntryType>(preset?.type ?? "expense");
   const [name, setName] = useState(preset?.title ?? "");
-  const [amount, setAmount] = useState(preset ? String(Math.abs(preset.amount)) : "");
+  const [amount, setAmount] = useState(preset && !travelEnabled ? String(Math.abs(preset.amount)) : "");
+  const [walletRate, setWalletRate] = useState<{ currency: string; value: string }>();
   const [accountChoice, setAccountChoice] = useState(preset?.accountId ?? (typeof initialAccount === "string" ? initialAccount : undefined));
   const [category, setCategory] = useState(() => {
     const code = preset?.category ?? defaultCategoryId;
@@ -96,12 +100,18 @@ export default function CreateTransactionScreen() {
     ? wallets.find(account => account.id === accountChoice)
     : wallets.find(account => account.id === defaultAccountId) ?? wallets.find(account => account.isDefault) ?? wallets[0];
   const code = walletCurrency(wallet, appCurrency);
+  const entryCode = travelEnabled ? travelCurrency : code;
+  const converting = travelEnabled && entryCode !== code;
+  const usesSavedRate = code === appCurrency;
+  const rateText = walletRate?.currency === code ? walletRate.value : usesSavedRate ? travelRate : "";
+  const rate = parseExchangeRate(rateText);
   const isExpense = type === "expense";
   const methods = useFinanceRecords<PaymentMethod>(isExpense && wallet && canLinkMethod(wallet) ? uid : undefined, "paymentMethods");
   const availableMethods = methods?.items.filter(item => item.walletId === wallet?.id && !item.archived) ?? [];
   const selectedMethod = availableMethods.find(item => item.id === methodId);
   const hasMethodSelector = isExpense && (availableMethods.length > 0 || !!methodId);
-  const total = parseMoneyInput(amount) ?? 0;
+  const enteredAmount = parseMoneyInput(amount) ?? 0;
+  const total = converting ? convertTravelAmount(enteredAmount, rate ?? 0) ?? 0 : enteredAmount;
   const people = isExpense ? [
     ...friendIds.map(id => ({ key: splitPersonKey("friend", id), name: friends.find(item => item.uid === id)?.displayName ?? "Friend" })),
     ...contactIds.map(id => ({ key: splitPersonKey("contact", id), name: contacts.find(item => item.id === id)?.name ?? "Private contact" })),
@@ -149,7 +159,7 @@ export default function CreateTransactionScreen() {
 
   const save = async () => {
     if (pending.current || committed.current) return;
-    if (!total) {
+    if (!enteredAmount) {
       setIssue({ field: "amount", message: "Enter an amount greater than zero with up to two decimal places." });
       form.current?.scrollTo({ y: 0 });
       amountInput.current?.focus();
@@ -161,6 +171,11 @@ export default function CreateTransactionScreen() {
       return;
     }
     if (!wallet || !uid) { setIssue({ message: "Choose an available account before saving." }); return; }
+    if (converting && !rate) {
+      setIssue({ message: `Enter an exchange rate from ${entryCode} to ${code}.` });
+      return;
+    }
+    if (!total) { setIssue({ message: `Enter an amount that converts to a valid, nonzero ${code} amount.` }); return; }
     if (methodId && !selectedMethod) { setIssue({ message: "Choose an available payment method or select None." }); return; }
     if (people.length && code !== appCurrency) {
       setIssue({ message: `Shared expenses use ${appCurrency}. Choose an account in that currency.` });
@@ -204,7 +219,7 @@ export default function CreateTransactionScreen() {
       id = await useTransactionStore.getState().addTransaction({
         title: name.trim(), amount: isExpense ? -total : total, category: category as CategoryKey,
         date: entryDate, createdBy: uid, createdByName: displayName || "You", participants,
-        accountId: wallet.id, type, note: note.trim() || null,
+        accountId: wallet.id, currency: code, type, note: note.trim() || null,
       }, { friends: splitFriends, contacts: splitContacts }, selectedMethod?.id);
 
     } catch (error) {
@@ -239,17 +254,26 @@ export default function CreateTransactionScreen() {
               <View style={[styles.captureAmount, { backgroundColor: amountTint.background },
                 amountFocused && styles.fieldFocused, issue?.field === "amount" && styles.fieldError]}>
                 <View style={styles.amountRow}>
-                  <Text style={[styles.amountSymbol, { color: amountTint.ink }]}>{CURRENCIES[code].symbol}</Text>
-                  <TextInput ref={amountInput} accessibilityLabel={`Amount in ${code}`} value={amount} keyboardType="decimal-pad"
+                  <Text style={[styles.amountSymbol, { color: amountTint.ink }]}>{CURRENCIES[entryCode].symbol}</Text>
+                  <TextInput ref={amountInput} accessibilityLabel={`Amount in ${entryCode}`} value={amount} keyboardType="decimal-pad"
                     editable={!saving} onChangeText={value => { setAmount(value); clearIssue(); }}
                     onFocus={() => setAmountFocused(true)} onBlur={() => setAmountFocused(false)}
                     placeholder="0.00" placeholderTextColor={amountTint.ink} selectionColor={Colors.primary.main}
                     underlineColorAndroid="transparent" style={[styles.amount, { color: amountTint.ink }]} />
                 </View>
+                {travelEnabled && <Text style={styles.detail}>{entryCode} entry{converting && total > 0 ? ` · ${formatMoney(total, code)} ${code} in wallet` : ""}</Text>}
                 {issue?.field === "amount" && <Text accessibilityLiveRegion="polite" style={styles.error}>{issue.message}</Text>}
               </View>
             </View>
+            {wallet && converting &&
+              <Input label={`1 ${entryCode} equals this many ${code}`} value={rateText} keyboardType="decimal-pad" maxLength={20}
+                editable={!saving} onChangeText={value => {
+                  setWalletRate({ currency: code, value });
+                  setSplitAmounts({});
+                  clearIssue();
+                }} />}
             {!!presetId && !preset && <Text style={styles.detail}>Preset unavailable. You can enter a transaction below.</Text>}
+            {preset && travelEnabled && !amount && <Text style={styles.detail}>Enter the template amount in {entryCode}.</Text>}
             <Input label="Description" leftIcon={<MaterialCommunityIcons name="text-short" size={22} color={Colors.text.secondary} />} value={name} editable={!saving} onChangeText={value => { setName(value); clearIssue(); }}
               placeholder={isExpense ? "e.g. Groceries" : "e.g. Salary"}
               error={issue?.field === "title" ? issue.message : undefined} containerStyle={styles.field} />
@@ -360,6 +384,7 @@ export default function CreateTransactionScreen() {
           selected={wallet?.id === item.id} onPress={() => {
             setAccountChoice(item.id);
             if (wallet?.id !== item.id) setMethodId(undefined);
+            if (converting && walletCurrency(item, appCurrency) !== code) setSplitAmounts({});
             clearIssue();
             setSheet(undefined);
           }} />)}

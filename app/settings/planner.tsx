@@ -41,13 +41,13 @@ function CategoryChoices({ selected, onSelect }: { selected: string; onSelect: (
 }
 
 export default function PlannerScreen() {
-    const { tab } = useLocalSearchParams<{ tab?: string }>();
+    const { tab, entry } = useLocalSearchParams<{ tab?: string; entry?: string }>();
     const uid = useAuthStore(state => state.user?.uid);
     if (tab === "budgets") return <Redirect href="/(tabs)/budgets" />;
-    return uid ? <RecurringSection key={uid} uid={uid} /> : null;
+    return uid ? <RecurringSection key={`${uid}:${entry ?? ""}`} uid={uid} sip={entry === "sip"} /> : null;
 }
 
-function RecurringSection({ uid }: { uid: string }) {
+function RecurringSection({ uid, sip }: { uid: string; sip: boolean }) {
     const colors = useColors();
     const styles = useSettingsPageStyles();
     const design = usePlannerStyles();
@@ -58,9 +58,9 @@ function RecurringSection({ uid }: { uid: string }) {
     const [decision, setDecision] = useState<{ item: Recurrence; action: "record" | "skip" | "remove" }>();
     const [status, setStatus] = useState("");
     const [showCalendar, setShowCalendar] = useState(false);
-    const [showForm, setShowForm] = useState(false);
+    const [showForm, setShowForm] = useState(sip);
     const [editing, setEditing] = useState<Recurrence>();
-    const [title, setTitle] = useState("");
+    const [title, setTitle] = useState(sip ? "SIP contribution" : "");
     const [amount, setAmount] = useState("");
     const [type, setType] = useState<Recurrence["type"]>("expense");
     const [walletId, setWallet] = useState("");
@@ -137,7 +137,7 @@ function RecurringSection({ uid }: { uid: string }) {
     };
 
     return <SettingsPage title="Planner" backFallback="/(tabs)"
-        headerAction={<HeaderAction label="Add recurring entry" icon="plus" filled disabled={busy} onPress={() => openForm()} />}>
+        headerAction={<HeaderAction label="New entry" icon="plus" filled disabled={busy} onPress={() => openForm()} />}>
         <View style={[design.hero, { backgroundColor: summaryTint.background }]}>
             <MaterialCommunityIcons name="calendar-clock-outline" size={31} color={summaryTint.ink} />
             <Text style={[design.heroTitle, { color: summaryTint.ink }]}>Recurring entries</Text>

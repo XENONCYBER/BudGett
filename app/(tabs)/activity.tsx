@@ -3,7 +3,7 @@ import { ConnectedSegments } from "@/components/ui/ConnectedSegments";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { MonthPicker } from "@/components/activity/MonthPicker";
 import { TransactionCard } from "@/components/transaction/TransactionCard";
-import { GradientButton } from "@/components/ui/Button";
+import { Button, GradientButton } from "@/components/ui/Button";
 import { SearchInput } from "@/components/ui/Input";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { BrowseBackButton } from "@/components/ui/SettingsPage";
@@ -309,9 +309,7 @@ export default function ActivityScreen() {
         {activeFiltersCount ? `${activeFiltersCount} active filter${activeFiltersCount === 1 ? "" : "s"}` : "Search active"}
         {filters.accountId ? ` · ${walletMap.get(filters.accountId)?.name ?? "Unavailable account"}` : ""}
       </Text>
-      <TouchableOpacity accessibilityRole="button" style={styles.clearFiltersBtn} onPress={clearFilters}>
-        <Text style={styles.clearFiltersText}>Clear</Text>
-      </TouchableOpacity>
+      <Button title="Clear" size="sm" variant="tonal" onPress={clearFilters} />
     </View>}
 
     <MonthPicker
@@ -391,8 +389,7 @@ export default function ActivityScreen() {
                 date={item.date}
                 isExpense={item.isExpense}
                 note={item.note}
-                context={[item.accountId ? walletMap.get(item.accountId)?.name : undefined,
-                  entryCurrency(item, walletMap, currency)].filter(Boolean).join(" · ")}
+                context={item.accountId ? walletMap.get(item.accountId)?.name : undefined}
                 participants={item.participants || []}
                 formatCurrency={amount => formatMoney(amount, entryCurrency(item, walletMap, currency))}
                 groupPosition={pos}
@@ -404,7 +401,7 @@ export default function ActivityScreen() {
               incoming={item.receiverId === uid}
               formatCurrency={amount => {
                 const code = walletCurrency(item, currency);
-                return `${formatMoney(Math.abs(amount), code)} ${code}`;
+                return formatMoney(Math.abs(amount), code);
               }}
               groupPosition={pos}
             />
@@ -428,12 +425,7 @@ export default function ActivityScreen() {
                 : "Transactions will appear here"}
             </Text>
             {(activeFiltersCount > 0 || !!searchQuery) && (
-              <TouchableOpacity
-                style={styles.clearFiltersBtn}
-                onPress={clearFilters}
-              >
-                <Text style={styles.clearFiltersText}>Clear Filters</Text>
-              </TouchableOpacity>
+              <Button title="Clear filters" variant="tonal" size="sm" style={styles.emptyAction} onPress={clearFilters} />
             )}
           </Card>
         )}
@@ -541,16 +533,8 @@ function FilterModal({
   return (
     <OptionSheet visible title="Advanced filters" closeLabel="Close filters" onClose={onClose} footer={
       <View style={styles.modalActions}>
-        <TouchableOpacity accessibilityRole="button" style={styles.resetBtn} onPress={() => { Keyboard.dismiss(); onReset(); }}>
-          <Text style={styles.resetBtnText}>Reset All</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.applyBtn}
-          accessibilityRole="button"
-          onPress={apply}
-        >
-          <Text style={styles.applyBtnText}>Apply Filters</Text>
-        </TouchableOpacity>
+        <Button title="Reset all" variant="tonal" size="sm" onPress={() => { Keyboard.dismiss(); onReset(); }} />
+        <Button title="Apply filters" size="sm" style={styles.applyFilters} onPress={apply} />
       </View>
     }>
       {/* Time Period */}
@@ -674,8 +658,10 @@ function SettlementCard({
           <Text style={styles.cardTitle}>{incoming ? item.payerName || "Received payment" : item.receiverName || "Recorded payment"}</Text>
           <Text style={styles.cardSub}>{incoming ? "Incoming" : "Outgoing"} settlement · {status}</Text>
         </View>
-        <Text style={styles.cardAmount}>
-          {item.status === "completed" || item.status === "pending" ? incoming ? "+" : "−" : ""}{formatCurrency(item.amount)}
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
+          style={[styles.cardAmount, item.status !== "rejected" && item.status !== "requested" &&
+            { color: incoming ? Colors.income : Colors.expense }]}>
+          {formatCurrency(item.amount)}
         </Text>
       </View>
     </View>
@@ -781,6 +767,8 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   cardRow: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
+    gap: Spacing.md,
   },
   iconContainer: {
     width: 48,
@@ -790,8 +778,9 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
     justifyContent: "center",
   },
   cardInfo: {
-    flex: 1,
-    marginLeft: Spacing.md,
+    flexBasis: 104,
+    flexGrow: 1,
+    gap: Spacing.xs,
   },
   cardTitle: {
     ...Typography.bodyMedium,
@@ -805,6 +794,8 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   cardAmount: {
     ...Typography.titleMedium,
     fontWeight: "600",
+    maxWidth: "100%",
+    marginStart: "auto",
   },
   emptyCard: {
     alignItems: "center",
@@ -822,17 +813,7 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
     marginTop: Spacing.xs,
     textAlign: "center",
   },
-  clearFiltersBtn: {
-    marginTop: Spacing.lg,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
-    backgroundColor: Colors.primary.main,
-    borderRadius: Shape.full,
-  },
-  clearFiltersText: {
-    ...Typography.labelMedium,
-    color: Colors.primary.onMain,
-  },
+  emptyAction: { marginTop: Spacing.md },
   // Modal styles
   filterSectionTitle: {
     ...Typography.labelMedium,
@@ -884,33 +865,6 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
     color: Colors.text.muted,
     marginTop: Spacing.lg,
   },
-  modalActions: {
-    flexDirection: "row",
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.lg,
-  },
-  resetBtn: {
-    flex: 1,
-    paddingVertical: Spacing.md,
-    alignItems: "center",
-    borderRadius: Shape.full,
-    backgroundColor: Colors.surface.containerHigh,
-  },
-  resetBtnText: {
-    ...Typography.labelLarge,
-    color: Colors.text.secondary,
-  },
-  applyBtn: {
-    flex: 2,
-    paddingVertical: Spacing.md,
-    alignItems: "center",
-    borderRadius: Shape.full,
-    backgroundColor: Colors.primary.main,
-  },
-  applyBtnText: {
-    ...Typography.labelLarge,
-    color: Colors.primary.onMain,
-    fontWeight: "600",
-  },
+  modalActions: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm },
+  applyFilters: { flexGrow: 1 },
 }));

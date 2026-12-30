@@ -1,10 +1,11 @@
 import { GradientButton } from "@/components/ui/Button";
 import { OptionSheet } from "@/components/ui/OptionSheet";
+import { MaterialSwitch } from "@/components/ui/MaterialSwitch";
 import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPage";
 import { getDevicePermissionState, requestDevicePermission, remoteNotificationsAvailable, type DevicePermission } from "@/store/device-notifications";
 import { useSettingsStore, type NotificationKind } from "@/store/settings-store";
 import { useEffect, useState } from "react";
-import { AppState, Linking, Switch, Text, View } from "react-native";
+import { AppState, Linking, Text, View } from "react-native";
 
 const options: [NotificationKind, string][] = [
     ["transaction", "Shared expenses"],
@@ -63,16 +64,13 @@ export default function NotificationsScreen() {
     return (
         <SettingsPage title="Device alerts">
             <View style={styles.card}>
-                <View style={styles.row}>
-                    <Text style={[styles.label, { flex: 1 }]}>Device notifications</Text>
-                    <Switch accessibilityLabel="Budgett device alert preferences" value={enabled}
-                        disabled={busy || !permission || permission === "unavailable"}
-                        onValueChange={next => {
-                            if (!next) { setEnabled(false); setError(""); }
-                            else if (permission === "granted") setEnabled(true);
-                            else setExplain(true);
-                        }} />
-                </View>
+                <MaterialSwitch label="Device notifications" value={enabled}
+                    disabled={busy || !permission || permission === "unavailable"}
+                    onValueChange={next => {
+                        if (!next) { setEnabled(false); setError(""); }
+                        else if (permission === "granted") setEnabled(true);
+                        else setExplain(true);
+                    }} />
                 <Text accessibilityLiveRegion="polite" style={styles.detail}>{stateLabel}</Text>
                 {permission === "blocked" && <GradientButton title="Open device settings" variant="secondary" onPress={openSettings} />}
                 {!!error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
@@ -83,11 +81,8 @@ export default function NotificationsScreen() {
                 <Text style={styles.detail}>{remoteNotificationsAvailable
                     ? "Shared activity can also arrive with Budgett closed after this device registers."
                     : "Shared activity alerts are available while Budgett is open."}</Text>
-                {options.map(([kind, label]) => <View key={kind} style={styles.row}>
-                    <Text style={[styles.detail, { flex: 1 }]}>{label}</Text>
-                    <Switch accessibilityLabel={label} value={preferences[kind]} disabled={!enabled || busy}
-                        onValueChange={value => setPreference(kind, value)} />
-                </View>)}
+                {options.map(([kind, label]) => <MaterialSwitch key={kind} label={label}
+                    value={preferences[kind]} disabled={!enabled || busy} onValueChange={value => setPreference(kind, value)} />)}
             </View>}
             <OptionSheet visible={explain} title="Allow Budgett alerts" onClose={() => setExplain(false)}>
                 <View style={styles.card}>

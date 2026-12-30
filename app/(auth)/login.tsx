@@ -1,7 +1,7 @@
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { PasswordResetModal } from "@/components/auth/PasswordResetModal";
-import { GradientButton } from "@/components/ui/Button";
+import { Button, GradientButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Shape, Spacing, Typography } from "@/constants/theme";
 import { emailError } from "@/store/auth-email";
@@ -134,15 +134,8 @@ export default function LoginScreen() {
               />
             </View>
 
-            {/* Forgot Password */}
-            <TouchableOpacity
-              accessibilityRole="button"
-              onPress={() => setShowReset(true)}
-              disabled={loading || googleLoading}
-              style={styles.forgotBtn}
-            >
-              <Text style={styles.forgotText}>Forgot password?</Text>
-            </TouchableOpacity>
+            <Button title="Forgot password?" size="sm" variant="tonal" style={styles.forgotBtn}
+              onPress={() => setShowReset(true)} disabled={loading || googleLoading} />
 
             {/* Login Button */}
             {!!formError && <Text accessibilityLiveRegion="polite" style={styles.formError}>{formError}</Text>}
@@ -160,11 +153,7 @@ export default function LoginScreen() {
             {/* Sign Up Link */}
             <View style={styles.footer}>
               <Text style={styles.footerText}>Don&apos;t have an account? </Text>
-              <TouchableOpacity
-                onPress={() => router.replace("/(auth)/signup")}
-              >
-                <Text style={styles.footerLink}>Sign Up</Text>
-              </TouchableOpacity>
+              <Button title="Sign up" size="sm" variant="tonal" onPress={() => router.replace("/(auth)/signup")} />
             </View>
           </View>
         </ScrollView>
@@ -222,27 +211,17 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   actions: {
     marginTop: Spacing.md,
   },
-  forgotBtn: {
-    alignSelf: "flex-end",
-    paddingVertical: Spacing.xs,
-    paddingHorizontal: Spacing.sm,
-  },
-  forgotText: {
-    ...Typography.labelLarge,
-    color: Colors.primary.main,
-  },
+  forgotBtn: { alignSelf: "flex-end" },
   footer: {
     flexDirection: "row",
     justifyContent: "center",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
     marginTop: Spacing.xxl,
   },
   footerText: {
     ...Typography.bodyMedium,
     color: Colors.text.secondary,
-  },
-  footerLink: {
-    ...Typography.bodyMedium,
-    color: Colors.primary.main,
-    fontWeight: "700",
   },
 }));

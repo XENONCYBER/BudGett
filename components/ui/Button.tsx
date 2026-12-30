@@ -92,6 +92,7 @@ interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> {
   variant?: 'filled' | 'tonal' | 'outlined' | 'ghost' | 'text';
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
+  icon?: (color: string) => React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -100,6 +101,7 @@ export function Button({
   variant = 'filled',
   size = 'md',
   loading = false,
+  icon,
   disabled,
   style,
   accessibilityState,
@@ -171,9 +173,10 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={variantConfig.textColor} size="small" />
       ) : (
-        <Text style={[styles.text, { color: variantConfig.textColor, fontSize: textSizes[size] }]}>
-          {title}
-        </Text>
+        <View style={styles.content}>
+          {icon?.(variantConfig.textColor)}
+          <Text style={[styles.text, { color: variantConfig.textColor, fontSize: textSizes[size] }]}>{title}</Text>
+        </View>
       )}
     </Pressable>
   );
@@ -192,6 +195,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   content: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

@@ -82,13 +82,13 @@ export const TransactionCard = React.memo(function TransactionCard({
   const ionIconName = customCat?.icon || builtInCat?.ionIcon || null;
   const categoryColor =
     customCat?.color || builtInCat?.color || Colors.text.muted;
-  const categoryLabel = customCat?.name || builtInCat?.label || "Other";
 
   const timeString = new Date(date).toLocaleTimeString("en-US", {
     hour: "2-digit",
     minute: "2-digit",
     hour12: true,
   });
+  const displayAmount = formatCurrency(Math.abs(amount));
 
   // People involved (max 3 shown, then +n for remaining)
   const hasParticipants = participants.length > 0;
@@ -110,12 +110,11 @@ export const TransactionCard = React.memo(function TransactionCard({
 
         <View style={[styles.columns, stacked && styles.stacked]}>
           <View style={[styles.infoSection, !stacked && styles.grow]}>
-            <Text style={styles.title}>
-              {title}
-            </Text>
+            <View style={styles.titleRow}>
+              <Text style={styles.title}>{title}</Text>
+              {context ? <Text style={styles.context} numberOfLines={1}>{context}</Text> : null}
+            </View>
             <View style={styles.subtitleRow}>
-              <Text style={styles.category}>{categoryLabel}</Text>
-              <Text style={styles.timeDot}>•</Text>
               <Text style={styles.time}>{timeString}</Text>
               {/* Split participants — subtle avatar stack in the meta row */}
               {hasParticipants && (
@@ -155,10 +154,8 @@ export const TransactionCard = React.memo(function TransactionCard({
                 </View>
               )}
             </View>
-            {context ? <Text style={styles.context}>{context}</Text> : null}
           </View>
 
-          {/* Right: [note icon] | amount — note badge is unmissable */}
           <View style={[styles.rightSection, stacked && styles.stackedAmount]}>
             {note ? (
               <>
@@ -172,12 +169,13 @@ export const TransactionCard = React.memo(function TransactionCard({
               </>
             ) : null}
             <Text
+              accessibilityLabel={`${isExpense ? "Expense" : "Income"}, ${displayAmount}`}
               style={[
                 styles.amount,
                 { color: isExpense ? Colors.expense : Colors.income },
               ]}
             >
-              {isExpense ? "−" : "+"}{formatCurrency(Math.abs(amount))}
+              {displayAmount}
             </Text>
           </View>
         </View>
@@ -198,10 +196,10 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
     alignItems: "flex-start",
     gap: Spacing.md,
   },
-  columns: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: Spacing.sm },
-  stacked: { flexDirection: "column", alignItems: "stretch", gap: Spacing.xs },
-  grow: { flex: 1 },
-  stackedAmount: { alignSelf: "flex-start", maxWidth: "100%" },
+  columns: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: Spacing.sm },
+  stacked: { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch" },
+  grow: { flexBasis: 104, flexGrow: 1, flexShrink: 1 },
+  stackedAmount: { alignSelf: "flex-start", marginStart: 0 },
   iconContainer: {
     width: 44,
     height: 44,
@@ -211,13 +209,15 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   },
   infoSection: {
     minWidth: 0,
+    gap: Spacing.sm,
     justifyContent: "center",
   },
   title: {
-    ...Typography.bodyLarge,
+    ...Typography.titleMedium,
+    fontSize: 18,
     color: Colors.text.primary,
-    fontWeight: "600",
-    marginBottom: 2,
+    fontWeight: "700",
+    flexShrink: 1,
   },
   subtitleRow: {
     flexDirection: "row",
@@ -225,15 +225,8 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
     alignItems: "center",
     gap: Spacing.xs,
   },
-  context: { ...Typography.bodySmall, color: Colors.text.secondary, marginTop: 2 },
-  category: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-  },
-  timeDot: {
-    ...Typography.labelSmall,
-    color: Colors.text.muted,
-  },
+  titleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: Spacing.sm },
+  context: { ...Typography.labelSmall, color: Colors.text.secondary, maxWidth: "100%" },
   time: {
     ...Typography.labelSmall,
     color: Colors.text.muted,
@@ -266,15 +259,19 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   },
   rightSection: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "flex-end",
-    maxWidth: "58%",
-    flexShrink: 1,
-    gap: Spacing.sm,
+    maxWidth: "100%",
+    flexShrink: 0,
+    marginStart: "auto",
+    columnGap: Spacing.md,
+    rowGap: Spacing.xs,
   },
   noteBadge: {
     width: 28,
     height: 28,
+    flexShrink: 0,
     borderRadius: Shape.xs,
     backgroundColor: Colors.surface.containerHighest,
     alignItems: "center",
@@ -282,7 +279,10 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   },
   amount: {
     ...Typography.financialValue,
-    flexShrink: 1,
+    fontSize: 19,
+    lineHeight: 24,
+    maxWidth: "100%",
+    flexShrink: 0,
     textAlign: "right",
   },
 }));

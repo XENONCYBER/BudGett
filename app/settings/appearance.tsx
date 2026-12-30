@@ -2,14 +2,15 @@ import { defaultNavigationTint, supportsNavigationBlur } from "@/components/navi
 import { useBudgettTheme } from "@/components/ui/BudgettTheme";
 import { ChoiceTiles } from "@/components/ui/ChoiceTiles";
 import { FinanceRow } from "@/components/ui/FinanceRow";
+import { MaterialSwitch } from "@/components/ui/MaterialSwitch";
 import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPage";
 import { Group, Shape, Spacing, Typography, themeColors, type ThemeColor } from "@/constants/theme";
 import { appearanceLabels, navigationBlurPercent, useSettingsStore, type AppearancePreference } from "@/store/settings-store";
 import { createElement, useState } from "react";
-import { I18nManager, Platform, StyleSheet, Switch, Text, View, type GestureResponderEvent } from "react-native";
+import { I18nManager, Platform, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 
 export default function AppearanceScreen() {
-  const { scheme, colors } = useBudgettTheme();
+  const { scheme } = useBudgettTheme();
   const styles = useSettingsPageStyles();
   const appearance = useSettingsStore(state => state.appearance);
   const setAppearance = useSettingsStore(state => state.setAppearance);
@@ -43,11 +44,8 @@ export default function AppearanceScreen() {
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.label}>Navigation bars</Text>
       <View style={styles.card}>
-        <View style={[styles.row, layout.switchRow]}>
-          <Text style={styles.label}>Blur behind bars</Text>
-          <Switch accessibilityLabel="Blur behind bars" value={blur && supportsNavigationBlur}
-            onValueChange={setBlur} disabled={!supportsNavigationBlur} trackColor={{ true: colors.primary.main }} />
-        </View>
+        <MaterialSwitch label="Blur behind bars" value={blur && supportsNavigationBlur}
+          onValueChange={setBlur} disabled={!supportsNavigationBlur} />
         {blur && supportsNavigationBlur &&
           <PercentSlider label="Blur strength" value={navigationBlurPercent(strength)} onChange={setStrength} />}
         {!supportsNavigationBlur && <Text style={styles.detail}>This device does not support navigation blur.</Text>}
@@ -123,5 +121,4 @@ const layout = StyleSheet.create({
   focusRing: { ...StyleSheet.absoluteFill, borderWidth: 2, borderRadius: Shape.lg },
   rows: { gap: Group.gap },
   swatch: { width: 26, height: 26, borderRadius: Shape.full },
-  switchRow: { justifyContent: "space-between" },
 });

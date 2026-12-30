@@ -1,6 +1,7 @@
-import { GradientButton } from "@/components/ui/Button";
+import { Button, GradientButton } from "@/components/ui/Button";
 import { BalanceHero } from "@/components/finance/BalanceHero";
 import { FinanceRow } from "@/components/ui/FinanceRow";
+import { HeaderAction } from "@/components/ui/HeaderAction";
 import { Input } from "@/components/ui/Input";
 import { useSettingsPageStyles } from "@/components/ui/SettingsPage";
 import { OptionSheet } from "@/components/ui/OptionSheet";
@@ -19,26 +20,28 @@ import {
 import type { Transfer } from "@/store/wallet-transfers";
 import { formatDay } from "@/store/planner-dates";
 import { router } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, Text, View } from "react-native";
 import { useFinanceAction } from "./useFinanceAction";
 
 type Opening = Parameters<typeof addOpeningPosition>[1];
+type InvestmentForm = "opening" | "price" | "buy" | "sell" | "dividend";
 
 function decimal(value: string) {
     const text = value.trim();
     return /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(text) ? Number(text.replace(",", ".")) : NaN;
 }
 
-export function Portfolio({ uid, accounts, positions, fallback, initialWallet, cached }: {
+export function Portfolio({ uid, accounts, positions, fallback, initialWallet, cached, renderPage }: {
     uid: string; accounts: Account[]; positions?: InvestmentPosition[]; fallback: CurrencyCode; initialWallet?: string; cached?: boolean;
+    renderPage: (content: ReactNode, headerAction: ReactNode) => ReactNode;
 }) {
     const styles = useSettingsPageStyles();
     const brokers = accounts.filter(account => account.type === "broker")
         .sort((a, b) => Number(b.id === initialWallet) - Number(a.id === initialWallet));
     const transfers = useFinanceRecords<Transfer>(uid, "walletTransfers");
     const events = useFinanceRecords<InvestmentEvent>(uid, "investmentEvents", 25);
-    const [form, setForm] = useState<"opening" | "price" | "buy" | "sell" | "dividend">();
+    const [form, setForm] = useState<InvestmentForm | "actions">();
     const [brokerId, setBrokerId] = useState("");
     const [target, setTarget] = useState<InvestmentPosition>();
     const [symbol, setSymbol] = useState("");
@@ -73,7 +76,7 @@ export function Portfolio({ uid, accounts, positions, fallback, initialWallet, c
         totals.set(holding.currency, total);
     }
 
-    const show = (kind: NonNullable<typeof form>, holding?: InvestmentPosition) => {
+    const show = (kind: InvestmentForm, holding?: InvestmentPosition) => {
         setForm(kind);
         setTarget(holding);
         setBrokerId(holding?.brokerId ?? brokers[0]?.id ?? "");
@@ -182,14 +185,10 @@ export function Portfolio({ uid, accounts, positions, fallback, initialWallet, c
             message, [{ text: "Back", style: "cancel" }, { text: "Confirm", onPress: save }]);
     };
 
-    return <>
+    return renderPage(<>
         {!!status && <Text accessibilityLiveRegion="polite" style={styles.label}>{status}</Text>}
-        <View style={styles.row}>
-            <GradientButton title="Add investment account" size="sm" onPress={() => router.push({
-                pathname: "/settings/accounts/[id]", params: { id: "new", kind: "broker" },
-            })} />
-            <GradientButton title="Add a holding" size="sm" variant="secondary" disabled={!brokers.length || busy} onPress={() => show("opening")} />
-        </View>
+        {!brokers.length && <FinanceRow title="Set up an investment account" detail="Use Add to create an account before recording holdings."
+            icon="chart-line" tone="violet" groupPosition="single" />}
         {brokers.length > 0 && <View style={styles.card}>
             <Text accessibilityRole="header" style={styles.label}>Broker cash</Text>
             {brokers.map(broker => <FinanceRow key={broker.id} title={broker.name} icon="bank-outline"
@@ -207,10 +206,32 @@ export function Portfolio({ uid, accounts, positions, fallback, initialWallet, c
                 <Text style={styles.detail}>{formatMoney(item.unrealized, unit)} unrealized · {formatMoney(item.realized, unit)} realized · {formatMoney(item.dividends, unit)} dividends</Text>
             </View>)}
         </View>}
-        <OptionSheet visible={!!form} title={form === "opening" ? "Add a holding" : (form === "price" ? "Update price" :
+        <OptionSheet visible={!!form} tonal title={form === "actions" ? "Add to investments" : form === "opening" ? "Add a holding" : (form === "price" ? "Update price" :
             form === "buy" ? "Record purchase" : form === "sell" ? "Record sale" : "Record dividend") + (target ? " · " + target.symbol : "")}
-            onClose={closeForm}>
-            {!!form && <View style={styles.section}>
+            onClose={closeForm} footer={form && form !== "actions" ? <View style={styles.row}>
+                <Button title="Cancel" size="sm" variant="tonal" disabled={busy} onPress={closeForm} />
+                <Button title="Review" size="sm" style={{ flexGrow: 1 }} loading={busy}
+                    disabled={(form === "price" && !price) ||
+                        (form === "opening" && (!symbol.trim() || !name.trim() || !quantity || !amount || !price)) ||
+                        ((form === "buy" || form === "sell") && (!parsedAmount || !(parsedQuantity > 0))) ||
+                        (form === "dividend" && (!parsedAmount || !cashWallet))}
+                    onPress={review} />
+            </View> : undefined}>
+            {form === "actions" ? <>
+                <FinanceRow title="Add investment account" detail="Track cash in a broker account" icon="bank-plus" tone="blue"
+                    groupPosition="first" onPress={() => {
+                        closeForm();
+                        router.push({ pathname: "/settings/accounts/[id]", params: { id: "new", kind: "broker" } });
+                    }} />
+                <FinanceRow title="Add a holding" detail={brokers.length ? "Record an investment you already own" : "Add an investment account first"}
+                    icon="chart-line" tone="violet" groupPosition="middle" disabled={!brokers.length}
+                    onPress={() => show("opening")} />
+                <FinanceRow title="Schedule SIP deduction" detail="Set up a recurring entry in Planner" icon="calendar-sync-outline"
+                    tone="green" groupPosition="last" onPress={() => {
+                        closeForm();
+                        router.push({ pathname: "/settings/planner", params: { entry: "sip" } });
+                    }} />
+            </> : !!form && <View style={styles.section}>
                 {form === "opening" && <>
                     <AccountDropdown label="Investment account" value={brokerId} wallets={brokers} currency={fallback} disabled={busy}
                         onChange={id => { setBrokerId(id); setFilePreview(undefined); }} />
@@ -226,15 +247,6 @@ export function Portfolio({ uid, accounts, positions, fallback, initialWallet, c
                 {form === "dividend" && <AccountDropdown label="Deposit into" value={cashWallet}
                     wallets={accounts.filter(account => account.type !== "credit" && walletCurrency(account, fallback) === code)}
                     currency={fallback} disabled={busy} onChange={setCashWallet} />}
-                <View style={styles.row}>
-                    <GradientButton title="Cancel" size="sm" variant="secondary" disabled={busy} onPress={closeForm} />
-                    <GradientButton title="Review" size="sm" loading={busy}
-                        disabled={(form === "price" && !price) ||
-                            (form === "opening" && (!symbol.trim() || !name.trim() || !quantity || !amount || !price)) ||
-                            ((form === "buy" || form === "sell") && (!parsedAmount || !(parsedQuantity > 0))) ||
-                            (form === "dividend" && (!parsedAmount || !cashWallet))}
-                        onPress={review} />
-                </View>
                 {form === "opening" && <>
                     <GradientButton title="Preview holdings CSV" size="sm" variant="secondary" disabled={busy || !brokerId} onPress={chooseFile} />
                     {filePreview && <>
@@ -289,5 +301,6 @@ export function Portfolio({ uid, accounts, positions, fallback, initialWallet, c
             <Text style={styles.label}>Recent investment activity</Text>
             {events.items.map(event => <Text key={event.id} style={styles.detail}>{event.postedAt.slice(0, 10)} · {event.symbol} · {event.kind} · {formatMoney(event.amountMinor / 100, event.currency)}</Text>)}
         </View>}
-    </>;
+    </>, <HeaderAction label="Add" accessibilityLabel="Add to investments" icon="plus" filled
+        disabled={busy} onPress={() => setForm("actions")} />);
 }

@@ -1,3 +1,4 @@
+import { FinanceRow } from "@/components/ui/FinanceRow";
 import { BrowseBackButton, SubpageHeader } from "@/components/ui/SettingsPage";
 import { ChromeContent, ScrollHeader, useScrollChrome } from "@/components/navigation/ScrollChrome";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
@@ -391,52 +392,20 @@ export default function EditProfileScreen() {
 
             {/* Security */}
             <Text accessibilityRole="header" style={styles.sectionTitle}>Sign-in methods</Text>
-            <Text style={styles.hint}>Connect a sign-in method here to keep using this account and its records.</Text>
-            {user?.hasGoogle ? (
-              <View style={styles.securityRow}>
-                <Text style={styles.securityRowText}>Google connected</Text>
-              </View>
-            ) : user?.email && googleSignInAvailable ? (
-              <TouchableOpacity
-                style={styles.securityRow}
-                accessibilityRole="button"
-                onPress={handleConnectGoogle}
+            <View style={styles.formGroup}>
+              <FinanceRow title="Google" icon="google" tone="blue"
+                groupPosition={(usesPassword || canAddPassword) && !showPasswordForm ? "first" : "single"}
+                detail={user?.hasGoogle ? "Connected" : googleLoading ? "Connecting…" : googleSignInAvailable ? "Connect Google" : "Unavailable on this device"}
                 disabled={googleLoading || changingPassword}
-              >
-                <View style={styles.securityIcon}>
-                  <MaterialCommunityIcons name="google" size={20} color={Colors.tertiary.onContainer} />
-                </View>
-                <Text style={styles.securityRowText}>Connect Google</Text>
-                {googleLoading && <ActivityIndicator size="small" color={Colors.primary.main} />}
-              </TouchableOpacity>
-            ) : <View style={styles.securityRow}>
-              <Text style={styles.securityRowText}>Google connection is unavailable in this build</Text>
-            </View>}
+                onPress={!user?.hasGoogle && user?.email && googleSignInAvailable ? handleConnectGoogle : undefined} />
+              {(usesPassword || canAddPassword) && !showPasswordForm && <FinanceRow
+                title="Email and password" icon="key" tone="violet" groupPosition="last"
+                detail={usesPassword ? "Change password" : "Add a password"} disabled={googleLoading}
+                onPress={() => setShowPasswordForm(true)} />}
+            </View>
             {user?.hasGoogle && !usesPassword && !googleSignInAvailable &&
-              <Text style={styles.hint}>Open Budgett on a device where Google sign-in is available to add a password.</Text>}
-            {(usesPassword || canAddPassword) && (!showPasswordForm ? (
-              <TouchableOpacity
-                style={styles.securityRow}
-                accessibilityRole="button"
-                onPress={() => setShowPasswordForm(true)}
-                activeOpacity={0.7}
-                disabled={googleLoading}
-              >
-                <View style={styles.securityIcon}>
-                  <MaterialCommunityIcons
-                    name="key"
-                    size={20}
-                    color={Colors.tertiary.onContainer}
-                  />
-                </View>
-                <Text style={styles.securityRowText}>{usesPassword ? "Email and password · Change password" : "Add an email password"}</Text>
-                <MaterialCommunityIcons
-                  name="chevron-right"
-                  size={20}
-                  color={Colors.text.muted}
-                />
-              </TouchableOpacity>
-            ) : (
+              <Text style={styles.hint}>Use a device with Google sign-in to add a password.</Text>}
+            {(usesPassword || canAddPassword) && showPasswordForm && (
               <View style={styles.formGroup}>
                 {!usesPassword && <Text style={styles.hint}>Confirm your connected Google account to add a password to this sign-in.</Text>}
                 {usesPassword && <View style={[styles.inputGroup, groupedCorners("first")]}>
@@ -557,7 +526,7 @@ export default function EditProfileScreen() {
                   </TouchableOpacity>
                 </View>
               </View>
-            ))}
+            )}
           </View>
         </ScrollView>
       </ChromeContent>
@@ -636,7 +605,7 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
     alignItems: "center",
     gap: Spacing.md,
     padding: Spacing.lg,
-    backgroundColor: Colors.surface.container,
+    backgroundColor: Colors.surface.containerHighest,
   },
   inputIcon: {
     width: 40,
@@ -685,28 +654,6 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
     color: Colors.text.primary,
     marginTop: Spacing.xl,
     marginBottom: Spacing.sm,
-  },
-  securityRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.md,
-    padding: Spacing.lg,
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.xl,
-  },
-  securityIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: Shape.md,
-    backgroundColor: Colors.tertiary.container,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  securityRowText: {
-    ...Typography.bodyLarge,
-    color: Colors.text.primary,
-    fontWeight: "600",
-    flex: 1,
   },
   passwordActions: {
     flexDirection: "row",

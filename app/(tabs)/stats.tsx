@@ -230,19 +230,17 @@ export default function StatisticsScreen() {
               {categories.map((item, index) => <View key={item.key} style={[styles.categoryRow,
                 groupedCorners(groupPositionFor(index, categories.length)), categoryKey === item.key && styles.chosenRow]}>
                 <View style={styles.categoryLine}>
-                  <Pressable accessibilityRole="button" accessibilityState={{ selected: categoryKey === item.key }}
-                    onPress={() => browseChart(item.key)} style={({ pressed }) => [styles.categorySelect, pressed && styles.pressed]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={"View " + item.label + " transactions"}
+                    onPress={() => openCategory(item.key)} style={({ pressed }) => [styles.categorySelect, pressed && styles.pressed]}>
                     <CategoryIcon name={item.icon} color={item.tint} contained containerSize={42} size={22} />
                     <View style={styles.categoryMeta}>
                       <Text style={styles.rowName}>{item.label}</Text>
                       {complete && <Text style={styles.detail}>{(item.share * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })}% of {direction.toLowerCase()}</Text>}
                     </View>
                     <Text style={styles.rowAmount}>{fmt(item.amount)}</Text>
+                    <MaterialCommunityIcons name="chevron-right" size={20} color={colors.text.secondary} />
                   </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel={"View " + item.label + " transactions"}
-                    onPress={() => openCategory(item.key)} style={({ pressed }) => [styles.openCategory, pressed && styles.pressed]}>
-                    <MaterialCommunityIcons name="chevron-right" size={22} color={colors.text.primary} />
-                  </Pressable>
+
                 </View>
                 <View style={styles.progress}><View style={[styles.progressFill, { width: `${item.share * 100}%`, backgroundColor: item.tint }]} /></View>
               </View>)}
@@ -368,7 +366,6 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   chosenRow: { backgroundColor: colors.primary.container },
   rowName: { ...Typography.titleMedium, color: colors.text.primary, flexShrink: 1 },
   rowAmount: { ...Typography.financialValue, color: colors.text.primary, flexShrink: 1 },
-  openCategory: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
   trendRow: { minHeight: 48, flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center",
     gap: Spacing.sm, borderRadius: Shape.md, backgroundColor: colors.surface.container, padding: Spacing.md },
   pressed: { opacity: 0.76 },

@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/Button";
 import { BudgettThemeProvider, createThemedStyles, useBudgettTheme } from "@/components/ui/BudgettTheme";
 import { Motion } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
@@ -13,7 +14,7 @@ import { Stack, useRootNavigationState, useRouter, useSegments } from "expo-rout
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, AppState, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, AppState, StyleSheet, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -199,17 +200,12 @@ function RootNavigator() {
               {profileError ? (
                 <>
                   <Text style={styles.loadingText}>Could not load your profile.</Text>
-                  <TouchableOpacity onPress={() => {
+                  <Button title="Try again" size="sm" onPress={() => {
                     setProfileCheck(undefined);
-                    setAttempt((value) => value + 1);
-                  }}>
-                    <Text style={styles.action}>Try again</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => {
-                    void useAuthStore.getState().signOut().catch(() => {});
-                  }}>
-                    <Text style={styles.action}>Sign out</Text>
-                  </TouchableOpacity>
+                    setAttempt(value => value + 1);
+                  }} />
+                  <Button title="Sign out" size="sm" variant="tonal"
+                    onPress={() => { void useAuthStore.getState().signOut().catch(() => {}); }} />
                 </>
               ) : <ActivityIndicator color={Colors.income} />}
             </View>
@@ -229,5 +225,4 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
     gap: 16,
   },
   loadingText: { color: Colors.text.primary },
-  action: { color: Colors.primary.main, padding: 8 },
 }));

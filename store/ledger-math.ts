@@ -61,6 +61,22 @@ export function parseMoneyInput(text: string): number | undefined {
     }
 }
 
+export function parseExchangeRate(text: string): number | undefined {
+    if (!/^(?:\d+(?:[.,]\d{0,10})?|[.,]\d{1,10})$/.test(text.trim())) return undefined;
+    const rate = Number(text.trim().replace(",", "."));
+    return Number.isFinite(rate) && rate > 0 ? rate : undefined;
+}
+
+export function convertTravelAmount(amount: number, rate: number): number | undefined {
+    const sourceCents = Math.round(amount * 100);
+    if (!Number.isSafeInteger(sourceCents) || sourceCents <= 0 || !(rate > 0 && rate <= Number.MAX_SAFE_INTEGER)) return undefined;
+    // The rate accepts up to ten decimals. Round in minor units without binary half-cent drift.
+    const scale = BigInt(10_000_000_000);
+    const scaledRate = BigInt(rate.toFixed(10).replace(".", ""));
+    const cents = Number((BigInt(sourceCents) * scaledRate + scale / BigInt(2)) / scale);
+    return Number.isSafeInteger(cents) && cents > 0 ? cents / 100 : undefined;
+}
+
 export function remainingSplitAmount(total: number, shares: readonly number[]) {
     return (Math.round(total * 100) - shares.reduce((sum, value) => sum + Math.round(value * 100), 0)) / 100;
 }

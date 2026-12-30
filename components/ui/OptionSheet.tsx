@@ -2,8 +2,8 @@ import { DropdownLayer } from "@/components/ui/DropdownLayer";
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { Group, Motion, Shape, Spacing, Typography } from "@/constants/theme";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ScrollViewInstance, type ScrollViewProps } from "react-native";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,6 +20,9 @@ type SheetProps = {
   closeLabel?: string;
   tonal?: boolean;
   animateDismissal?: boolean;
+  scrollView?: Pick<ScrollViewProps, "scrollEnabled" | "onScroll" | "onContentSizeChange"> & {
+    ref: RefObject<ScrollViewInstance | null>;
+  };
 };
 
 export function OptionSheet({ visible, animateDismissal = false, ...props }: SheetProps) {
@@ -34,7 +37,7 @@ export function OptionSheet({ visible, animateDismissal = false, ...props }: She
     : null;
 }
 
-function OpenSheet({ title, children, footer, onClose, closeLabel = "Close", tonal, open, onExit, reduceMotion }:
+function OpenSheet({ title, children, footer, onClose, closeLabel = "Close", tonal, open, onExit, reduceMotion, scrollView }:
   Omit<SheetProps, "visible" | "animateDismissal"> & { open: boolean; onExit: () => void; reduceMotion: boolean }) {
   const colors = useColors();
   const styles = useStyles();
@@ -67,7 +70,8 @@ function OpenSheet({ title, children, footer, onClose, closeLabel = "Close", ton
   const [keyboardTop, setKeyboardTop] = useState<number>();
   const [headerHeight, setHeaderHeight] = useState(68);
   const [footerHeight, setFooterHeight] = useState(0);
-  const scroll = useRef<ScrollViewInstance>(null);
+  const internalScroll = useRef<ScrollViewInstance>(null);
+  const scroll = scrollView?.ref ?? internalScroll;
   const offset = useRef(0);
 
   const revealFrame = useRef<number | undefined>(undefined);
@@ -136,8 +140,12 @@ function OpenSheet({ title, children, footer, onClose, closeLabel = "Close", ton
             </View>
           </View>
           <ScrollView ref={scroll} style={{ flexGrow: 0, maxHeight: bodyLimit }} keyboardShouldPersistTaps="handled"
+            scrollEnabled={scrollView?.scrollEnabled} onContentSizeChange={scrollView?.onContentSizeChange}
             onLayout={revealFocusedField} scrollEventThrottle={16}
-            onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }}
+            onScroll={event => {
+              offset.current = event.nativeEvent.contentOffset.y;
+              scrollView?.onScroll?.(event);
+            }}
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "none"}
             removeClippedSubviews={false} contentContainerStyle={styles.optionsContent}>
             {children}

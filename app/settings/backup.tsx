@@ -71,15 +71,15 @@ function BackupTools({ uid }: { uid: string }) {
     return <>
         <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.label}>Activity and statements</Text>
-            <FinanceRow title="Export Activity CSV" detail="Download the visible month or matching history from Activity."
+            <FinanceRow groupPosition="first" tone="blue" title="Export Activity CSV" detail="Export from Activity"
                 icon="file-delimited-outline" disabled={busy} onPress={() => router.push("/(tabs)/activity")} />
-            <FinanceRow title="Reconcile a bank statement" detail="Match a statement with entries already in an account."
+            <FinanceRow groupPosition="last" tone="green" title="Reconcile a bank statement" detail="Match bank and wallet entries"
                 icon="file-check-outline" disabled={busy} onPress={() => router.push("/settings/accounts/reconcile")} />
         </View>
         <View style={styles.card}>
             <Text accessibilityRole="header" style={styles.label}>Personal JSON backup</Text>
-            <Text style={styles.detail}>Save wallets, personal transactions, cards, investments, and planning settings. Shared splits and settlements are outside this backup. Store the file somewhere private.</Text>
-            <GradientButton title="Export personal JSON backup" disabled={busy} onPress={() => void doWork(async () => {
+            <Text style={styles.detail}>Save personal records to a private location. Shared splits and settlements are excluded.</Text>
+            <GradientButton title="Export backup" disabled={busy} onPress={() => void doWork(async () => {
                 const file = await createBackup(uid);
                 const filename = `budgett-backup-${file.savedAt.replace(/[.:]/g, "-")}.json`;
                 await saveFile(JSON.stringify(file), filename);
@@ -88,8 +88,8 @@ function BackupTools({ uid }: { uid: string }) {
         </View>
         <View style={styles.card}>
             <Text accessibilityRole="header" style={styles.label}>Restore a personal backup</Text>
-            <Text style={styles.detail}>Choose a Budgett JSON backup from this sign-in account. Preview which records can be filled in before restoring.</Text>
-            <GradientButton title="Choose JSON and preview" variant="secondary" disabled={busy} onPress={() => void doWork(async () => {
+            <Text style={styles.detail}>Preview a backup from this account before restoring.</Text>
+            <GradientButton title="Preview backup" variant="secondary" disabled={busy} onPress={() => void doWork(async () => {
                 setRestore(undefined);
                 const raw = await pickFinanceFile();
                 if (raw === null) return;
@@ -122,10 +122,10 @@ function BackupTools({ uid }: { uid: string }) {
         </View>
         <View style={styles.card}>
             <Text accessibilityRole="header" style={styles.label}>Import transactions from CSV</Text>
-            <Text style={styles.detail}>Import adds income and expenses to one account and updates its balance. Choose a CSV with Date, Title, Category, Type, and Amount columns.</Text>
+            <Text style={styles.detail}>Import CSV entries into a wallet and update its balance.</Text>
             <AccountDropdown label="Import into" value={walletId} wallets={eligible} currency={fallback} disabled={busy}
                 onChange={id => { setWalletId(id); setCsv(undefined); }} />
-            <Text style={styles.detail}>For dates such as 12/5/2026, choose the order used in the file.</Text>
+            <Text style={styles.detail}>Date format in the CSV</Text>
             <View style={styles.row}>
                 {(["MDY", "DMY"] as const).map(item => <GradientButton key={item} size="sm" title={item === "MDY" ? "Month / Day / Year" : "Day / Month / Year"}
                     variant={order === item ? "primary" : "secondary"} accessibilityState={{ selected: order === item }} disabled={busy}

@@ -13,7 +13,8 @@ service cloud.firestore {
     }
 
     function validCurrency(code) {
-      return code in ['INR', 'USD', 'EUR', 'GBP'];
+      return code in ['INR', 'USD', 'EUR', 'GBP', 'AED', 'AUD', 'CAD', 'CHF', 'CNY', 'HKD',
+        'IDR', 'JPY', 'KRW', 'MYR', 'NZD', 'PHP', 'SAR', 'SGD', 'THB', 'TRY', 'VND', 'ZAR'];
     }
 
     function validCurrencyChange() {

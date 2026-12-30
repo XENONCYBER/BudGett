@@ -6,6 +6,7 @@ import { LinkedMethods } from "@/components/finance/LinkedMethods";
 import { Portfolio } from "@/components/finance/Portfolio";
 import { GradientButton } from "@/components/ui/Button";
 import { FinanceRow } from "@/components/ui/FinanceRow";
+import { HeaderAction } from "@/components/ui/HeaderAction";
 import { SettingsPage, useSettingsPageStyles } from "@/components/ui/SettingsPage";
 import { expressiveColor, Group, groupedCornersH, Shape, Spacing, Typography, type ExpressiveTone } from "@/constants/theme";
 import { estimatedNetWorth, summarizeBalances, unpaidStatements } from "@/store/account-overview";
@@ -17,10 +18,17 @@ import type { InvestmentPosition } from "@/store/investments";
 import { dayKey, formatDay } from "@/store/planner-dates";
 import { useSettingsStore } from "@/store/settings-store";
 import { router, useLocalSearchParams } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import type { ReactNode } from "react";
+import { StyleSheet, Text, View } from "react-native";
 
 const panels = { overview: "Overview", cards: "Credit cards", methods: "Payment methods", portfolio: "Investments" } as const;
 type Panel = keyof typeof panels;
+const panelTabs = [
+    { value: "overview", label: "Overview" },
+    { value: "cards", label: "Cards" },
+    { value: "methods", label: "Methods" },
+    { value: "portfolio", label: "Invest" },
+] as const;
 
 export default function AccountsOverviewScreen() {
     const styles = useSettingsPageStyles();
@@ -36,36 +44,40 @@ export default function AccountsOverviewScreen() {
     const statements = useFinanceRecords<CardStatement>(panel === "overview" || panel === "cards" ? uid : undefined, "cardStatements");
     const methods = useFinanceRecords<PaymentMethod>(panel === "methods" ? uid : undefined, "paymentMethods");
 
-    return <SettingsPage title={panel === "overview" ? "Net worth" : panels[panel]}
-        backFallback="/(tabs)/accounts">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <ConnectedSegments items={(Object.keys(panels) as Panel[]).map(value => ({ value, label: panels[value] }))}
-                value={panel} onChange={setPanel} />
-        </ScrollView>
-        {panel === "overview" && uid && <Overview accounts={snapshot?.uid === uid ? accounts : []} currency={currency}
+    const renderPage = (content?: ReactNode, headerAction?: ReactNode, error?: string) => <SettingsPage
+        title={panel === "overview" ? "Net worth" : panels[panel]} backFallback="/(tabs)/accounts" headerAction={headerAction} wrapTitle={!!headerAction}>
+        <ConnectedSegments items={panelTabs} value={panel} onChange={setPanel} fill />
+        {!!error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
+        {content}
+    </SettingsPage>;
+
+    if (!uid) return renderPage();
+    const availableAccounts = snapshot?.uid === uid ? accounts : [];
+    switch (panel) {
+    case "cards":
+        return renderPage(<CardStatements key={uid + (params.wallet ?? "")} uid={uid} accounts={availableAccounts}
+            statements={statements?.error ? undefined : statements?.items} currency={currency} initialWallet={params.wallet}
+            initialStatement={params.statement} cached={statements?.fromCache} />,
+        <HeaderAction label="Add card" accessibilityLabel="Add credit card" icon="plus" filled onPress={() => router.push({
+            pathname: "/settings/accounts/[id]", params: { id: "new", kind: "credit" },
+        })} />, statements?.error);
+    case "methods":
+        return <LinkedMethods key={uid + (params.wallet ?? "")} uid={uid} wallets={availableAccounts}
+            methods={methods?.error ? undefined : methods?.items} currency={currency} initialWallet={params.wallet}
+            renderPage={(content, action) => renderPage(content, action, methods?.error)} />;
+    case "portfolio":
+        return <Portfolio key={uid} uid={uid} accounts={availableAccounts} positions={holdings?.error ? undefined : holdings?.items}
+            fallback={currency} initialWallet={params.wallet} cached={holdings?.fromCache}
+            renderPage={(content, action) => renderPage(content, action, holdings?.error)} />;
+    default:
+        return renderPage(<Overview accounts={availableAccounts} currency={currency}
             loading={!snapshot || snapshot.uid !== uid || (snapshot.fromCache && !accounts.length) || !holdings}
             partial={!!snapshot?.fromCache || !!holdings?.fromCache || !!holdings?.error}
             holdings={holdings?.error ? undefined : holdings?.items}
             statements={statements?.error ? undefined : statements?.items}
             statementsComplete={!!statements && !statements.fromCache && !statements.error} statementsError={!!statements?.error}
-            onCards={() => setPanel("cards")} />}
-        {panel === "cards" && uid && <>
-            {statements?.error && <Text accessibilityLiveRegion="polite" style={styles.error}>{statements.error}</Text>}
-            <CardStatements key={uid + (params.wallet ?? "")} uid={uid} accounts={accounts}
-                statements={statements?.error ? undefined : statements?.items} currency={currency} initialWallet={params.wallet}
-                initialStatement={params.statement} cached={statements?.fromCache} />
-        </>}
-        {panel === "methods" && uid && <>
-            {methods?.error && <Text accessibilityLiveRegion="polite" style={styles.error}>{methods.error}</Text>}
-            <LinkedMethods key={uid + (params.wallet ?? "")} uid={uid} wallets={accounts}
-                methods={methods?.error ? undefined : methods?.items} currency={currency} initialWallet={params.wallet} />
-        </>}
-        {panel === "portfolio" && uid && <>
-            {holdings?.error && <Text accessibilityLiveRegion="polite" style={styles.error}>{holdings.error}</Text>}
-            <Portfolio key={uid} uid={uid} accounts={accounts} positions={holdings?.error ? undefined : holdings?.items}
-                fallback={currency} initialWallet={params.wallet} cached={holdings?.fromCache} />
-        </>}
-    </SettingsPage>;
+            onCards={() => setPanel("cards")} />);
+    }
 }
 
 function Overview({ accounts, currency, loading, partial, holdings, statements, statementsComplete, statementsError, onCards }: {

@@ -16,11 +16,12 @@ export function BrowseBackButton({ fallback, onBack }: { fallback: Href; onBack?
     </TouchableOpacity>;
 }
 
-export function SubpageHeader({ title, subtitle, leading, trailing }: {
+export function SubpageHeader({ title, subtitle, leading, trailing, wrapTitle = false }: {
     title: string;
     subtitle?: string;
     leading: ReactNode;
     trailing?: ReactNode;
+    wrapTitle?: boolean;
 }) {
     const styles = useStyles();
     const [actionWidth, setActionWidth] = useState(0);
@@ -28,7 +29,7 @@ export function SubpageHeader({ title, subtitle, leading, trailing }: {
     return <View style={[styles.subpageBar, { paddingHorizontal: inset }]}>
         <View style={styles.leading}>{leading}</View>
         <View style={styles.centerTitle}>
-            <Text accessibilityRole="header" accessibilityLabel={title} numberOfLines={1}
+            <Text accessibilityRole="header" accessibilityLabel={title} numberOfLines={wrapTitle ? 2 : 1}
                 adjustsFontSizeToFit minimumFontScale={0.86} style={styles.subpageTitle}>{title}</Text>
             {!!subtitle && <Text numberOfLines={1} style={styles.subpageSubtitle}>{subtitle}</Text>}
         </View>
@@ -39,7 +40,7 @@ export function SubpageHeader({ title, subtitle, leading, trailing }: {
 }
 
 export function SettingsPage({
-    title, subtitle, children, headerAction, backFallback, onBack, tabScreen = false, docked = tabScreen,
+    title, subtitle, children, headerAction, backFallback, onBack, tabScreen = false, docked = tabScreen, wrapTitle,
 }: {
     title: string;
     subtitle?: string;
@@ -49,6 +50,7 @@ export function SettingsPage({
     onBack?: () => void;
     tabScreen?: boolean;
     docked?: boolean;
+    wrapTitle?: boolean;
 }) {
     const styles = useStyles();
     const contentStyles = useSettingsPageStyles();
@@ -70,7 +72,7 @@ export function SettingsPage({
                         {subtitle ? <Text style={contentStyles.detail}>{subtitle}</Text> : null}
                     </View>
                     {headerAction && <View style={styles.headerActions}>{headerAction}</View>}
-                </View> : <SubpageHeader title={title} subtitle={subtitle}
+                </View> : <SubpageHeader title={title} subtitle={subtitle} wrapTitle={wrapTitle}
                     leading={<BrowseBackButton fallback={backFallback ?? "/(tabs)/profile"} onBack={onBack} />}
                     trailing={headerAction} />}
             </ScrollHeader>

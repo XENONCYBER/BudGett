@@ -58,18 +58,22 @@ export function CardStatements({ uid, accounts, statements, currency, initialWal
     }
 
     return <>
-
-        <GradientButton title="Add credit card" variant={cards.length ? "secondary" : "primary"} onPress={() => router.push({
-            pathname: "/settings/accounts/[id]", params: { id: "new", kind: "credit" },
-        })} />
-        <OptionSheet visible={form} title={editing ? "Edit statement" : "Add statement"} onClose={() => { if (!busy) setForm(false); }}>
+        {!cards.length && <FinanceRow title="No credit cards yet" detail="Use Add card to track statements and repayments."
+            icon="credit-card-outline" tone="blue" groupPosition="single" />}
+        <OptionSheet visible={form} tonal title={editing ? "Edit statement" : "Add statement"} onClose={() => { if (!busy) setForm(false); }}>
             <AccountDropdown label="Credit card" value={walletId} wallets={cards} currency={currency}
                 disabled={busy || !!editing} onChange={id => { setWalletId(id); setStartsOn(""); }} />
-            <Input label="Billing period start (optional, YYYY-MM-DD)" value={startsOn} onChangeText={setStartsOn} editable={!busy} maxLength={10} />
-            <Input label="Statement closing date (YYYY-MM-DD)" value={closeDate} onChangeText={setCloseDate} editable={!editing && !busy} maxLength={10} />
-            <Input label="Payment due date (YYYY-MM-DD)" value={dueDate} onChangeText={setDueDate} editable={!busy} maxLength={10} />
-            <Input label={`Statement balance (${code})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" editable={!busy} />
-            <Input label={`Minimum due, if listed (${code})`} value={minimum} onChangeText={setMinimum} keyboardType="decimal-pad" editable={!busy} />
+            <View style={design.formGroup}>
+                <Text style={styles.label}>Billing dates</Text>
+                <Input label="Billing period start (optional, YYYY-MM-DD)" value={startsOn} onChangeText={setStartsOn} editable={!busy} maxLength={10} />
+                <Input label="Statement closing date (YYYY-MM-DD)" value={closeDate} onChangeText={setCloseDate} editable={!editing && !busy} maxLength={10} />
+                <Input label="Payment due date (YYYY-MM-DD)" value={dueDate} onChangeText={setDueDate} editable={!busy} maxLength={10} />
+            </View>
+            <View style={design.formGroup}>
+                <Text style={styles.label}>Amounts · {code}</Text>
+                <Input label={`Statement balance (${code})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" editable={!busy} />
+                <Input label={`Minimum due, if listed (${code})`} value={minimum} onChangeText={setMinimum} keyboardType="decimal-pad" editable={!busy} />
+            </View>
             <View style={styles.row}>
                 <GradientButton title="Cancel" variant="secondary" size="sm" disabled={busy} onPress={() => setForm(false)} />
                 <GradientButton title="Save statement" size="sm" loading={busy} disabled={!wallet || !amount.trim() || !dueDate}
@@ -149,6 +153,7 @@ export function CardStatements({ uid, accounts, statements, currency, initialWal
 }
 
 const useCardStyles = createThemedStyles(colors => StyleSheet.create({
+    formGroup: { borderRadius: Shape.xl, backgroundColor: colors.surface.container, padding: Spacing.md, gap: Spacing.sm },
     cardGroup: { gap: Group.gap },
     hero: { backgroundColor: colors.primary.container, padding: Spacing.lg, gap: Spacing.xs, overflow: "hidden" },
     cardName: { ...Typography.titleMedium, color: colors.primary.onContainer },

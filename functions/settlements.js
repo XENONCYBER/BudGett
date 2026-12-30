@@ -27,7 +27,8 @@ async function recordSettlement(db, uid, data = {}) {
   const requested = kind === 'request';
   if (!validId(operationId) || !validId(otherUid) || uid === otherUid ||
       (!requested && kind !== 'payment') || (!requested && !validId(accountId)) ||
-      !['INR', 'USD', 'EUR', 'GBP'].includes(currency) ||
+      !['INR', 'USD', 'EUR', 'GBP', 'AED', 'AUD', 'CAD', 'CHF', 'CNY', 'HKD',
+        'IDR', 'JPY', 'KRW', 'MYR', 'NZD', 'PHP', 'SAR', 'SGD', 'THB', 'TRY', 'VND', 'ZAR'].includes(currency) ||
       (requestId !== undefined && (!validId(requestId) || requested))) {
     throw new HttpsError('invalid-argument', 'Check the settlement details.');
   }

@@ -1,12 +1,15 @@
 import { CurrencyChoices } from "@/components/ui/ChoiceTiles";
 import { ConfirmDialog } from "@/components/ui/CustomDialog";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
+import { useColors } from "@/components/ui/BudgettTheme";
 import { GradientButton } from "@/components/ui/Button";
 import { FinanceRow } from "@/components/ui/FinanceRow";
+import { Input, SearchInput } from "@/components/ui/Input";
+import { MaterialSwitch } from "@/components/ui/MaterialSwitch";
+import { parseExchangeRate } from "@/store/ledger-math";
 import { OptionSheet } from "@/components/ui/OptionSheet";
 import { useSettingsPageStyles } from "@/components/ui/SettingsPage";
-import { Categories, Group, groupedCorners, Spacing, themeColors, type CategoryKey } from "@/constants/theme";
+import { Categories, Group, themeColors, type CategoryKey } from "@/constants/theme";
 import { useAccountStore } from "@/store/account-store";
 import { useAuthStore } from "@/store/auth-store";
 import { useCategoryStore } from "@/store/category-store";
@@ -14,16 +17,21 @@ import { CURRENCIES, type CurrencyCode } from "@/store/currency";
 import { appearanceLabels, useSettingsStore } from "@/store/settings-store";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Platform, StyleSheet, Switch, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 
 export function ProfilePreferences() {
   const styles = useSettingsPageStyles();
   const colors = useColors();
-  const groups = useGroupStyles();
   const appearance = useSettingsStore(state => state.appearance);
   const themeColor = useSettingsStore(state => state.themeColor);
   const currency = useSettingsStore(state => state.currency);
   const setCurrency = useSettingsStore(state => state.setCurrency);
+  const travelEnabled = useSettingsStore(state => state.travelEnabled);
+  const travelCurrency = useSettingsStore(state => state.travelCurrency);
+  const travelRate = useSettingsStore(state => state.travelRate);
+  const setTravelEnabled = useSettingsStore(state => state.setTravelEnabled);
+  const setTravelCurrency = useSettingsStore(state => state.setTravelCurrency);
+  const setTravelRate = useSettingsStore(state => state.setTravelRate);
   const haptic = useSettingsStore(state => state.hapticEnabled);
   const setHaptic = useSettingsStore(state => state.setHapticEnabled);
   const alerts = useSettingsStore(state => state.notificationsEnabled);
@@ -34,10 +42,14 @@ export function ProfilePreferences() {
   const accounts = useAccountStore(state => state.accounts);
   const custom = useCategoryStore(state => state.customCategories);
   const [currencyPicker, setCurrencyPicker] = useState(false);
+  const [currencySearch, setCurrencySearch] = useState("");
   const [pendingCurrency, setPendingCurrency] = useState<CurrencyCode>();
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
+  const query = currencySearch.trim().toLowerCase();
+  const matchingCurrencies = Object.values(CURRENCIES).filter(item =>
+    item.code.toLowerCase().includes(query) || item.name.toLowerCase().includes(query)).map(item => item.code);
   const eligible = uid && snapshot?.uid === uid ? accounts.filter(item => item.type !== "broker") : [];
   const account = eligible.find(item => item.id === defaultAccountId) ?? eligible.find(item => item.isDefault) ?? eligible[0];
   const category = custom.find(item => item.id === defaultCategoryId)?.name ??
@@ -71,7 +83,7 @@ export function ProfilePreferences() {
         <FinanceRow groupPosition="middle" title="Categories" icon="shape-outline" onPress={() => router.push("/settings/categories")} />
         <FinanceRow groupPosition="middle" title="Quick transactions" icon="lightning-bolt-outline" onPress={() => router.push("/settings/quick-transactions")} />
         <FinanceRow groupPosition="last" title="Default currency" detail={`${currency} · ${CURRENCIES[currency].name}`} icon="currency-usd"
-          onPress={() => setCurrencyPicker(true)} />
+          onPress={() => { setCurrencySearch(""); setCurrencyPicker(true); }} />
       </View>
     </View>
     <View style={styles.section}>
@@ -92,10 +104,8 @@ export function ProfilePreferences() {
           onPress={() => router.push("/settings/appearance")} />
         <FinanceRow groupPosition={Platform.OS === "android" ? "middle" : "last"} title="Device notifications" detail={alerts ? "Preferences enabled" : "Off"} icon="bell-outline"
           onPress={() => router.push("/settings/notifications")} />
-        {Platform.OS === "android" && <View style={[styles.row, groups.toggle, groupedCorners("last")]}>
-          <Text style={[styles.label, { flex: 1 }]}>Vibrate after saving an expense or income</Text>
-          <Switch accessibilityLabel="Vibrate after saving a transaction" value={haptic} onValueChange={setHaptic} />
-        </View>}
+        {Platform.OS === "android" && <MaterialSwitch groupPosition="last" label="Vibrate after saving a transaction"
+          value={haptic} onValueChange={setHaptic} />}
       </View>
     </View>
     {!!error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
@@ -105,8 +115,20 @@ export function ProfilePreferences() {
       title="Sign out of Budgett?" message="Sign in to the same account to return to your records."
       confirmText="Sign out" variant="danger" icon="logout" iconColor={colors.error} />
     <OptionSheet visible={currencyPicker} title="Default currency" onClose={() => setCurrencyPicker(false)}>
-      <Text style={styles.detail}>This is used for shared expenses and older accounts without an assigned currency.</Text>
-      <CurrencyChoices value={currency} onChange={code => {
+      <MaterialSwitch label="Temporary travel currency" value={travelEnabled} onValueChange={setTravelEnabled} />
+      {travelEnabled && <>
+        <Input label={`1 ${travelCurrency} equals this many ${currency}`} value={travelRate} onChangeText={setTravelRate}
+          keyboardType="decimal-pad" maxLength={20} error={travelRate && !parseExchangeRate(travelRate) ? "Enter a positive exchange rate." : undefined} />
+        <Text style={styles.detail}>Choose the currency you’ll enter while travelling. Default: {currency}.</Text>
+      </>}
+      <SearchInput accessibilityLabel="Search currencies" placeholder="Search currencies" value={currencySearch}
+        onChangeText={setCurrencySearch} onClear={() => setCurrencySearch("")} />
+      {!matchingCurrencies.length && <Text style={styles.detail}>No matching currencies.</Text>}
+      <CurrencyChoices value={travelEnabled ? travelCurrency : currency} options={matchingCurrencies} onChange={code => {
+        if (travelEnabled) {
+          if (travelCurrency !== code) setTravelCurrency(code);
+          return;
+        }
         setCurrencyPicker(false);
         if (currency !== code) setPendingCurrency(code);
       }} />
@@ -121,7 +143,6 @@ export function ProfilePreferences() {
   </>;
 }
 
-const useGroupStyles = createThemedStyles(colors => StyleSheet.create({
+const groups = StyleSheet.create({
   rows: { gap: Group.gap },
-  toggle: { backgroundColor: colors.surface.container, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
-}));
+});

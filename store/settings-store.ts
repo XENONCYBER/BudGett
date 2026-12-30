@@ -27,6 +27,14 @@ const defaultNotificationPreferences: Record<NotificationKind, boolean> = {
 
 interface SettingsState {
     currency: CurrencyCode;
+    travelEnabled: boolean;
+    travelCurrency: CurrencyCode;
+    travelRate: string;
+    setTravelEnabled: (enabled: boolean) => void;
+    setTravelCurrency: (currency: CurrencyCode) => void;
+    setTravelRate: (rate: string) => void;
+    walletOrder: Record<string, string[]>;
+    setWalletOrder: (uid: string, ids: string[]) => void;
     appearance: AppearancePreference;
     navigationBlur: boolean;
     navigationTintOpacity: number | null;
@@ -69,6 +77,14 @@ export const useSettingsStore = create<SettingsState>()(
             themeColor: 'lavender',
             setThemeColor: (themeColor) => set({ themeColor }),
             currency: 'INR', // Default to INR
+            travelEnabled: false,
+            travelCurrency: 'USD',
+            travelRate: '',
+            setTravelEnabled: (travelEnabled) => set({ travelEnabled }),
+            setTravelCurrency: (travelCurrency) => set({ travelCurrency, travelRate: '' }),
+            setTravelRate: (travelRate) => set({ travelRate }),
+            walletOrder: {},
+            setWalletOrder: (uid, ids) => set(state => ({ walletOrder: { ...state.walletOrder, [uid]: ids } })),
             defaultAccountId: null,
             defaultCategoryId: 'food', // Default to food
 
@@ -85,7 +101,7 @@ export const useSettingsStore = create<SettingsState>()(
             },
 
             setAppearance: (appearance) => set({ appearance }),
-            setCurrency: (currency) => set({ currency }),
+            setCurrency: (currency) => set({ currency, travelRate: '' }),
             setDefaultAccountId: (accountId) => set({ defaultAccountId: accountId }),
             setDefaultCategoryId: (categoryId) => set({ defaultCategoryId: categoryId }),
             setHapticEnabled: (enabled) => set({ hapticEnabled: enabled }),

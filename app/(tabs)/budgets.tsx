@@ -137,7 +137,7 @@ export default function BudgetsScreen() {
   const used = managed && spendingKnown ? Math.round(managed.spent / managed.amount * 100) : undefined;
 
   return <SettingsPage title="Budgets" tabScreen headerAction={
-    <HeaderAction label="Set category limit" icon="plus" filled onPress={() => openLimit()} disabled={!uid || busy} />
+    <HeaderAction label="New limit" icon="plus" filled onPress={() => openLimit()} disabled={!uid || busy} />
   }>
     <View style={styles.period}>
       <HeaderAction label="Previous month" icon="chevron-left" onPress={() => moveMonth(-1)} />

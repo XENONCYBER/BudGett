@@ -60,7 +60,7 @@ function CategoryDetailScreen({ scope }: { scope: CategoryScope }) {
   const formatCurrency = (value: number) => formatMoney(value, currency);
   const getCategoryById = useCategoryStore((s) => s.getCategoryById);
 
-  const [flowType, setFlowType] = useState<ReportFlow>(
+  const [flowType] = useState<ReportFlow>(
     flow === "incoming" ? "incoming" : "outgoing"
   );
   const [calendarDate, setCalendarDate] = useState(() => new Date());
@@ -171,12 +171,7 @@ function CategoryDetailScreen({ scope }: { scope: CategoryScope }) {
               </Text>
             </View>
           </View>
-          {complete && summary && <View style={styles.sharePill}>
-            <MaterialCommunityIcons name="chart-donut" size={17} color={Colors.primary.onContainer} />
-            <Text style={styles.share}>
-              {(summary.share * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })}% of {isOutgoing ? "spending" : "income"} in this period
-            </Text>
-          </View>}
+
 
           <View
             style={[
@@ -204,50 +199,12 @@ function CategoryDetailScreen({ scope }: { scope: CategoryScope }) {
           </View>
         </View>
 
-        {/* Outgoing / Incoming toggle */}
-        <View style={styles.flowToggleContainer}
-        >
-          <TouchableOpacity
-            accessibilityRole="tab"
-            accessibilityState={{ selected: isOutgoing }}
-            style={[styles.flowTab, isOutgoing && styles.flowTabActiveExpense]}
-            onPress={() => setFlowType("outgoing")}
-          >
-            <MaterialCommunityIcons
-              name={isOutgoing ? "check" : "arrow-top-right"}
-              size={16}
-              color={isOutgoing ? Colors.expense : Colors.text.muted}
-            />
-            <Text
-              style={[
-                styles.flowTabText,
-                isOutgoing && { color: Colors.expense, fontWeight: "700" },
-              ]}
-            >
-              Spending
+          {complete && summary && <View style={styles.sharePill}>
+            <MaterialCommunityIcons name="chart-donut" size={17} color={Colors.primary.onContainer} />
+            <Text style={styles.share}>
+              {(summary.share * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })}% of {isOutgoing ? "spending" : "income"} in this period
             </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="tab"
-            accessibilityState={{ selected: !isOutgoing }}
-            style={[styles.flowTab, !isOutgoing && styles.flowTabActiveIncome]}
-            onPress={() => setFlowType("incoming")}
-          >
-            <MaterialCommunityIcons
-              name={!isOutgoing ? "check" : "arrow-bottom-left"}
-              size={16}
-              color={!isOutgoing ? Colors.income : Colors.text.muted}
-            />
-            <Text
-              style={[
-                styles.flowTabText,
-                !isOutgoing && { color: Colors.income, fontWeight: "700" },
-              ]}
-            >
-              Income
-            </Text>
-          </TouchableOpacity>
-        </View>
+          </View>}
 
         </>}
         ListEmptyComponent={<View style={styles.emptyCard}>
@@ -318,33 +275,6 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   },
   heroAmount: {
     ...Typography.amountMedium,
-  },
-  flowToggleContainer: {
-    flexDirection: "row",
-    alignSelf: "center",
-    backgroundColor: Colors.surface.container,
-    borderRadius: Shape.full,
-    padding: 4,
-    marginBottom: Spacing.lg,
-  },
-  flowTab: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.xs,
-    height: 40,
-    paddingHorizontal: Spacing.xl,
-    borderRadius: Shape.full,
-  },
-  flowTabActiveExpense: {
-    backgroundColor: Colors.errorContainer,
-  },
-  flowTabActiveIncome: {
-    backgroundColor: Colors.successContainer,
-  },
-  flowTabText: {
-    ...Typography.labelMedium,
-    color: Colors.text.muted,
   },
   entrySpacing: { marginBottom: Group.gap },
   dateLabel: {

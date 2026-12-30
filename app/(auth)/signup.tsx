@@ -1,6 +1,6 @@
 import { createThemedStyles, useColors } from "@/components/ui/BudgettTheme";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
-import { GradientButton } from "@/components/ui/Button";
+import { Button, GradientButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Shape, Spacing, Typography } from "@/constants/theme";
 import { emailError } from "@/store/auth-email";
@@ -174,9 +174,7 @@ export default function SignUpScreen() {
             {/* Login Link */}
             <View style={styles.footer}>
               <Text style={styles.footerText}>Already have an account? </Text>
-              <TouchableOpacity onPress={() => router.replace("/(auth)/login")}>
-                <Text style={styles.footerLink}>Sign In</Text>
-              </TouchableOpacity>
+              <Button title="Sign in" size="sm" variant="tonal" onPress={() => router.replace("/(auth)/login")} />
             </View>
           </View>
         </ScrollView>
@@ -233,15 +231,13 @@ const useStyles = createThemedStyles(Colors => StyleSheet.create({
   footer: {
     flexDirection: "row",
     justifyContent: "center",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
     marginTop: Spacing.xxl,
   },
   footerText: {
     ...Typography.bodyMedium,
     color: Colors.text.secondary,
-  },
-  footerLink: {
-    ...Typography.bodyMedium,
-    color: Colors.primary.main,
-    fontWeight: "700",
   },
 }));
